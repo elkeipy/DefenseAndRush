@@ -32,7 +32,10 @@ function snap(s: DriveState, play: PlayKey) {
 /** 스냅 후 볼 캐리어가 나올 때까지 진행 */
 function snapUntilCarrier(s: DriveState, play: PlayKey) {
   snap(s, play);
-  while (!s.units.some(u => u.carrier)) step(d, s);
+  for (let i = 0; !s.units.some(u => u.carrier); i++) {
+    if (i > 10_000 || s.phase !== 'live') throw new Error('캐리어가 나오지 않음 (스폰 즉시 사망?)');
+    step(d, s);
+  }
   return s.units.find(u => u.carrier)!;
 }
 

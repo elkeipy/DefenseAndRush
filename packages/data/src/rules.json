@@ -1,0 +1,16 @@
+{
+  "sackYards": 3,
+  "downTimeSec": 20,
+  "resultSec": 1.8,
+  "huddleStartSec": 5,
+  "huddleSec": 4,
+  "trickRevealSec": 3,
+  "unitAttackSec": 0.8,
+  "spawnXOffset": 2,
+  "spawnYJitter": 50,
+  "blockAhead": 18,
+  "blockBehind": 4,
+  "elixir": { "start": 5, "max": 10, "regenSec": 1.2, "sellRefund": 0.5 },
+  "ai": { "startTowers": 5, "towersPerDown": 1 },
+  "sprint": { "fromSec": 2.5, "mult": 1.2, "durSec": 2.5, "carrierOnly": false, "guard": 1, "guardOn": "carrier", "dodge": 0 }
+}

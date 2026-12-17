@@ -1,0 +1,314 @@
+// 한 드라이브(공격권 1회) 시뮬레이션. docs/defense-rush-plan.html 프로토타입 규칙을 그대로 옮긴 것.
+// - 엔진/DOM 의존 없음. step()은 state를 제자리에서 갱신하고 이벤트를 돌려준다(스냅샷이 필요하면 structuredClone).
+// - 모든 타이머는 정수 틱, 난수는 state.rng(시드), 거리 비교는 제곱 거리.
+// - AI(공격 모드의 수비 건설, 수비 모드의 플레이콜)는 프로토타입과 같이 아직 이 안에 있다. Phase 1 6단계에서 분리.
+
+import type { GameData, PlayKey, TowerKey } from '@dr/data';
+import { random, randomInt, shuffle } from './rng.ts';
+import type { DriveState, Input, Mode, SimEvent, SprintState, Unit } from './types.ts';
+
+export interface DriveOptions {
+  mode: Mode;
+  seed: number;
+  /** 틱 레이트. 기본 60 (프로토타입과 같은 조건). 목표는 20 (Phase 1 2단계). */
+  hz?: number;
+}
+
+const ticks = (sec: number, hz: number) => Math.round(sec * hz);
+
+const yardToX = (d: GameData, yd: number) => d.field.x0 + yd * d.field.pxPerYard;
+const xToYard = (d: GameData, x: number) => (x - d.field.x0) / d.field.pxPerYard;
+
+const towerKeys = (d: GameData) => Object.keys(d.towers) as TowerKey[];
+const playKeys = (d: GameData) => Object.keys(d.plays) as PlayKey[];
+
+/** 플레이별 스프린트 설정 (plays.json 보정 + rules.json 기본값) */
+export function sprintConfig(d: GameData, play: PlayKey) {
+  return { ...d.rules.sprint, ...d.plays[play].sprint };
+}
+
+function idleSprint(d: GameData): SprintState {
+  const { fromSec: _f, durSec: _d, ...rest } = d.rules.sprint;
+  return { ...rest, active: false, used: false, ticksLeft: 0 };
+}
+
+export function createDrive(d: GameData, opt: DriveOptions): DriveState {
+  const hz = opt.hz ?? 60;
+  const f = d.field;
+  const s: DriveState = {
+    hz,
+    mode: opt.mode,
+    phase: 'huddle',
+    tick: 0,
+    huddleTicks: opt.mode === 'defense' ? ticks(d.rules.huddleStartSec, hz) : 0,
+    resultTicks: 0,
+    los: f.startLos,
+    down: 1,
+    target: f.startLos + f.firstDownYards,
+    elixir: d.rules.elixir.start,
+    slots: f.slots.map(a => ({ yd: a.yd, x: yardToX(d, a.yd), y: f.laneY + a.side * f.slotOffsetY, tower: null })),
+    units: [],
+    spawnQ: [],
+    play: null,
+    ballYd: f.startLos,
+    tackled: false,
+    sprint: idleSprint(d),
+    result: null,
+    rng: opt.seed | 0,
+  };
+  if (opt.mode === 'attack') for (let i = 0; i < d.rules.ai.startTowers; i++) aiBuild(d, s, []);
+  return s;
+}
+
+export function canSprint(d: GameData, s: DriveState): boolean {
+  return s.phase === 'live' && s.play !== null && !s.sprint.used && s.tick >= ticks(sprintConfig(d, s.play).fromSec, s.hz);
+}
+
+/** 1틱 진행. inputs는 이 틱 시작 시점에 순서대로 적용된다. */
+export function step(d: GameData, s: DriveState, inputs: readonly Input[] = []): SimEvent[] {
+  const ev: SimEvent[] = [];
+  for (const input of inputs) applyInput(d, s, input, ev);
+  if (s.phase === 'over') return ev;
+
+  if (s.mode === 'defense' && s.phase !== 'result') {
+    s.elixir = Math.min(d.rules.elixir.max, s.elixir + 1 / (d.rules.elixir.regenSec * s.hz));
+  }
+  if (s.phase === 'huddle' && s.mode === 'defense') {
+    if (--s.huddleTicks <= 0) {
+      const keys = playKeys(d);
+      callPlay(d, s, keys[randomInt(s, keys.length)], true, ev);
+    }
+  }
+  if (s.phase === 'result') {
+    if (--s.resultTicks <= 0) nextHuddle(d, s, ev);
+  }
+  if (s.phase !== 'live') return ev;
+
+  updateLive(d, s, ev);
+  return ev;
+}
+
+function applyInput(d: GameData, s: DriveState, input: Input, ev: SimEvent[]): void {
+  const deny = (reason: string): void => {
+    ev.push({ type: 'denied', input: input.type, reason });
+  };
+  if (s.phase === 'over') return deny('드라이브 종료');
+  switch (input.type) {
+    case 'callPlay':
+      if (s.mode !== 'attack') return deny('공격 모드가 아님');
+      if (s.phase !== 'huddle') return deny('허들이 아님');
+      return callPlay(d, s, input.play, false, ev);
+    case 'sprint': {
+      if (!canSprint(d, s)) return deny('지금은 스프린트 불가');
+      const c = sprintConfig(d, s.play!);
+      s.sprint = {
+        active: true, used: true, ticksLeft: ticks(c.durSec, s.hz),
+        mult: c.mult, carrierOnly: c.carrierOnly, guard: c.guard, guardOn: c.guardOn, dodge: c.dodge,
+      };
+      ev.push({ type: 'sprint', play: s.play! });
+      return;
+    }
+    case 'build': {
+      if (s.mode !== 'defense') return deny('수비 모드가 아님');
+      const slot = s.slots[input.slot];
+      if (!slot) return deny('없는 슬롯');
+      if (slot.tower) return deny('이미 건설됨');
+      const cost = d.towers[input.tower].cost;
+      if (s.elixir < cost) return deny(`엘릭서 부족 (${cost} 필요)`);
+      s.elixir -= cost;
+      slot.tower = { kind: input.tower, cd: 0, soldiers: [] };
+      ev.push({ type: 'build', slot: input.slot, tower: input.tower, byAi: false });
+      return;
+    }
+    case 'sell': {
+      if (s.mode !== 'defense') return deny('수비 모드가 아님');
+      const slot = s.slots[input.slot];
+      if (!slot?.tower) return deny('철거할 타워 없음');
+      const refund = Math.floor(d.towers[slot.tower.kind].cost * d.rules.elixir.sellRefund);
+      s.elixir = Math.min(d.rules.elixir.max, s.elixir + refund);
+      slot.tower = null;
+      ev.push({ type: 'sell', slot: input.slot, refund });
+      return;
+    }
+  }
+}
+
+function aiBuild(d: GameData, s: DriveState, ev: SimEvent[]): void {
+  const free = s.slots.map((sl, i) => (sl.tower ? -1 : i)).filter(i => i >= 0);
+  if (!free.length) return;
+  const i = free[randomInt(s, free.length)];
+  const keys = towerKeys(d);
+  const kind = keys[randomInt(s, keys.length)];
+  s.slots[i].tower = { kind, cd: 0, soldiers: [] };
+  ev.push({ type: 'build', slot: i, tower: kind, byAi: true });
+}
+
+function callPlay(d: GameData, s: DriveState, play: PlayKey, byAi: boolean, ev: SimEvent[]): void {
+  const pd = d.plays[play];
+  s.play = play;
+  s.phase = 'live';
+  s.tick = 0;
+  s.sprint = idleSprint(d);
+  s.ballYd = s.los;
+  s.tackled = false;
+  s.units = [];
+  s.spawnQ = [];
+  const list = [...pd.lineup];
+  if (pd.shuffle) shuffle(s, list);
+  // 볼 캐리어: run=첫 러닝백, pass=앞 3명(리시버) 중 1명, blitz/trick=무작위
+  const c = pd.carrier;
+  const ci =
+    c.type === 'first' ? list.indexOf(c.unit) : c.type === 'randomAmongFirst' ? randomInt(s, c.count) : randomInt(s, list.length);
+  list.forEach((unit, i) => s.spawnQ.push({ unit, at: ticks(i * pd.gapSec, s.hz), carrier: i === ci }));
+  for (const sl of s.slots) if (sl.tower?.kind === 'barracks') sl.tower.soldiers = [];
+  ev.push({ type: 'snap', play, down: s.down, los: s.los, byAi });
+}
+
+function nextHuddle(d: GameData, s: DriveState, ev: SimEvent[]): void {
+  s.units = [];
+  s.phase = 'huddle';
+  s.tick = 0;
+  if (s.mode === 'attack') for (let i = 0; i < d.rules.ai.towersPerDown; i++) aiBuild(d, s, ev);
+  else s.huddleTicks = ticks(d.rules.huddleSec, s.hz);
+}
+
+function hit(s: DriveState, u: Unit, dmg: number): void {
+  const sp = s.sprint;
+  if (sp.active && u.carrier && sp.dodge && random(s) < sp.dodge) return;
+  const guarded = sp.active && (sp.guardOn === 'others') !== u.carrier;
+  u.hp -= dmg * (guarded ? sp.guard : 1);
+}
+
+function updateLive(d: GameData, s: DriveState, ev: SimEvent[]): void {
+  const hz = s.hz;
+  const r = d.rules;
+  s.tick++;
+  if (s.sprint.ticksLeft > 0 && --s.sprint.ticksLeft <= 0) s.sprint.active = false;
+
+  // 스폰
+  while (s.spawnQ.length && s.spawnQ[0].at <= s.tick) {
+    const q = s.spawnQ.shift()!;
+    const T = d.units[q.unit];
+    s.units.push({
+      kind: q.unit, x: yardToX(d, s.los) + r.spawnXOffset, y: d.field.laneY + (random(s) - 0.5) * r.spawnYJitter,
+      hp: T.hp, maxHp: T.hp, atk: 0, carrier: q.carrier,
+    });
+  }
+
+  // 병영 병사: 죽으면 리스폰 시간이 지난 뒤 제자리에 새로 생김
+  for (const sl of s.slots) {
+    const t = sl.tower;
+    if (t?.kind !== 'barracks') continue;
+    const B = d.towers.barracks;
+    if (B.attack !== 'barracks') continue;
+    t.soldiers = t.soldiers.filter(b => {
+      if (b.hp > 0) return true;
+      b.respawn = (b.respawn ?? ticks(B.soldier.respawnSec, hz)) - 1;
+      return b.respawn > 0;
+    });
+    while (t.soldiers.length < B.soldierCount) {
+      const n = t.soldiers.length;
+      t.soldiers.push({
+        x: sl.x + B.soldierOffsetX + n * B.soldierSpacingX, y: d.field.laneY + B.soldierOffsetsY[n],
+        hp: B.soldier.hp, atk: 0, respawn: null,
+      });
+    }
+  }
+
+  // 이동 / 블로킹 전투
+  const B = d.towers.barracks;
+  const soldierRate = B.attack === 'barracks' ? ticks(B.soldier.rateSec, hz) : 0;
+  const soldierDmg = B.attack === 'barracks' ? B.soldier.dmg : 0;
+  const unitRate = ticks(r.unitAttackSec, hz);
+  for (const u of s.units) {
+    if (u.hp <= 0) continue;
+    const T = d.units[u.kind];
+    let blk = null;
+    if (T.blocks) {
+      for (const sl of s.slots) {
+        if (sl.tower?.kind !== 'barracks') continue;
+        for (const b of sl.tower.soldiers) {
+          if (!blk && b.hp > 0 && b.x - u.x < r.blockAhead && b.x - u.x > -r.blockBehind) blk = b;
+        }
+      }
+    }
+    if (blk) {
+      if (--u.atk <= 0) { blk.hp -= T.dmg; u.atk = unitRate; }
+      if (--blk.atk <= 0) { hit(s, u, soldierDmg); blk.atk = soldierRate; }
+    } else {
+      const boosted = s.sprint.active && (!s.sprint.carrierOnly || u.carrier);
+      u.x += (T.speed * (boosted ? s.sprint.mult : 1)) / hz;
+    }
+    if (u.carrier) s.ballYd = xToYard(d, u.x);
+  }
+
+  // 타워 사격: 사거리 안에서 가장 앞선 유닛
+  s.slots.forEach((sl, si) => {
+    const t = sl.tower;
+    if (!t || t.kind === 'barracks') return;
+    const T = d.towers[t.kind];
+    if (T.attack === 'barracks') return;
+    if (--t.cd > 0) return;
+    const r2 = T.range * T.range;
+    let tgt: Unit | null = null;
+    for (const u of s.units) {
+      const dx = u.x - sl.x, dy = u.y - sl.y;
+      if (u.hp > 0 && dx * dx + dy * dy < r2 && (!tgt || u.x > tgt.x)) tgt = u;
+    }
+    if (!tgt) return;
+    if (T.attack === 'single') {
+      hit(s, tgt, T.dmg);
+      ev.push({ type: 'shot', slot: si, x: tgt.x, y: tgt.y });
+    } else {
+      const sp2 = T.splash * T.splash, cx = tgt.x, cy = tgt.y;
+      for (const u of s.units) {
+        const dx = u.x - cx, dy = u.y - cy;
+        if (u.hp > 0 && dx * dx + dy * dy < sp2) hit(s, u, T.dmg);
+      }
+      ev.push({ type: 'splash', slot: si, x: cx, y: cy, r: T.splash });
+    }
+    t.cd = ticks(T.rateSec, hz);
+  });
+
+  // 종료: 캐리어 태클 / 캐리어 엔드존 도달 / 시간 종료
+  const endX = yardToX(d, d.field.endYard);
+  const car = s.units.find(u => u.carrier);
+  if (car && car.hp <= 0) { s.tackled = true; s.units = []; return endDown(d, s, ev); }
+  if (car && car.x >= endX) { s.ballYd = d.field.endYard; s.units = []; return endDown(d, s, ev); }
+  s.units = s.units.filter(u => u.hp > 0 && u.x < endX);
+  if ((!s.spawnQ.length && !car) || s.tick > ticks(r.downTimeSec, hz)) { s.units = []; endDown(d, s, ev); }
+}
+
+function endDown(d: GameData, s: DriveState, ev: SimEvent[]): void {
+  // 캐리어가 태클된(또는 시간 종료 시 서 있던) 지점이 새 LOS. LOS 부근에서 태클되면 색(sack)
+  const f = d.field;
+  const was = s.los;
+  const raw = Math.floor(s.ballYd) - was;
+  const sacked = s.tackled && raw < 1;
+  s.los = Math.min(f.endYard, sacked ? Math.max(1, was - d.rules.sackYards) : was + Math.max(0, raw));
+  s.phase = 'result';
+  s.tick = 0;
+  const play = s.play!;
+  if (s.los >= f.endYard) {
+    ev.push({ type: 'downEnd', play, gain: s.los - was, sacked, firstDown: true, los: s.los, down: s.down });
+    s.result = 'touchdown';
+    s.phase = 'over';
+    ev.push({ type: 'touchdown' });
+    return;
+  }
+  const firstDown = s.los >= s.target;
+  ev.push({ type: 'downEnd', play, gain: s.los - was, sacked, firstDown, los: s.los, down: s.down });
+  if (firstDown) {
+    s.down = 1;
+    s.target = Math.min(f.endYard, s.los + f.firstDownYards);
+  } else {
+    s.down++;
+  }
+  if (s.down > 4) {
+    s.result = 'turnover';
+    s.phase = 'over';
+    ev.push({ type: 'turnover' });
+    return;
+  }
+  s.resultTicks = ticks(d.rules.resultSec, s.hz);
+}

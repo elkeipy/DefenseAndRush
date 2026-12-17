@@ -1,0 +1,13 @@
+{
+  "x0": 40,
+  "pxPerYard": 8.8,
+  "laneY": 180,
+  "slotOffsetY": 66,
+  "slots": [
+    { "yd": 14, "side": -1 }, { "yd": 28, "side": 1 }, { "yd": 40, "side": -1 }, { "yd": 54, "side": 1 },
+    { "yd": 66, "side": -1 }, { "yd": 78, "side": 1 }, { "yd": 88, "side": -1 }, { "yd": 96, "side": 1 }
+  ],
+  "startLos": 25,
+  "firstDownYards": 10,
+  "endYard": 100
+}

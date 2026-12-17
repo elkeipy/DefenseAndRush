@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEFENSE & RUSH — 웹 디펜스 게임 기획 보고서</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font-sans,system-ui,'Malgun Gothic','Apple SD Gothic Neo',sans-serif);color:var(--foreground,#171717);background:var(--background,#fff);line-height:1.6;font-size:14px}
+h1,h2,h3,h4{margin:0 0 .4em;line-height:1.3}
+h1{font-size:22px}h2{font-size:18px;margin-top:6px}h3{font-size:15px}h4{font-size:13px;color:var(--muted-foreground,#666)}
+p{margin:.4em 0 .8em}
+a{color:var(--primary,#2563eb)}
+code,.mono{font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12.5px;background:var(--muted,#f1f1f1);padding:1px 5px;border-radius:4px}
+.hdr{padding:4px 0 10px}
+.hdr .sub{color:var(--muted-foreground,#666)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--border,#ddd);margin:8px 0 14px;padding-bottom:8px}
+.tab{appearance:none;border:1px solid var(--border,#ddd);background:var(--card,#fff);color:var(--foreground,#171717);padding:5px 11px;border-radius:999px;cursor:pointer;font:inherit;font-size:13px}
+.tab:hover{background:var(--accent,#eee);color:var(--accent-foreground,#111)}
+.tab[aria-selected=true]{background:var(--primary,#2563eb);color:var(--primary-foreground,#fff);border-color:transparent}
+.pane{display:none}.pane.on{display:block}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.card{background:var(--card,#fff);color:var(--card-foreground,#171717);border:1px solid var(--border,#ddd);border-radius:var(--radius,10px);padding:14px}
+.card.sel{outline:2px solid var(--primary,#2563eb)}
+.muted{color:var(--muted-foreground,#666)}
+.tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:var(--secondary,#eee);color:var(--secondary-foreground,#222);margin:0 4px 4px 0}
+.tag.warn{background:#fde68a;color:#78350f}.tag.ok{background:#bbf7d0;color:#14532d}.tag.bad{background:#fecaca;color:#7f1d1d}
+.note{border-left:4px solid var(--primary,#2563eb);background:var(--muted,#f5f5f5);padding:10px 14px;border-radius:0 8px 8px 0;margin:10px 0}
+.note.warn{border-color:#d97706}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--border,#ddd);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--muted,#f3f3f3)}
+.btn{appearance:none;border:1px solid var(--border,#ccc);background:var(--secondary,#eee);color:var(--secondary-foreground,#222);padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px}
+.btn:hover:not(:disabled){background:var(--accent,#ddd);color:var(--accent-foreground,#111)}
+.btn.pri{background:var(--primary,#2563eb);color:var(--primary-foreground,#fff);border-color:transparent}
+.btn.on{outline:2px solid var(--primary,#2563eb)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.bar{height:8px;background:var(--muted,#e5e5e5);border-radius:4px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--primary,#2563eb)}
+.stat{display:grid;grid-template-columns:62px 1fr 28px;gap:8px;align-items:center;font-size:12px;margin:3px 0}
+svg text{font-family:inherit}
+.node{cursor:pointer}
+.node:hover rect,.node:hover circle{stroke-width:3}
+.detail{min-height:80px}
+.kpi{font-size:24px;font-weight:700}
+.heat td{text-align:center;cursor:default;font-weight:700}
+.legend span{margin-right:12px;font-size:12px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+details{border:1px solid var(--border,#ddd);border-radius:8px;padding:8px 12px;margin:6px 0;background:var(--card,#fff)}
+summary{cursor:pointer;font-weight:600}
+canvas{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--border,#ddd);background:#14532d;touch-action:manipulation}
+.timeline{display:flex;gap:2px;margin:8px 0}
+.qb{flex:1;padding:8px 6px;text-align:center;font-size:12px;border-radius:6px;cursor:pointer;border:1px solid var(--border,#ddd);background:var(--card,#fff);color:var(--card-foreground,#171717)}
+.qb:hover{background:var(--accent,#eee);color:var(--accent-foreground,#111)}
+.qb.sel{background:var(--primary,#2563eb);color:var(--primary-foreground,#fff)}
+input[type=range]{width:200px;accent-color:var(--primary,#2563eb)}
+.chk{display:flex;gap:8px;align-items:flex-start;margin:4px 0}
+@media (max-width:600px){.tab{font-size:12px;padding:4px 8px}}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <h1>🏈🛡️ DEFENSE &amp; RUSH <span class="muted" style="font-weight:400;font-size:14px">(가칭) — 웹 디펜스 게임 기획 보고서</span></h1>
+  <div class="sub">킹덤러쉬의 타워 배치 × 클래시 로얄의 엘릭서·카드 수비 × 미식축구의 다운/야드 러쉬 공격 · 작성일 2026-12-17 · 모든 탭은 클릭/조작 가능, 9번 탭에 플레이 가능한 프로토타입 포함</div>
+</div>
+
+<div class="tabs" role="tablist" id="tabs"></div>
+
+<!-- 1. 요약 -->
+<section class="pane" data-title="1 요약" id="p-summary">
+  <div class="grid g4">
+    <div class="card"><div class="muted">한 줄 컨셉</div><div class="kpi" style="font-size:16px">"수비하면서 공격하고, 공격하면서 수비한다"</div></div>
+    <div class="card"><div class="muted">매치 길이</div><div class="kpi">약 5분</div><div class="muted">4쿼터 · 8드라이브</div></div>
+    <div class="card"><div class="muted">플랫폼</div><div class="kpi" style="font-size:18px">웹(HTML5) 우선</div><div class="muted">모바일 세로/가로 대응</div></div>
+    <div class="card"><div class="muted">MVP 목표</div><div class="kpi">8~10주</div><div class="muted">싱글(AI) → PvP 순서</div></div>
+  </div>
+  <h2 style="margin-top:16px">핵심 질문에 대한 답</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Q1. 웹 디펜스 게임, 어떻게 만드나?</h3>
+      <ol style="margin:.3em 0;padding-left:20px">
+        <li><b>재미 먼저 검증</b>: 이미지 없이 도형만으로 "한 다운(Down)" 프로토타입 → 9번 탭 참고</li>
+        <li><b>Phaser 3 + TypeScript</b>로 싱글 MVP (AI 상대)</li>
+        <li>결정론적 시뮬레이션 코어 분리 → 이후 <b>Colyseus</b>로 서버 권위형 PvP 확장</li>
+        <li>소프트 런칭 → 지표(D1/D7, 매치 완주율) 보고 <b>킬 or 확장</b> 결정</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Q2. 업계 1위는 누구인가?</h3>
+      <p>"1위"의 기준이 둘로 갈립니다. (2번 탭에서 근거 확인)</p>
+      <ul style="margin:.3em 0;padding-left:20px">
+        <li><b>PvP 실시간 수비/라인 전투</b>: <b>Supercell (Clash Royale)</b> — 우리 게임의 PvP·카드·엘릭서 레퍼런스</li>
+        <li><b>정통 타워 디펜스</b>: <b>Ironhide (Kingdom Rush)</b>, <b>Ninja Kiwi (Bloons TD)</b> 등 — 우리 게임의 타워 슬롯·맵 레퍼런스</li>
+      </ul>
+      <div class="note warn" style="margin:6px 0">매출 기준 정확한 순위는 이번 조사에서 검증하지 못했습니다. Sensor Tower / AppMagic 확인을 권장합니다.</div>
+    </div>
+    <div class="card">
+      <h3>Q3. 세 장르는 어떻게 합치나?</h3>
+      <table>
+        <tr><th>원천</th><th>가져오는 것</th><th>게임 내 형태</th></tr>
+        <tr><td>킹덤러쉬</td><td>경로 + 고정 타워 슬롯, 업그레이드</td><td>수비 시 슬롯에 타워 건설</td></tr>
+        <tr><td>클래시 로얄</td><td>엘릭서, 카드 덱, 짧은 PvP, 실시간 대응</td><td>건설/스펠 = 카드, 자원 = 엘릭서</td></tr>
+        <tr><td>미식축구</td><td>4다운, 퍼스트다운 라인, 플레이콜, 터치다운</td><td>공격 = 야드 전진 러쉬</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>이 문서의 가정 (사용자 확인 필요)</h3>
+      <ul style="margin:.3em 0;padding-left:20px">
+        <li>플랫폼: 웹 브라우저 우선(PC+모바일), 세션 5분 내외</li>
+        <li>모드: 1v1 PvP가 최종 목표, MVP는 AI 상대 싱글</li>
+        <li>수익화: MVP 범위 밖(카드 수집/시즌패스는 후순위)</li>
+        <li>아트: 도트/카툰 2D, MVP는 도형 + 무료 에셋</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 2. 시장 -->
+<section class="pane" data-title="2 시장·1위·방식" id="p-market">
+  <h2>업계 1위와 그들의 작업 방식</h2>
+  <p class="muted">아래 사실은 웹 검색으로 확인한 출처 기반입니다. 출처가 없는 것은 "일반 지식(미검증)"으로 표시했습니다. 카드를 클릭하세요.</p>
+  <div class="row" id="mk-btns"></div>
+  <div class="card detail" id="mk-detail"></div>
+  <h3 style="margin-top:16px">정량 근거 (검증된 것만)</h3>
+  <div class="grid g3">
+    <div class="card"><div class="muted">상위 TD 게임 결제 전환율</div><div class="kpi">3.83%</div><div class="muted">GameAnalytics 장르 스냅샷</div></div>
+    <div class="card"><div class="muted">상위 TD 게임 ARPDAU</div><div class="kpi">$1.66</div><div class="muted">동일 출처 · 최대 수익 시장: 중국</div></div>
+    <div class="card"><div class="muted">모바일 TD 매출 전망(2030)</div><div class="kpi">약 $2.3B</div><div class="muted">2022년 기사 기반 — 오래된 전망치</div></div>
+  </div>
+  <h3 style="margin-top:16px">레퍼런스 비교 — 우리가 가져올 것 / 버릴 것</h3>
+  <table>
+    <tr><th>게임</th><th>강점</th><th>가져올 것</th><th>피할 것</th></tr>
+    <tr><td>Kingdom Rush</td><td>명확한 맵, 영웅·타워 3~4갈래 업그레이드</td><td>슬롯 기반 배치, 직관적 UI</td><td>20~30분 단위 긴 스테이지</td></tr>
+    <tr><td>Clash Royale</td><td>3분 매치, 엘릭서 긴장감, 상성</td><td>엘릭서·덱·실시간 대응</td><td>"수집 + 레벨" 의존 BM(초기엔 공정 대결 우선)</td></tr>
+    <tr><td>Bloons TD (일반 지식)</td><td>깊은 업그레이드 트리, 반복 플레이</td><td>타워 선택의 깊이</td><td>복잡한 메타 UI</td></tr>
+    <tr><td>Rush Royale / Arknights (일반 지식)</td><td>TD + 카드/수집 결합 사례</td><td>카드 수집형 TD가 성립한다는 증거</td><td>가챠 의존</td></tr>
+    <tr><td class="muted">(미개척 틈새)</td><td colspan="3">"공격 측 플레이콜(포메이션)이 수비 측 건설과 맞물리는" TD는 이번 조사에서 뚜렷한 선행작을 확인하지 못함 → 차별화 포인트이자, 검증되지 않은 시장이라는 리스크</td></tr>
+  </table>
+  <p class="muted" style="margin-top:10px">출처:
+    <a href="https://supercell.com/en/news/10-learnings-10-years">Supercell 10 learnings</a> ·
+    <a href="https://gdcvault.com/play/1025004/The-Cell-Structure-How-Supercell">GDC: The Cell Structure</a> ·
+    <a href="https://gameworldobserver.com/2024/03/14/all-games-killed-by-supercell-everdale-hay-day-pop-clash-mini">Supercell 종료 게임 목록</a> ·
+    <a href="https://www.kodeco.com/30636/top-developer-interviews-ironhide-game-studio">Ironhide 인터뷰</a> ·
+    <a href="https://en.wikipedia.org/wiki/Kingdom_Rush">Kingdom Rush (Wikipedia)</a> ·
+    <a href="https://gameanalytics.com/blog/metrics-behind-successful-tower-defense-games/">GameAnalytics TD 지표</a> ·
+    <a href="https://docs.colyseus.io/learn">Colyseus 문서</a>
+  </p>
+</section>
+
+<!-- 3. 컨셉 -->
+<section class="pane" data-title="3 게임 컨셉" id="p-concept">
+  <h2>핵심 컨셉: "드라이브(Drive) 방식 비대칭 대결"</h2>
+  <p>한 매치는 미식축구처럼 <b>공격권(Possession)</b>이 번갈아 넘어가는 구조입니다. 공격 측은 <b>4번의 다운</b> 안에 10야드씩 전진하고, 수비 측은 킹덤러쉬식 슬롯 위에 <b>엘릭서로 타워/스펠 카드를 실시간 배치</b>해 막습니다. (두 플레이어가 동시에 서로의 라인을 공격하는 안은 아래 "대안"에 비교)</p>
+  <div class="grid g2">
+    <div class="card"><h3>🛡️ 수비 (킹덤러쉬 + 클래시 로얄)</h3>
+      <ul style="margin:.3em 0;padding-left:20px">
+        <li>경로 위/아래 고정 슬롯 8곳, 탭으로 타워 건설</li>
+        <li>엘릭서 0~10, 약 1.2초에 1 충전 → 즉각적 판단</li>
+        <li>덱 8장 중 4장 핸드 순환 (타워 · 스펠)</li>
+        <li>공격 측 포메이션이 공개된 직후 대응 시간이 짧게 주어짐(허들 3초)</li>
+      </ul></div>
+    <div class="card"><h3>🏈 공격 (미식축구 러쉬)</h3>
+      <ul style="margin:.3em 0;padding-left:20px">
+        <li>다운마다 <b>플레이콜</b>: 런 / 패스 / 블리츠 / 트릭</li>
+        <li>유닛 웨이브가 LOS(스크리미지 라인)에서 출발</li>
+        <li>플레이마다 <b>볼 캐리어</b> 1명. 캐리어가 태클(처치)된 지점이 다음 LOS → 퍼스트다운이면 다운 리셋</li>
+        <li>나머지 유닛은 블로커/미끼. 캐리어가 LOS 부근에서 태클되면 <b>색(sack) −2야드</b></li>
+        <li>종단선 도달 = 터치다운(7점), 4번째 다운 실패 = 공수교대</li>
+      </ul></div>
+  </div>
+  <h3 style="margin-top:14px">매치 구조 대안 비교 (클릭하여 선택)</h3>
+  <div class="row" id="alt-btns"></div>
+  <div class="card detail" id="alt-detail"></div>
+  <div class="note"><b>권장안: A(교대 드라이브).</b> 축구 메타포가 가장 선명하고, 공격/수비를 한 번에 한 가지만 신경 쓰면 되어 모바일 웹에 적합합니다. 동시 진행(B)은 클래시 로얄에 가깝지만 입력 부담이 큽니다.</div>
+</section>
+
+<!-- 4. 코어 루프 -->
+<section class="pane" data-title="4 코어 루프" id="p-loop">
+  <h2>코어 루프 다이어그램 (노드 클릭)</h2>
+  <svg viewBox="0 0 900 300" width="100%" id="loopsvg" role="img" aria-label="코어 루프"></svg>
+  <div class="card detail" id="loop-detail">노드를 클릭하세요.</div>
+  <h3 style="margin-top:14px">3단 루프</h3>
+  <table>
+    <tr><th>루프</th><th>길이</th><th>플레이어가 하는 일</th><th>보상</th></tr>
+    <tr><td>마이크로</td><td>~30초 (1다운)</td><td>플레이콜 또는 타워 배치·스펠</td><td>야드 / 킬 / 엘릭서 효율</td></tr>
+    <tr><td>매치</td><td>~5분 (4쿼터)</td><td>덱 운영, 공수 전환, 점수 경쟁</td><td>승패, 트로피</td></tr>
+    <tr><td>메타</td><td>일/주 단위</td><td>카드 수집·덱 빌딩·시즌</td><td>새 전술, 꾸미기</td></tr>
+  </table>
+</section>
+
+<!-- 5. 카드 -->
+<section class="pane" data-title="5 유닛·타워·카드" id="p-cards">
+  <h2>로스터 (카드를 클릭하면 상세)</h2>
+  <div class="row" id="card-filter"></div>
+  <div class="grid g3" id="card-grid"></div>
+  <p class="muted">수치는 초기 가설(placeholder)입니다. 밸런스는 시뮬레이터/플레이테스트로 조정합니다.</p>
+</section>
+
+<!-- 6. 상성 -->
+<section class="pane" data-title="6 상성 매트릭스" id="p-counter">
+  <h2>공격 유닛 × 수비 타워 효율 (1=약함, 5=강함)</h2>
+  <div id="heat"></div>
+  <div class="card detail" id="heat-detail" style="margin-top:10px">셀에 마우스를 올려보세요.</div>
+  <h3 style="margin-top:14px">플레이콜 vs 수비 가이드</h3>
+  <table>
+    <tr><th>플레이콜</th><th>구성</th><th>유리한 상황</th><th>카운터</th></tr>
+    <tr><td>런(Run)</td><td>라인맨×3 + 러닝백(캐리어)</td><td>수비가 원거리 위주일 때</td><td>병영(블록) + 대포</td></tr>
+    <tr><td>패스(Pass)</td><td>리시버×3(1명이 캐리어) + 러닝백</td><td>병영이 많을 때 (블로킹 무시)</td><td>궁수, 인터셉트 스펠</td></tr>
+    <tr><td>블리츠(Blitz)</td><td>세이프티×6 (군집, 캐리어 무작위)</td><td>단일 타겟 타워가 많을 때</td><td>마법사(광역)</td></tr>
+    <tr><td>트릭(Trick)</td><td>혼합 편성, 캐리어가 3초간 숨겨짐</td><td>수비가 한쪽에 몰렸을 때</td><td>균형 배치, 스펠 보유</td></tr>
+  </table>
+  <div class="note">가위바위보식 완전 상성은 피합니다. "수비가 공개된 포메이션을 보고 대응 → 공격은 불확실성으로 응수"라는 정보 비대칭이 핵심 긴장입니다.</div>
+</section>
+
+<!-- 7. 경제 -->
+<section class="pane" data-title="7 경제·밸런스" id="p-econ">
+  <h2>엘릭서 경제 시뮬레이터</h2>
+  <p class="muted">슬라이더를 움직여 한 드라이브 동안의 누적 엘릭서와 건설 가능한 타워 수를 확인하세요.</p>
+  <div class="row">
+    <label>충전 간격(초/1엘릭서) <input type="range" id="e-regen" min="0.6" max="2.4" step="0.1" value="1.2"> <b id="e-regen-v"></b></label>
+    <label>2배 충전 시작(초) <input type="range" id="e-dbl" min="30" max="180" step="5" value="120"> <b id="e-dbl-v"></b></label>
+    <label>드라이브 길이(초) <input type="range" id="e-len" min="60" max="180" step="10" value="120"> <b id="e-len-v"></b></label>
+  </div>
+  <canvas id="econ" width="900" height="300" style="background:var(--card,#fff)"></canvas>
+  <div class="grid g4" id="econ-kpi" style="margin-top:10px"></div>
+  <div class="note">설계 원칙: ① 수비가 "항상 막힐" 정도로 풍부하지 않고, ② 공격이 "항상 뚫릴" 정도로 궁핍하지 않게 → 목표 터치다운 성공률 35~45% (플레이테스트 후 조정).</div>
+</section>
+
+<!-- 8. 타임라인 -->
+<section class="pane" data-title="8 매치 타임라인" id="p-match">
+  <h2>매치 타임라인 (쿼터 클릭)</h2>
+  <div class="timeline" id="tl"></div>
+  <div class="card detail" id="tl-detail"></div>
+  <h3 style="margin-top:14px">한 다운(Down)의 시간 흐름</h3>
+  <svg viewBox="0 0 900 120" width="100%" id="downsvg"></svg>
+  <h3>점수 규칙</h3>
+  <table>
+    <tr><th>이벤트</th><th>점수</th><th>비고</th></tr>
+    <tr><td>터치다운</td><td>+7</td><td>종단선 도달</td></tr>
+    <tr><td>필드골 (옵션)</td><td>+3</td><td>4다운에서 70야드 이상 전진 시 킥커 유닛 사용 가능</td></tr>
+    <tr><td>세이프티 (수비 득점)</td><td>+2</td><td>수비가 공격 유닛을 전멸시켜 후퇴 야드 발생 시</td></tr>
+    <tr><td>동점 연장</td><td>—</td><td>골든 드라이브 1회 (선공 교대)</td></tr>
+  </table>
+</section>
+
+<!-- 9. 프로토타입 -->
+<section class="pane" data-title="9 ▶ 플레이 프로토타입" id="p-proto">
+  <h2>플레이 가능한 프로토타입 — "한 드라이브"</h2>
+  <p>실제 기획의 축소판입니다. 모드를 고르고 <b>시작</b>을 누르세요. 도형만 사용한 컨셉 검증용이며 수치는 가설입니다.</p>
+  <div class="row">
+    <button class="btn pri" id="m-def">🛡️ 수비 모드 (내가 수비)</button>
+    <button class="btn" id="m-atk">🏈 공격 모드 (내가 공격)</button>
+    <span class="muted" id="pf-help"></span>
+  </div>
+  <div class="row" id="pf-tools"></div>
+  <div class="row" id="pf-plays" style="display:none"></div>
+  <div class="row mono" id="pf-hud" style="background:var(--muted,#f1f1f1);padding:6px 10px;border-radius:8px"></div>
+  <canvas id="pf" width="960" height="360"></canvas>
+  <details style="margin-top:10px"><summary>밸런스 근거 — 헤드리스 시뮬레이션 (봇 대상, 60fps, 조건별 500 드라이브, 오차 약 ±5%p)</summary>
+    <table style="margin-top:8px">
+      <tr><th>상황</th><th>조정 전</th><th>조정 후</th></tr>
+      <tr><td>공격 모드, 랜덤 플레이콜</td><td>TD 100%</td><td>TD 35% (스프린트 미사용) / 41% (매 다운 사용)</td></tr>
+      <tr><td>공격 모드, 한 플레이만 반복</td><td>런·패스·트릭 100%, 블리츠 95%</td><td>스프린트 사용: 런 48% · 패스 29% · 블리츠 39% · 트릭 29%<br>미사용: 런 31% · 패스 29% · 블리츠 36% · 트릭 20%</td></tr>
+      <tr><td>수비 모드 (단순 수비 봇)</td><td>TD 100%</td><td>TD 31~32%</td></tr>
+      <tr><td>3야드 미만으로 끝난 다운 비율</td><td>0%</td><td>약 30%</td></tr>
+    </table>
+    <p class="muted">핵심 변경은 규칙입니다. 기존엔 "어떤 유닛이든 가장 멀리 간 지점"이 LOS가 되어 다운이 실패할 수 없었고, 수치만으로는 TD율이 93% 아래로 내려가지 않았습니다. 볼 캐리어 규칙 도입 후 수치를 조정했습니다. 사람 대상 테스트는 아직 하지 않았습니다. 남은 과제: 런이 패스·트릭보다 강함(스프린트 사용 시 약 +19%p).</p>
+  </details>
+  <div class="grid g2" style="margin-top:10px">
+    <div class="card"><h4>로그</h4><div id="pf-log" class="mono" style="height:110px;overflow:auto;font-size:12px;background:none;padding:0"></div></div>
+    <div class="card"><h4>조작</h4>
+      <ul style="margin:.2em 0;padding-left:18px">
+        <li>수비: 도구 선택 → 점선 원(슬롯) 클릭하여 건설 / 철거는 50% 환급</li>
+        <li>공격: 다운마다 플레이콜 선택, 진행 중 "스프린트" 1회</li>
+        <li>궁수=단일 원거리 · 병영=블로커 소환(리시버는 무시) · 마법사=광역</li>
+        <li><b>🏈 노란 링 = 볼 캐리어</b>. 캐리어를 잡으면 다운 종료 (트릭은 3초 후 공개)</li>
+      </ul></div>
+  </div>
+</section>
+
+<!-- 10. 기술 -->
+<section class="pane" data-title="10 기술 설계" id="p-tech">
+  <h2>기술 스택 &amp; 아키텍처</h2>
+  <div class="grid g2">
+    <div class="card"><h3>렌더링/엔진 선택 (클릭 비교)</h3>
+      <div class="row" id="eng-btns"></div><div id="eng-detail" class="detail"></div></div>
+    <div class="card"><h3>권장 스택</h3>
+      <table>
+        <tr><th>영역</th><th>선택</th></tr>
+        <tr><td>언어</td><td>TypeScript (클라/서버 코드 공유)</td></tr>
+        <tr><td>클라이언트</td><td>Phaser 3 (MVP) · 빌드 Vite</td></tr>
+        <tr><td>시뮬 코어</td><td>엔진 비의존 순수 TS, 고정 틱(예: 20Hz), 시드 RNG</td></tr>
+        <tr><td>PvP 서버</td><td>Colyseus (Node.js, 서버 권위형)</td></tr>
+        <tr><td>데이터</td><td>카드/밸런스 JSON (핫 패치 가능)</td></tr>
+        <tr><td>배포</td><td>정적 호스팅(CDN) + 서버 1대로 시작</td></tr>
+      </table></div>
+  </div>
+  <h3 style="margin-top:14px">아키텍처 (노드 클릭)</h3>
+  <svg viewBox="0 0 900 260" width="100%" id="archsvg"></svg>
+  <div class="card detail" id="arch-detail">노드를 클릭하세요.</div>
+  <div class="note warn"><b>핵심 설계 결정:</b> 시뮬레이션을 렌더링에서 분리하고 "입력 → 상태" 함수로 만들어야 합니다. 그래야 AI 대전, 리플레이, 서버 검증(치트 방지), 밸런스 자동 시뮬이 모두 같은 코드로 가능합니다. (이 권고는 일반적인 서버 권위형 설계 원칙에 근거한 제안이며, Colyseus 문서가 서버 권위 구조를 지원한다는 점만 검증했습니다.)</div>
+</section>
+
+<!-- 11. 로드맵 -->
+<section class="pane" data-title="11 로드맵" id="p-road">
+  <h2>MVP 로드맵 (체크하며 진행률 확인)</h2>
+  <div class="bar" style="height:12px"><i id="road-bar" style="width:0"></i></div>
+  <div class="muted" id="road-txt" style="margin:4px 0 10px"></div>
+  <div id="road"></div>
+  <div class="note"><b>킬 기준 (Supercell식):</b> 페이즈 게이트마다 "계속/중단"을 명시적으로 결정합니다. Supercell은 소프트런칭 후 지표 미달 시 게임을 종료해 온 것으로 알려져 있습니다(출처: 2번 탭).</div>
+</section>
+
+<!-- 12. 리스크 -->
+<section class="pane" data-title="12 리스크" id="p-risk">
+  <h2>리스크 레지스터</h2>
+  <div class="row" id="risk-f"></div>
+  <table id="risk-t"></table>
+  <h3 style="margin-top:14px">성공 지표 (가설)</h3>
+  <div class="grid g4">
+    <div class="card"><div class="muted">프로토타입 "한 번 더" 비율</div><div class="kpi">&gt; 60%</div></div>
+    <div class="card"><div class="muted">매치 완주율</div><div class="kpi">&gt; 85%</div></div>
+    <div class="card"><div class="muted">D1 / D7 리텐션</div><div class="kpi">40% / 15%</div></div>
+    <div class="card"><div class="muted">공/수 승률 편차</div><div class="kpi">&lt; 5%p</div></div>
+  </div>
+</section>
+
+<script>
+/* ---------- 탭 ---------- */
+const panes=[...document.querySelectorAll('.pane')];
+const tabsEl=document.getElementById('tabs');
+let protoActive=false;
+panes.forEach((p,i)=>{
+  const b=document.createElement('button');b.className='tab';b.setAttribute('role','tab');b.textContent=p.dataset.title;
+  b.onclick=()=>show(i);tabsEl.appendChild(b);
+});
+function show(i){
+  panes.forEach((p,j)=>p.classList.toggle('on',i===j));
+  [...tabsEl.children].forEach((b,j)=>b.setAttribute('aria-selected',i===j));
+  protoActive=panes[i].id==='p-proto';
+  if(panes[i].id==='p-econ')drawEcon();
+  history.replaceState(null,'','#'+panes[i].id);
+}
+const h=location.hash.slice(1);
+show(Math.max(0,panes.findIndex(p=>p.id===h)));
+
+/* ---------- 공통 헬퍼 ---------- */
+const $=id=>document.getElementById(id);
+function pick(btnsEl,items,render){
+  btnsEl.innerHTML='';
+  items.forEach((it,i)=>{
+    const b=document.createElement('button');b.className='btn';b.textContent=it.name;
+    b.onclick=()=>{[...btnsEl.children].forEach(x=>x.classList.remove('on'));b.classList.add('on');render(it)};
+    btnsEl.appendChild(b);if(i===0)b.click();
+  });
+}
+const li=a=>'<ul style="margin:.3em 0;padding-left:20px">'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
+
+/* ---------- 2. 시장 ---------- */
+pick($('mk-btns'),[
+ {name:'Supercell (Clash Royale)',h:'PvP 실시간 수비/라인 전투 — 우리의 PvP·카드 레퍼런스',
+  f:['<b>셀(Cell) 구조</b>: 소규모 독립 팀이 스스로 기획·개발 결정. 보도에 따라 5~7명 또는 10~17명으로 서술이 갈림','"Gameplay First": 초기 개발에서 재미 검증을 최우선으로 강조 (Clash of Clans는 초기 5인 개발)','<b>킬 문화</b>: 팀이 직접 프로젝트 종료 결정. 2016년까지 14개, 2023년 2월 CEO 발언 기준 30개 이상 종료 (Smash Land, Rush Wars, Everdale 등)','소프트 런칭에서 기준 미달이면 글로벌 출시 전에 접음'],
+  t:'<span class="tag ok">출처 확인</span> Clash Royale 개발 과정 자체는 이번 검색에서 확인하지 못함'},
+ {name:'Ironhide (Kingdom Rush)',h:'정통 타워 디펜스 — 우리의 슬롯/맵 레퍼런스',
+  f:['2010년 우루과이 설립 (공동창업자 3인). Kingdom Rush는 첫 주요 프로젝트','개발 기간은 출처마다 다름: 위키 6개월 vs 스튜디오 인터뷰 약 1년 (전반기 파트타임, 후반기 풀타임)','<b>Flash 웹 버전으로 먼저 출시해 히트</b> → 이후 iOS 포팅(약 4개월)','개발 중 외부 피드백이 거의 없었다고 보도. 이후 시리즈는 커뮤니티 피드백을 적극 반영 (공식 보도자료)','후속작은 검증된 공식을 유지하며 점진적 개선 (Frontiers 등)'],
+  t:'<span class="tag warn">확인 못함</span> 구체적인 밸런싱 방법론(수치 튜닝/플레이테스트 방식)은 찾지 못함'},
+ {name:'그 외 (일반 지식, 미검증)',h:'Bloons TD · Rush Royale · Arknights 등',
+  f:['Bloons TD(Ninja Kiwi): 업그레이드 트리 깊이와 반복 플레이로 장수','Rush Royale: 카드 수집 + 자동 전투 TD 결합','Arknights: 캐릭터 수집 + 배치형 TD, 가챠 BM'],
+  t:'<span class="tag bad">미검증</span> 매출/판매 순위는 검색으로 확인하지 못했습니다. 투자 판단 전에 Sensor Tower 등으로 확인하세요.'}
+],it=>{$('mk-detail').innerHTML='<h3>'+it.name+'</h3><p class="muted">'+it.h+'</p>'+li(it.f)+'<div>'+it.t+'</div>'});
+
+/* ---------- 3. 대안 ---------- */
+pick($('alt-btns'),[
+ {name:'A. 교대 드라이브 (권장)',pro:['축구 메타포 직관적','한 번에 한 역할 집중 → 모바일 적합','관전/리플레이 이해 쉬움'],con:['상대 턴 대기 시간 (수비 중에도 건설이 있어 완화)','공격 측 조작이 단순해질 위험'],d:'4쿼터 × 2드라이브. 공격 측은 플레이콜, 수비 측은 실시간 건설. 쿼터마다 공수 교대.'},
+ {name:'B. 동시 양방향',pro:['클래시 로얄에 가까운 박진감','대기 시간 없음'],con:['공격+수비 동시 조작 부담','축구 느낌 약화','웹 모바일 입력 한계'],d:'두 플레이어가 각자 자신의 진영을 수비하며 상대 진영으로 러쉬를 보냄. 야드 라인은 중앙선 밀고 당기기.'},
+ {name:'C. 비동기 PvP',pro:['실시간 서버 비용 절감','출시 쉬움'],con:['긴장감/클래시 느낌 약화','AI 수비 품질 의존'],d:'상대의 수비 배치를 저장해두고 내가 공격하는 방식 (Clash of Clans형).'}
+],it=>{$('alt-detail').innerHTML='<h3>'+it.name+'</h3><p>'+it.d+'</p><div class="grid g2"><div><b>👍 장점</b>'+li(it.pro)+'</div><div><b>👎 단점</b>'+li(it.con)+'</div></div>'});
+
+/* ---------- 4. 루프 ---------- */
+(function(){
+  const N=[
+   {id:'call',x:60,y:40,t:'플레이콜',d:'공격 측이 포메이션(런/패스/블리츠/트릭)을 선택. 수비 측에는 3초 후 공개됩니다.',c:'#2563eb'},
+   {id:'hud',x:270,y:40,t:'허들 (3초)',d:'수비 측이 공개된 포메이션을 보고 엘릭서로 타워/스펠을 배치할 수 있는 짧은 준비 창.',c:'#7c3aed'},
+   {id:'live',x:480,y:40,t:'라이브 다운 (≤20초)',d:'공격 유닛이 LOS에서 출발해 전진. 수비는 계속 엘릭서를 쓰고, 공격은 스프린트·트릭 등 한 번의 개입이 가능합니다.',c:'#dc2626'},
+   {id:'res',x:690,y:40,t:'다운 결과',d:'볼 캐리어가 태클된 지점(또는 20초 종료 시 위치)이 새 LOS. LOS 부근 태클은 색(−2야드). 퍼스트다운이면 다운 1로 리셋, 아니면 다운+1.',c:'#d97706'},
+   {id:'td',x:690,y:170,t:'터치다운',d:'종단선 도달 시 +7점. 공수가 교대되고 킥오프 대신 새 드라이브 시작.',c:'#16a34a'},
+   {id:'to',x:480,y:170,t:'4다운 실패 → 공수교대',d:'4번째 다운에도 퍼스트다운 실패 시 상대에게 공격권 이전. 필드골 옵션(3점) 선택 가능.',c:'#64748b'},
+   {id:'card',x:270,y:170,t:'카드 사이클',d:'사용한 카드는 덱 뒤로 가고 새 카드가 핸드로 들어옴. 엘릭서 관리와 덱 읽기가 숙련도 차이를 만듭니다.',c:'#0891b2'},
+   {id:'meta',x:60,y:170,t:'메타 성장',d:'승패에 따른 트로피/카드 수집/덱 빌딩 — 매치 밖 장기 동기.',c:'#be185d'}];
+  const svg=$('loopsvg');let s='<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#888"/></marker></defs>';
+  const link=(a,b)=>{const A=N.find(n=>n.id===a),B=N.find(n=>n.id===b);
+    let x1=A.x+160,y1=A.y+30,x2=B.x,y2=B.y+30;
+    if(A.y!==B.y){x1=A.x+80;y1=A.y+(B.y>A.y?60:0);x2=B.x+80;y2=B.y+(B.y>A.y?0:60)}
+    else if(B.x<A.x){x1=A.x;x2=B.x+160}
+    s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#888" stroke-width="2" marker-end="url(#ar)"/>'};
+  [['call','hud'],['hud','live'],['live','res'],['res','td'],['res','to'],['to','card'],['card','meta'],['meta','call']].forEach(l=>link(...l));
+  N.forEach(n=>{s+='<g class="node" data-id="'+n.id+'"><rect x="'+n.x+'" y="'+n.y+'" width="160" height="60" rx="10" fill="'+n.c+'" stroke="#fff" stroke-width="1"/><text x="'+(n.x+80)+'" y="'+(n.y+36)+'" text-anchor="middle" fill="#fff" font-size="14" font-weight="600">'+n.t+'</text></g>'});
+  svg.innerHTML=s;
+  svg.querySelectorAll('.node').forEach(g=>g.onclick=()=>{const n=N.find(x=>x.id===g.dataset.id);$('loop-detail').innerHTML='<h3>'+n.t+'</h3><p>'+n.d+'</p>'});
+  $('loop-detail').innerHTML='<h3>플레이콜</h3><p>'+N[0].d+'</p>';
+})();
+
+/* ---------- 5. 카드 ---------- */
+const CARDS=[
+ {k:'tower',n:'궁수탑',e:3,icon:'🏹',d:'단일 원거리. 빠른 사격으로 러닝백/리시버에 강함.',s:{공격:3,범위:4,속도:4,내구:2}},
+ {k:'tower',n:'병영',e:4,icon:'🛡️',d:'블로커 2명 소환. 라인맨/러닝백을 막아 시간을 벌지만 리시버는 무시하고 지나감.',s:{공격:2,범위:2,속도:2,내구:4}},
+ {k:'tower',n:'마법사탑',e:5,icon:'🔮',d:'광역 폭발. 군집(블리츠)에 특효, 느린 공속.',s:{공격:4,범위:3,속도:2,내구:2}},
+ {k:'tower',n:'대포',e:6,icon:'💣',d:'고피해 단일. 라인맨 같은 탱커 저격용. 빠른 유닛엔 취약.',s:{공격:5,범위:4,속도:1,내구:3}},
+ {k:'spell',n:'인터셉트',e:2,icon:'✋',d:'지정 구역 내 가장 빠른 공격 유닛 1기 즉시 정지 3초 (리시버 카운터).',s:{공격:1,범위:2,속도:5,내구:0}},
+ {k:'spell',n:'블리츠 방어',e:3,icon:'⚡',d:'구역 내 모든 유닛 슬로우 40%, 2.5초.',s:{공격:0,범위:4,속도:4,내구:0}},
+ {k:'unit',n:'라인맨',e:0,icon:'🟤',d:'느리고 튼튼. 블로커를 밀어냄. 런 플레이 핵심.',s:{공격:3,범위:1,속도:1,내구:5}},
+ {k:'unit',n:'러닝백',e:0,icon:'🟠',d:'균형형 주력. 야드 전진의 기본.',s:{공격:2,범위:1,속도:3,내구:3}},
+ {k:'unit',n:'와이드리시버',e:0,icon:'🔵',d:'매우 빠르고 약함. 블로커를 무시하고 통과. 패스 플레이 핵심.',s:{공격:1,범위:1,속도:5,내구:1}},
+ {k:'unit',n:'세이프티',e:0,icon:'🟡',d:'중간 체력의 군집(블리츠). 누가 캐리어인지 몰라 수비를 분산시킴. 마법사탑에 취약.',s:{공격:1,범위:1,속도:3,내구:3}},
+ {k:'unit',n:'쿼터백',e:0,icon:'🟣',d:'살아있는 동안 주변 아군 속도 +15% (오라). 약해서 보호 필요.',s:{공격:1,범위:3,속도:2,내구:1}},
+ {k:'unit',n:'킥커',e:0,icon:'🦶',d:'4다운 전용. 70야드 이상에서 필드골 시도(3점).',s:{공격:3,범위:5,속도:1,내구:1}}];
+const KN={tower:'타워 카드',spell:'스펠 카드',unit:'공격 유닛'};
+let cf='all';
+function drawCards(){
+  const g=$('card-grid');g.innerHTML='';
+  CARDS.filter(c=>cf==='all'||c.k===cf).forEach(c=>{
+    const d=document.createElement('div');d.className='card';
+    d.innerHTML='<div class="row" style="justify-content:space-between;margin:0"><h3>'+c.icon+' '+c.n+'</h3>'+(c.k==='unit'?'<span class="tag">공격</span>':'<span class="tag" style="background:#7c3aed;color:#fff">💧'+c.e+'</span>')+'</div><span class="tag">'+KN[c.k]+'</span><p class="muted">'+c.d+'</p>'+
+      Object.entries(c.s).map(([k,v])=>'<div class="stat"><span>'+k+'</span><div class="bar"><i style="width:'+v*20+'%"></i></div><b>'+v+'</b></div>').join('');
+    g.appendChild(d);d.onclick=()=>{document.querySelectorAll('#card-grid .card').forEach(x=>x.classList.remove('sel'));d.classList.add('sel')};
+  });
+}
+pick($('card-filter'),[{name:'전체',k:'all'},{name:'타워',k:'tower'},{name:'스펠',k:'spell'},{name:'공격 유닛',k:'unit'}],it=>{cf=it.k;drawCards()});
+
+/* ---------- 6. 상성 ---------- */
+(function(){
+  const rows=['라인맨','러닝백','와이드리시버','세이프티(군집)'],cols=['궁수탑','병영','마법사탑','대포'];
+  const M=[[2,4,3,5],[4,4,2,2],[4,1,2,1],[2,3,5,2]];
+  const why={
+   '0,0':'라인맨은 체력이 높아 궁수탑 단일 피해로는 느리게 잡힙니다.','0,1':'블로커가 라인맨을 막지만 밀려납니다. 시간 벌기에 효과적.','0,2':'광역 피해가 누적되나 체력이 높아 중간 효율.','0,3':'대포의 고피해가 탱커를 효율적으로 처리.',
+   '1,0':'빠른 사격이 러닝백에 잘 맞습니다.','1,1':'블로킹으로 진로가 막힙니다.','1,2':'느린 공속 때문에 이동 중인 러닝백을 놓치기 쉽습니다.','1,3':'탄속 느림, 빠른 유닛에 빗나감.',
+   '2,0':'체력이 낮아 몇 발이면 처리됩니다.','2,1':'블로킹 무시 — 병영은 사실상 무용.','2,2':'광역이 느려서 맞추기 어렵습니다.','2,3':'너무 빨라서 거의 맞지 않습니다.',
+   '3,0':'다수를 단일 타겟으로는 처리 불가.','3,1':'일부 블로킹 가능, 하지만 숫자에 밀림.','3,2':'군집에 광역 피해 — 최고 효율.','3,3':'단일 고피해는 낭비.'};
+  const col=v=>['','#fecaca','#fed7aa','#fef3c7','#d9f99d','#86efac'][v];
+  let s='<table class="heat"><tr><th></th>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr>';
+  rows.forEach((r,i)=>{s+='<tr><th>'+r+'</th>'+cols.map((c,j)=>'<td data-i="'+i+'" data-j="'+j+'" style="background:'+col(M[i][j])+';color:#111">'+M[i][j]+'</td>').join('')+'</tr>'});
+  $('heat').innerHTML=s+'</table>';
+  document.querySelectorAll('#heat td').forEach(td=>{const f=()=>{const i=+td.dataset.i,j=+td.dataset.j;$('heat-detail').innerHTML='<b>'+rows[i]+' vs '+cols[j]+'</b> — 효율 '+M[i][j]+'/5<br>'+why[i+','+j]};td.onmouseenter=f;td.onclick=f});
+})();
+
+/* ---------- 7. 경제 ---------- */
+function drawEcon(){
+  const rg=+$('e-regen').value,dbl=+$('e-dbl').value,len=+$('e-len').value;
+  $('e-regen-v').textContent=rg.toFixed(1)+'초';$('e-dbl-v').textContent=dbl+'초';$('e-len-v').textContent=len+'초';
+  const cv=$('econ'),c=cv.getContext('2d'),W=cv.width,H=cv.height,P=40;
+  const fg=getComputedStyle(document.body).color||'#222';
+  c.clearRect(0,0,W,H);c.font='12px sans-serif';
+  let t=0,tot=5;const pts=[[0,5]];
+  for(t=1;t<=len;t++){tot+=1/(t>=dbl?rg/2:rg);pts.push([t,tot])}
+  const max=Math.max(40,tot*1.05);
+  const X=t=>P+(W-P*2)*t/180,Y=v=>H-P-(H-P*2)*v/max;
+  c.strokeStyle='#8884';c.fillStyle=fg;
+  for(let i=0;i<=4;i++){const v=max*i/4;c.beginPath();c.moveTo(P,Y(v));c.lineTo(W-P,Y(v));c.stroke();c.fillText(v.toFixed(0),6,Y(v)+4)}
+  for(let s=0;s<=180;s+=30){c.fillText(s+'s',X(s)-8,H-P+16)}
+  if(dbl<=len){c.fillStyle='#d9770622';c.fillRect(X(dbl),P,X(len)-X(dbl),H-P*2);c.fillStyle=fg;c.fillText('2배 구간',X(dbl)+4,P+14)}
+  c.strokeStyle='#7c3aed';c.lineWidth=3;c.beginPath();pts.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.stroke();c.lineWidth=1;
+  c.fillStyle=fg;c.fillText('누적 획득 엘릭서',P+6,P-8);
+  const k=[['총 엘릭서',tot.toFixed(0)],['궁수탑(3)',Math.floor(tot/3)+'개'],['마법사탑(5)',Math.floor(tot/5)+'개'],['슬롯 8개 가득(평균 4)',tot>=32?'가능 ('+(32/ tot*100).toFixed(0)+'% 소모)':'불가']];
+  $('econ-kpi').innerHTML=k.map(x=>'<div class="card"><div class="muted">'+x[0]+'</div><div class="kpi">'+x[1]+'</div></div>').join('');
+}
+['e-regen','e-dbl','e-len'].forEach(i=>$(i).oninput=drawEcon);
+
+/* ---------- 8. 타임라인 ---------- */
+(function(){
+  const Q=[
+   {n:'Q1',d:'공격: A → 수비: B',x:'탐색 쿼터. 덱 사이클 시작. 엘릭서 기본 속도(1.2초).'},
+   {n:'Q2',d:'공격: B → 수비: A',x:'공수 교대. 전반 종료 후 덱 재정렬(2초).'},
+   {n:'HT',d:'하프타임 20초',x:'전반 스탯 요약, 덱 1장 스왑 가능(선택 룰).'},
+   {n:'Q3',d:'공격: A → 수비: B',x:'후반 시작. 점수 차에 따라 추격 보너스(엘릭서 +1 시작) 제공 검토.'},
+   {n:'Q4',d:'공격: B → 수비: A',x:'마지막 쿼터는 엘릭서 2배 충전. 역전 가능한 하이리스크 플레이 유도.'},
+   {n:'OT',d:'골든 드라이브',x:'동점 시 각 1드라이브, 더 많이 전진한 쪽 승.'}];
+  const t=$('tl');Q.forEach((q,i)=>{const b=document.createElement('div');b.className='qb';b.innerHTML='<b>'+q.n+'</b><br>'+q.d;b.onclick=()=>{[...t.children].forEach(x=>x.classList.remove('sel'));b.classList.add('sel');$('tl-detail').innerHTML='<h3>'+q.n+' — '+q.d+'</h3><p>'+q.x+'</p>'};t.appendChild(b);if(i===0)b.click()});
+  let s='';[['허들',0,12,'#7c3aed'],['라이브 다운',12,78,'#dc2626'],['결과/정산',78,92,'#d97706'],['다음 플레이콜',92,100,'#2563eb']].forEach(a=>{
+   s+='<rect x="'+(a[1]*8+50)+'" y="30" width="'+((a[2]-a[1])*8)+'" height="40" fill="'+a[3]+'"/><text x="'+(a[1]*8+50+(a[2]-a[1])*4)+'" y="55" fill="#fff" text-anchor="middle" font-size="12">'+a[0]+'</text>'});
+  s+='<text x="50" y="100" fill="currentColor" font-size="12">0s</text><text x="450" y="100" fill="currentColor" font-size="12">≤20s</text><text x="840" y="100" fill="currentColor" font-size="12">~26s</text>';
+  $('downsvg').innerHTML=s;$('downsvg').style.color='var(--foreground,#222)';
+})();
+
+/* ---------- 10. 기술 ---------- */
+pick($('eng-btns'),[
+ {name:'Phaser 3',d:'씬/물리/입력/애니메이션까지 갖춘 프레임워크. MVP 속도 최고. Colyseus 공식 Phaser 튜토리얼 존재(검증됨).',a:'✔ 권장(MVP)'},
+ {name:'PixiJS',d:'경량 렌더러. 게임 로직·씬 관리는 직접 구현. Colyseus 예제 존재(검증됨). 커스텀 UI/이펙트가 많을 때 유리(일반 지식).',a:'대안'},
+ {name:'Godot (HTML5)',d:'에디터 워크플로우가 강력하나 웹 번들 크기와 로딩 시간이 부담될 수 있음(일반 지식, 미검증).',a:'대안'},
+ {name:'Cocos Creator',d:'모바일 웹 최적화 경험이 풍부하고 에디터 제공. 학습 비용 있음(일반 지식, 미검증).',a:'대안'}
+],it=>{$('eng-detail').innerHTML='<p>'+it.d+'</p><span class="tag '+(it.a.startsWith('✔')?'ok':'')+'">'+it.a+'</span>'});
+(function(){
+  const N=[
+   {x:20,y:30,t:'클라이언트',s:'Phaser · UI · 입력',d:'렌더링과 입력만 담당. 시뮬레이션 결과를 보간해 표시. 싱글에서는 로컬 시뮬을 직접 구동.'},
+   {x:250,y:30,t:'시뮬 코어',s:'순수 TS · 고정 틱',d:'엔진 비의존 결정론적 코어. (상태, 입력) → 새 상태. 클라/서버/자동 밸런스 봇이 공유.'},
+   {x:480,y:30,t:'Colyseus 서버',s:'방 · 매치메이킹',d:'서버 권위형. 입력만 받아 시뮬을 진행하고 상태를 브로드캐스트. 치트 방지.'},
+   {x:710,y:30,t:'데이터/밸런스',s:'JSON · 핫패치',d:'카드/유닛/웨이브 수치를 데이터로 분리해 재배포 없이 조정.'},
+   {x:250,y:150,t:'AI 봇',s:'싱글/연습/테스트',d:'같은 시뮬 코어로 구동되는 상대. 밸런스 자동 시뮬(수천 판)에도 사용.'},
+   {x:480,y:150,t:'텔레메트리',s:'이벤트 로그',d:'다운별 야드, 카드 사용, 매치 이탈 지점을 수집해 킬/확장 결정 근거로 사용.'}];
+  let s='';[[0,1],[1,2],[3,1],[1,4],[2,5]].forEach(l=>{const a=N[l[0]],b=N[l[1]];s+='<line x1="'+(a.x+90)+'" y1="'+(a.y+30)+'" x2="'+(b.x+90)+'" y2="'+(b.y+30)+'" stroke="#888" stroke-width="2"/>'});
+  N.forEach((n,i)=>{s+='<g class="node" data-i="'+i+'"><rect x="'+n.x+'" y="'+n.y+'" width="180" height="62" rx="10" fill="#0f766e" stroke="#fff"/><text x="'+(n.x+90)+'" y="'+(n.y+28)+'" fill="#fff" text-anchor="middle" font-weight="700" font-size="14">'+n.t+'</text><text x="'+(n.x+90)+'" y="'+(n.y+48)+'" fill="#d1fae5" text-anchor="middle" font-size="11">'+n.s+'</text></g>'});
+  $('archsvg').innerHTML=s;
+  $('archsvg').querySelectorAll('.node').forEach(g=>g.onclick=()=>{const n=N[+g.dataset.i];$('arch-detail').innerHTML='<h3>'+n.t+'</h3><p>'+n.d+'</p>'});
+})();
+
+/* ---------- 11. 로드맵 ---------- */
+(function(){
+  const P=[
+   {n:'Phase 0 — 컨셉 검증 (1~2주)',g:'게이트: "한 번 더" 플레이 비율 > 60% 아니면 컨셉 수정/중단',t:['도형 프로토타입 (9번 탭 확장)','공격 4플레이 × 타워 4종 밸런스 1차','내부 5~10명 플레이테스트']},
+   {n:'Phase 1 — 싱글 MVP (3~4주)',g:'게이트: AI 상대 풀 매치(5분) 완주',t:['시뮬 코어 분리 + 단위 테스트','Phaser 클라이언트, 3개 맵','카드 12종 + 덱 UI','AI 난이도 3단계','튜토리얼 1 매치']},
+   {n:'Phase 2 — PvP 알파 (3~4주)',g:'게이트: 지연 150ms에서도 공정한 체감',t:['Colyseus 방/매치메이킹','서버 권위형 시뮬 + 재접속','치트/이탈 처리','텔레메트리 대시보드']},
+   {n:'Phase 3 — 소프트런칭 (4주+)',g:'게이트: D1/D7, 매치 완주율, 공수 승률 편차 → 계속/킬 결정',t:['소규모 지역 공개','밸런스 패치 주기 확립','메타(트로피/시즌) 설계','수익화 가설 검증']}];
+  const root=$('road');let done=0,total=0;
+  const upd=()=>{const c=root.querySelectorAll('input:checked').length;$('road-bar').style.width=(c/total*100)+'%';$('road-txt').textContent='진행 '+c+' / '+total}
+  P.forEach(p=>{total+=p.t.length;const d=document.createElement('details');d.open=true;
+    d.innerHTML='<summary>'+p.n+'</summary><p class="muted">'+p.g+'</p>'+p.t.map(x=>'<label class="chk"><input type="checkbox"> <span>'+x+'</span></label>').join('');
+    root.appendChild(d);d.querySelectorAll('input').forEach(i=>i.onchange=upd)});
+  upd();
+})();
+
+/* ---------- 12. 리스크 ---------- */
+(function(){
+  const R=[
+   {r:'공격이 지루함 (플레이콜만 고르고 구경)',s:'high',m:'스프린트/트릭 등 라이브 개입 수단 추가, 플레이콜 조합(2장 콤보)'},
+   {r:'수비가 압도적으로 유리하거나 반대',s:'high',m:'공/수 승률 자동 시뮬 + 쿼터 교대 구조로 편향 상쇄'},
+   {r:'규칙이 복잡해 신규 이탈',s:'med',m:'튜토리얼 1 매치, 미식축구 용어는 UI에서 쉬운 말로 병기'},
+   {r:'웹 PvP 지연/치트',s:'med',m:'서버 권위형 + 입력 지연 보정, 지연 큰 구간은 허들(3초)로 흡수'},
+   {r:'차별화 선행작 부재 = 시장 검증 없음',s:'high',m:'Phase 0 게이트에서 외부 테스터 반응 확인, 실패 시 B/C 안으로 피벗'},
+   {r:'카드 수집 BM이 공정성을 해침',s:'low',m:'초기 출시 시 레벨 보정 매치 또는 완전 동일 스펙 모드 제공'},
+   {r:'모바일 웹 성능/로딩',s:'low',m:'스프라이트 아틀라스, 초기 번들 < 3MB 목표'}];
+  let f='all';const L={high:['높음','bad'],med:['중간','warn'],low:['낮음','ok']};
+  const draw=()=>{$('risk-t').innerHTML='<tr><th>리스크</th><th>수준</th><th>대응</th></tr>'+R.filter(x=>f==='all'||x.s===f).map(x=>'<tr><td>'+x.r+'</td><td><span class="tag '+L[x.s][1]+'">'+L[x.s][0]+'</span></td><td>'+x.m+'</td></tr>').join('')};
+  pick($('risk-f'),[{name:'전체',k:'all'},{name:'높음',k:'high'},{name:'중간',k:'med'},{name:'낮음',k:'low'}],it=>{f=it.k;draw()});
+})();
+
+/* ================= 9. 프로토타입 ================= */
+(function(){
+  const cv=$('pf'),ctx=cv.getContext('2d'),W=960,H=360,X0=40,PX=8.8,LY=180;
+  const yx=y=>X0+y*PX,xy=x=>(x-X0)/PX;
+  const SLOTS=[[14,-1],[28,1],[40,-1],[54,1],[66,-1],[78,1],[88,-1],[96,1]].map(a=>({yd:a[0],x:yx(a[0]),y:LY+a[1]*66,t:null}));
+  const TT={archer:{n:'궁수',c:3,col:'#f59e0b',L:'A'},barracks:{n:'병영',c:4,col:'#3b82f6',L:'B'},mage:{n:'마법사',c:5,col:'#a855f7',L:'M'},sell:{n:'철거',c:0,col:'#ef4444',L:'X'}};
+  /* 밸런스 수치 — 한 곳에서 조정 */
+  const BAL={sack:2,trickReveal:3,downTime:20,elixRegen:1.2,elixStart:5,aiStart:6,aiPerDown:1,sprint:1.2,
+    archer:{dmg:36,rate:.5,range:110},mage:{dmg:60,rate:1.6,range:90,splash:42},
+    soldier:{hp:55,dmg:6,rate:.8,respawn:5}};
+  const UT={
+    lineman:{hp:150,sp:11,col:'#92400e',r:10,dmg:14,block:true},
+    rb:{hp:50,sp:19,col:'#f97316',r:7,dmg:8,block:true},
+    wr:{hp:38,sp:32,col:'#38bdf8',r:6,dmg:4,block:false},
+    safety:{hp:65,sp:23,col:'#facc15',r:5,dmg:5,block:true}};
+  const PLAYS={
+    run:{n:'런',u:['lineman','lineman','lineman','rb']},
+    pass:{n:'패스',u:['wr','wr','wr','rb']},
+    blitz:{n:'블리츠',u:['safety','safety','safety','safety','safety','safety']},
+    trick:{n:'트릭',u:null}};
+  let mode='def',tool='archer',S;
+  const logEl=$('pf-log');
+  const log=m=>{logEl.innerHTML=m+'<br>'+logEl.innerHTML};
+  function fresh(){
+    SLOTS.forEach(s=>s.t=null);
+    S={phase:'idle',los:25,down:1,target:35,elix:BAL.elixStart,units:[],sold:[],fx:[],t:0,huddle:0,maxYd:25,sprint:false,sprintT:0,play:null,msg:'모드를 선택하고 시작하세요',spawnQ:[],score:null};
+  }
+  fresh();
+  function toolbar(){
+    const el=$('pf-tools'),pl=$('pf-plays');el.innerHTML='';pl.innerHTML='';
+    el.style.display=mode==='def'?'flex':'none';pl.style.display=mode==='atk'?'flex':'none';
+    if(mode==='def'){
+      ['archer','barracks','mage','sell'].forEach(k=>{const b=document.createElement('button');b.className='btn'+(tool===k?' on':'');b.textContent=TT[k].n+(k==='sell'?'':' 💧'+TT[k].c);b.onclick=()=>{tool=k;toolbar()};el.appendChild(b)});
+    }else{
+      Object.keys(PLAYS).forEach(k=>{const b=document.createElement('button');b.className='btn pri';b.textContent=PLAYS[k].n;b.dataset.p=k;b.onclick=()=>callPlay(k);b.disabled=!(S.phase==='huddle');pl.appendChild(b)});
+      const sp=document.createElement('button');sp.className='btn';sp.id='sprint';sp.textContent='⚡ 스프린트';sp.disabled=!(S.phase==='live'&&!S.sprintUsed);sp.onclick=()=>{S.sprint=true;S.sprintT=2.5;S.sprintUsed=true;sp.disabled=true;log('스프린트!')};pl.appendChild(sp);
+    }
+    $('pf-help').textContent=mode==='def'?'도구를 고르고 점선 슬롯을 클릭하세요. 공격 AI가 곧 플레이를 호출합니다.':'플레이콜을 선택하세요. AI 수비가 슬롯을 점점 채웁니다.';
+  }
+  function start(m){
+    mode=m;fresh();$('m-def').classList.toggle('pri',m==='def');$('m-atk').classList.toggle('pri',m==='atk');
+    logEl.innerHTML='';
+    if(m==='atk'){for(let i=0;i<BAL.aiStart;i++)aiBuild();S.phase='huddle';S.msg='플레이콜을 선택하세요'}
+    else{S.phase='huddle';S.huddle=5;S.msg='허들 — 타워를 배치하세요'}
+    toolbar();log(m==='def'?'수비 시작: 엘릭서 5':'공격 시작: 25야드 라인에서 '+(S.target-S.los)+'야드 필요');
+  }
+  function aiBuild(){
+    const free=SLOTS.filter(s=>!s.t);if(!free.length)return;
+    const s=free[Math.floor(Math.random()*free.length)];const k=['archer','barracks','mage'][Math.floor(Math.random()*3)];
+    s.t={k:k,cd:0,sold:[]};
+  }
+  function callPlay(k){
+    if(S.phase!=='huddle')return;
+    S.play=k;S.phase='live';S.t=0;S.sprintUsed=false;S.sprint=false;S.ballYd=S.los;S.tackled=false;S.units=[];S.spawnQ=[];
+    let list=PLAYS[k].u;
+    if(!list){list=['rb','wr','lineman','wr','rb','safety'];list=list.sort(()=>Math.random()-.5)}
+    // 볼 캐리어: 런=라인맨 뒤 첫 러닝백, 패스=리시버 중 1명, 블리츠/트릭=무작위
+    const ci=k==='run'?list.indexOf('rb'):k==='pass'?Math.floor(Math.random()*3):Math.floor(Math.random()*list.length);
+    list.forEach((u,i)=>S.spawnQ.push({u:u,at:i*(k==='blitz'?.25:.55),c:i===ci}));
+    S.msg=PLAYS[k].n+'! '+S.down+'다운';log(S.down+'다운: '+PLAYS[k].n+' (LOS '+S.los+'야드)');
+    SLOTS.forEach(s=>{if(s.t&&s.t.k==='barracks')s.t.sold=[]});
+    toolbar();
+  }
+  function build(s){
+    if(!S||S.phase==='idle'||S.phase==='over'||mode!=='def')return;
+    if(tool==='sell'){if(s.t){S.elix=Math.min(10,S.elix+Math.floor(TT[s.t.k].c/2));log('철거 +'+Math.floor(TT[s.t.k].c/2));s.t=null}return}
+    if(s.t)return;
+    const c=TT[tool].c;if(S.elix<c){log('엘릭서 부족 ('+c+' 필요)');return}
+    S.elix-=c;s.t={k:tool,cd:0,sold:[]};log(TT[tool].n+' 건설');
+  }
+  cv.addEventListener('click',e=>{
+    const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+    let best=null,bd=1e9;SLOTS.forEach(s=>{const d=Math.hypot(s.x-x,s.y-y);if(d<bd){bd=d;best=s}});
+    if(best&&bd<34)build(best);
+  });
+  $('m-def').onclick=()=>start('def');$('m-atk').onclick=()=>start('atk');
+
+  function endDown(){
+    // 볼 캐리어가 태클된(또는 시간 종료 시 서 있던) 지점이 새 LOS. LOS 부근에서 태클되면 색(sack)
+    const was=S.los,raw=Math.floor(S.ballYd)-was,sacked=S.tackled&&raw<1;
+    S.los=Math.min(100,sacked?Math.max(1,was-BAL.sack):was+Math.max(0,raw));S.phase='result';S.t=0;
+    if(S.score==='td'){return}
+    if(S.los>=100){S.score='td';S.phase='over';S.msg='🏈 터치다운! 공격 +7';log('터치다운!');toolbar();return}
+    if(S.los>=S.target){S.down=1;S.target=Math.min(100,S.los+10);S.msg='퍼스트다운! '+S.los+'야드';log('퍼스트다운 ('+(S.los-was)+'야드 전진)')}
+    else{S.down++;S.msg=sacked?'색! '+(S.los-was)+'야드':(S.los-was)+'야드 전진';log((S.down-1)+'다운 종료: '+(sacked?'색 ':'')+(S.los-was)+'야드')}
+    if(S.down>4){S.phase='over';S.msg=mode==='def'?'🛡️ 수비 성공! 다운스 턴오버':'❌ 4다운 실패 — 공수교대';log('4다운 실패 → 턴오버');toolbar();return}
+    S.resT=1.8;
+  }
+  function nextHuddle(){
+    S.units=[];S.phase='huddle';S.t=0;
+    if(mode==='atk'){for(let i=0;i<BAL.aiPerDown;i++)aiBuild();S.msg='다음 플레이콜 ('+S.down+'다운, '+(S.target-S.los)+'야드)'}
+    else{S.huddle=4;S.msg='허들 — 타워를 배치하세요'}
+    toolbar();
+  }
+  let last=performance.now();
+  function step(now){
+    const dt=Math.min(.05,(now-last)/1000);last=now;
+    if(protoActive&&S){update(dt);draw()}
+    requestAnimationFrame(step);
+  }
+  function update(dt){
+    if(S.phase==='idle'||S.phase==='over')return;
+    if(mode==='def'&&S.phase!=='result')S.elix=Math.min(10,S.elix+dt/BAL.elixRegen);
+    if(S.phase==='huddle'&&mode==='def'){S.huddle-=dt;if(S.huddle<=0){const k=['run','pass','blitz','trick'][Math.floor(Math.random()*4)];callPlay(k)}}
+    if(S.phase==='result'){S.resT-=dt;if(S.resT<=0)nextHuddle()}
+    if(S.phase!=='live')return;
+    S.t+=dt;if(S.sprintT>0){S.sprintT-=dt;if(S.sprintT<=0)S.sprint=false}
+    while(S.spawnQ.length&&S.spawnQ[0].at<=S.t){const q=S.spawnQ.shift(),T=UT[q.u];
+      S.units.push({k:q.u,x:yx(S.los)+2,y:LY+(Math.random()-.5)*50,hp:T.hp,m:T.hp,atk:0,slow:0,carrier:q.c})}
+    // 병영 블로커 관리
+    SLOTS.forEach(s=>{if(!s.t||s.t.k!=='barracks')return;
+      s.t.sold=s.t.sold.filter(b=>b.hp>0||(b.re=(b.re==null?BAL.soldier.respawn:b.re)-dt)>0);
+      s.t.sold.forEach(b=>{if(b.hp<=0&&b.re<=0){b.hp=BAL.soldier.hp;b.re=null}});
+      while(s.t.sold.length<2)s.t.sold.push({x:s.x+16+s.t.sold.length*10,y:LY+(s.t.sold.length?10:-10),hp:BAL.soldier.hp,atk:0,re:null})});
+    // 유닛 이동/전투
+    S.units.forEach(u=>{if(u.hp<=0)return;const T=UT[u.k];let blk=null;
+      if(T.block){SLOTS.forEach(s=>{if(s.t&&s.t.k==='barracks')s.t.sold.forEach(b=>{if(b.hp>0&&b.x-u.x<18&&b.x-u.x>-4&&!blk)blk=b})})}
+      let sp=T.sp*(S.sprint?BAL.sprint:1);
+      if(blk){u.atk-=dt;if(u.atk<=0){blk.hp-=T.dmg;u.atk=.8}blk.atk-=dt;if(blk.atk<=0){u.hp-=BAL.soldier.dmg;blk.atk=BAL.soldier.rate}}
+      else u.x+=sp*dt*(u.slow>0?.6:1);
+      if(u.carrier)S.ballYd=xy(u.x);
+    });
+    // 타워 사격
+    SLOTS.forEach(s=>{if(!s.t||s.t.k==='barracks')return;s.t.cd-=dt;if(s.t.cd>0)return;
+      const R=BAL[s.t.k].range;let tgt=null;
+      S.units.forEach(u=>{if(u.hp>0&&Math.hypot(u.x-s.x,u.y-s.y)<R&&(!tgt||u.x>tgt.x))tgt=u});
+      if(!tgt)return;
+      if(s.t.k==='archer'){tgt.hp-=BAL.archer.dmg;s.t.cd=BAL.archer.rate;S.fx.push({t:.1,x1:s.x,y1:s.y,x2:tgt.x,y2:tgt.y,c:'#fde68a'})}
+      else{S.units.forEach(u=>{if(u.hp>0&&Math.hypot(u.x-tgt.x,u.y-tgt.y)<BAL.mage.splash)u.hp-=BAL.mage.dmg});s.t.cd=BAL.mage.rate;S.fx.push({t:.25,cx:tgt.x,cy:tgt.y,r:BAL.mage.splash,c:'#c084fc'})}
+    });
+    S.fx.forEach(f=>f.t-=dt);S.fx=S.fx.filter(f=>f.t>0);
+    // 종료 조건: 캐리어 태클 / 캐리어 터치다운 / 시간 종료
+    const car=S.units.find(u=>u.carrier);
+    if(car&&car.hp<=0){S.tackled=true;S.units=[];endDown();return}
+    if(car&&car.x>=yx(100)){S.ballYd=100;S.units=[];endDown();return}
+    S.units=S.units.filter(u=>u.hp>0&&u.x<yx(100));
+    if(!S.spawnQ.length&&!car||S.t>BAL.downTime){S.units=[];endDown()}
+  }
+  function draw(){
+    ctx.fillStyle='#166534';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#1e3a8a';ctx.fillRect(0,0,X0,H);ctx.fillStyle='#7f1d1d';ctx.fillRect(yx(100),0,W-yx(100),H);
+    for(let i=0;i<10;i++){if(i%2===0){ctx.fillStyle='#15803d55';ctx.fillRect(yx(i*10),0,PX*10,H)}}
+    ctx.fillStyle='#ffffff33';ctx.font='12px sans-serif';ctx.textAlign='center';
+    for(let i=1;i<10;i++){ctx.fillRect(yx(i*10),0,1,H);ctx.fillText(i*10<=50?i*10:100-i*10,yx(i*10),H-8)}
+    ctx.fillStyle='#8b6b3a55';ctx.fillRect(X0,LY-34,W-X0,68);
+    // LOS / 퍼스트다운
+    ctx.fillStyle='#38bdf8';ctx.fillRect(yx(S.los)-1.5,0,3,H);
+    ctx.fillStyle='#facc15';ctx.fillRect(yx(Math.min(100,S.target))-1.5,0,3,H);
+    // 슬롯/타워
+    SLOTS.forEach(s=>{
+      ctx.beginPath();ctx.arc(s.x,s.y,20,0,7);
+      if(!s.t){ctx.setLineDash([4,4]);ctx.strokeStyle='#ffffff99';ctx.stroke();ctx.setLineDash([])}
+      else{const T=TT[s.t.k];ctx.fillStyle=T.col;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;ctx.fillStyle='#fff';ctx.font='bold 16px sans-serif';ctx.textBaseline='middle';ctx.fillText(T.L,s.x,s.y+1);ctx.textBaseline='alphabetic';
+        if(s.t.k==='barracks')s.t.sold.forEach(b=>{if(b.hp>0){ctx.fillStyle='#60a5fa';ctx.fillRect(b.x-5,b.y-5,10,10);ctx.fillStyle='#0008';ctx.fillRect(b.x-6,b.y-9,12,2);ctx.fillStyle='#4ade80';ctx.fillRect(b.x-6,b.y-9,12*b.hp/BAL.soldier.hp,2)}})}
+    });
+    S.fx.forEach(f=>{if(f.cx!=null){ctx.strokeStyle=f.c;ctx.lineWidth=3;ctx.beginPath();ctx.arc(f.cx,f.cy,f.r,0,7);ctx.stroke()}else{ctx.strokeStyle=f.c;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(f.x1,f.y1);ctx.lineTo(f.x2,f.y2);ctx.stroke()}ctx.lineWidth=1});
+    S.units.forEach(u=>{const T=UT[u.k];
+      if(u.carrier&&(mode==='atk'||S.play!=='trick'||S.t>BAL.trickReveal)){ctx.beginPath();ctx.arc(u.x,u.y,T.r+5,0,7);ctx.strokeStyle='#fde047';ctx.lineWidth=3;ctx.stroke();ctx.lineWidth=1;ctx.fillStyle='#fde047';ctx.font='bold 11px sans-serif';ctx.fillText('🏈',u.x,u.y+T.r+16)}
+      ctx.beginPath();ctx.arc(u.x,u.y,T.r,0,7);ctx.fillStyle=T.col;ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();ctx.fillStyle='#0008';ctx.fillRect(u.x-10,u.y-T.r-6,20,3);ctx.fillStyle='#f87171';ctx.fillRect(u.x-10,u.y-T.r-6,20*Math.max(0,u.hp/u.m),3)});
+    // HUD
+    $('pf-hud').textContent=(mode==='def'?'엘릭서 '+S.elix.toFixed(1)+'/10  ':'')+'| '+S.down+'다운 | LOS '+S.los+'야드 | 퍼스트다운 '+Math.min(100,S.target)+'야드 | 남은 '+Math.max(0,S.target-S.los)+'야드'+(S.phase==='huddle'&&mode==='def'?' | 공격 호출까지 '+Math.max(0,S.huddle).toFixed(1)+'s':'');
+    if(mode==='def'){ctx.fillStyle='#0006';ctx.fillRect(10,10,160,12);ctx.fillStyle='#a855f7';ctx.fillRect(10,10,160*S.elix/10,12)}
+    ctx.fillStyle='#000a';ctx.fillRect(W/2-170,10,340,30);ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.fillText(S.msg,W/2,30);
+    if(S.phase==='over'){ctx.fillStyle='#000a';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.fillText(S.msg,W/2,H/2-6);ctx.font='14px sans-serif';ctx.fillText('위 버튼으로 모드를 다시 선택하면 재시작합니다',W/2,H/2+24)}
+    // 공격 모드 버튼 상태 동기화
+    const pl=$('pf-plays');if(mode==='atk'){pl.querySelectorAll('[data-p]').forEach(b=>b.disabled=S.phase!=='huddle');const sp=$('sprint');if(sp)sp.disabled=!(S.phase==='live'&&!S.sprintUsed)}
+  }
+  toolbar();requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>

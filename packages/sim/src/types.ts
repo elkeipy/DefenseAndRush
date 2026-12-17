@@ -29,6 +29,8 @@ export interface Slot {
 }
 
 export interface Unit {
+  /** 드라이브 안에서 고유. 클라이언트 보간용 */
+  id: number;
   kind: UnitKey;
   x: number;
   y: number;
@@ -72,6 +74,7 @@ export interface DriveState {
   tackled: boolean;
   sprint: SprintState;
   result: 'touchdown' | 'turnover' | null;
+  nextUnitId: number;
   rng: number;
 }
 

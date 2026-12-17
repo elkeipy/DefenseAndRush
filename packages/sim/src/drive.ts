@@ -54,6 +54,7 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     tackled: false,
     sprint: idleSprint(d),
     result: null,
+    nextUnitId: 1,
     rng: opt.seed | 0,
   };
   if (opt.mode === 'attack') for (let i = 0; i < d.rules.ai.startTowers; i++) aiBuild(d, s, []);
@@ -190,7 +191,7 @@ function updateLive(d: GameData, s: DriveState, ev: SimEvent[]): void {
     const q = s.spawnQ.shift()!;
     const T = d.units[q.unit];
     s.units.push({
-      kind: q.unit, x: yardToX(d, s.los) + r.spawnXOffset, y: d.field.laneY + (random(s) - 0.5) * r.spawnYJitter,
+      id: s.nextUnitId++, kind: q.unit, x: yardToX(d, s.los) + r.spawnXOffset, y: d.field.laneY + (random(s) - 0.5) * r.spawnYJitter,
       hp: T.hp, maxHp: T.hp, atk: 0, carrier: q.carrier,
     });
   }

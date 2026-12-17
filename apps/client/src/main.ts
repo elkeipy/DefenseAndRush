@@ -1,0 +1,112 @@
+import Phaser from 'phaser';
+import type { PlayKey } from '@dr/data';
+import type { Mode } from '@dr/sim';
+import { DriveController, type Tool } from './controller.ts';
+import { DriveScene, HEIGHT, WIDTH } from './scene.ts';
+
+const ctl = new DriveController();
+const $ = (id: string) => document.getElementById(id)!;
+
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: WIDTH,
+  height: HEIGHT,
+  backgroundColor: '#14532d',
+  scene: new DriveScene(ctl),
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
+});
+
+// ---------- DOM UI ----------
+const log = (m: string) => {
+  const el = $('log');
+  el.innerHTML = `${m}<br>${el.innerHTML}`;
+};
+
+const TOOL_NAMES: Record<Tool, string> = { archer: '궁수', barracks: '병영', mage: '마법사', sell: '철거' };
+
+function renderControls() {
+  const el = $('controls');
+  el.innerHTML = '';
+  const s = ctl.state, d = ctl.data;
+  if (!ctl.started) return;
+  if (s.mode === 'defense') {
+    (['archer', 'barracks', 'mage', 'sell'] as Tool[]).forEach(t => {
+      const b = document.createElement('button');
+      b.className = 'btn' + (ctl.tool === t ? ' on' : '');
+      b.textContent = TOOL_NAMES[t] + (t === 'sell' ? '' : ` 💧${d.towers[t].cost}`);
+      b.onclick = () => { ctl.tool = t; renderControls(); };
+      el.appendChild(b);
+    });
+  } else {
+    (Object.keys(d.plays) as PlayKey[]).forEach(k => {
+      const b = document.createElement('button');
+      b.className = 'btn pri';
+      b.dataset.play = k;
+      b.textContent = d.plays[k].name;
+      b.onclick = () => ctl.callPlay(k);
+      el.appendChild(b);
+    });
+    const sp = document.createElement('button');
+    sp.className = 'btn';
+    sp.id = 'sprint';
+    sp.onclick = () => ctl.sprint();
+    el.appendChild(sp);
+  }
+}
+
+/** 매 프레임 버튼 활성 상태와 HUD 갱신 */
+function syncUi() {
+  const s = ctl.state, d = ctl.data;
+  if (ctl.started && s.mode === 'attack') {
+    document.querySelectorAll<HTMLButtonElement>('[data-play]').forEach(b => (b.disabled = s.phase !== 'huddle'));
+    const sp = document.getElementById('sprint') as HTMLButtonElement | null;
+    if (sp) {
+      sp.disabled = !ctl.canSprint();
+      const label = '⚡ 스프린트' + (s.phase === 'live' && s.play ? ' — ' + ctl.sprintDesc(s.play) : '');
+      if (sp.textContent !== label) sp.textContent = label;
+    }
+  }
+  if (!ctl.started) { $('hud').textContent = ''; }
+  else {
+    const parts = [
+      s.mode === 'defense' ? `엘릭서 ${s.elixir.toFixed(1)}/${d.rules.elixir.max}` : '',
+      `${Math.min(4, s.down)}다운`, `LOS ${s.los}야드`, `퍼스트다운 ${Math.min(d.field.endYard, s.target)}야드`,
+      `남은 ${Math.max(0, s.target - s.los)}야드`,
+      s.phase === 'huddle' && s.mode === 'defense' ? `공격 호출까지 ${(Math.max(0, s.huddleTicks) / s.hz).toFixed(1)}s` : '',
+    ].filter(Boolean);
+    const text = parts.join(' | ');
+    if ($('hud').textContent !== text) $('hud').textContent = text;
+  }
+  requestAnimationFrame(syncUi);
+}
+
+ctl.onEvent(e => {
+  const d = ctl.data;
+  switch (e.type) {
+    case 'snap': log(`${e.down}다운: ${d.plays[e.play].name} (LOS ${e.los}야드)`); break;
+    case 'sprint': log('스프린트!'); break;
+    case 'build': if (!e.byAi) log(`${d.towers[e.tower].name} 건설`); break;
+    case 'sell': log(`철거 +${e.refund}`); break;
+    case 'denied': if (e.input !== 'sprint') log(`✋ ${e.reason}`); break;
+    case 'downEnd':
+      log(e.firstDown ? `퍼스트다운 (${e.gain}야드 전진)` : `${e.down}다운 종료: ${e.sacked ? '색 ' : ''}${e.gain}야드`);
+      break;
+    case 'touchdown': log('터치다운!'); break;
+    case 'turnover': log('4다운 실패 → 턴오버'); break;
+  }
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => {
+  b.onclick = () => {
+    const mode = b.dataset.mode as Mode;
+    document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('pri', x === b));
+    $('log').innerHTML = '';
+    ctl.start(mode);
+    log(mode === 'defense' ? `수비 시작: 엘릭서 ${ctl.data.rules.elixir.start}` : `공격 시작: ${ctl.state.los}야드 라인에서 ${ctl.state.target - ctl.state.los}야드 필요`);
+    $('help').textContent = mode === 'defense' ? '도구를 고르고 점선 슬롯을 클릭하세요. 공격 AI가 곧 플레이를 호출합니다.' : '플레이콜을 선택하세요. AI 수비가 슬롯을 점점 채웁니다.';
+    renderControls();
+  };
+});
+
+requestAnimationFrame(syncUi);

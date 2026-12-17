@@ -8,14 +8,18 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json",
-    "balance": "node tools/balance.ts"
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/client/tsconfig.json",
+    "dev": "npm run dev -w @dr/client",
+    "build": "npm run build -w @dr/client",
+    "balance": "node tools/balance.ts",
+    "smoke": "node tools/client-smoke.ts"
   },
   "engines": {
     "node": ">=24"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

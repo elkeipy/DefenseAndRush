@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DEFENSE &amp; RUSH</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>🏈🛡️ DEFENSE &amp; RUSH</h1>
+        <div class="row" id="modes">
+          <button class="btn pri" data-mode="defense">🛡️ 수비 모드 (내가 수비)</button>
+          <button class="btn" data-mode="attack">🏈 공격 모드 (내가 공격)</button>
+          <span class="muted" id="help"></span>
+        </div>
+      </header>
+      <div class="row" id="controls"></div>
+      <div class="hud" id="hud"></div>
+      <div id="game"></div>
+      <section class="grid">
+        <div class="card"><h4>로그</h4><div id="log" class="log"></div></div>
+        <div class="card">
+          <h4>조작</h4>
+          <ul>
+            <li>수비: 도구 선택 → 점선 원(슬롯) 클릭해 건설 / 철거는 50% 환급</li>
+            <li>공격: 허들에서 플레이콜 선택, 다운 중 스프린트 1회 (효과는 버튼에 표시)</li>
+            <li>궁수=단일 원거리 · 병영=블로커 소환(리시버는 무시) · 마법사=광역</li>
+            <li><b>🏈 노란 링 = 볼 캐리어</b>. 캐리어를 잡으면 다운 종료 (수비 시 트릭은 3초 후 공개)</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -14,11 +14,15 @@ npm install
 npm test            # 시뮬 코어 단위 테스트 (vitest)
 npm run typecheck   # 타입 검사
 npm run balance -- 1000 1   # 밸런스 표 (드라이브 수, 시드). 옵션은 tools/balance.ts 머리말
+npm run dev         # 게임 클라이언트 개발 서버 (http://localhost:5173)
+npm run build       # 클라이언트 빌드 → apps/client/dist
+npm run smoke       # 헤드리스 Edge/Chrome으로 클라이언트 스모크 테스트 (dev 서버를 5179 포트로 띄운 상태에서)
 ```
 
 | 경로 | 내용 |
 |---|---|
 | `packages/data` | 게임 수치 JSON (유닛·타워·플레이·규칙·필드) |
 | `packages/sim` | 결정론적 시뮬 코어 (엔진/DOM 의존 없음) |
+| `apps/client` | 게임 클라이언트 (Phaser 3 + Vite) |
 | `tools/balance.ts` | 시뮬 코어 기반 밸런스 하네스 |
 | `tools/balance-sim.mjs` | HTML 프로토타입 기반 밸런스 하네스 (비교 기준) |

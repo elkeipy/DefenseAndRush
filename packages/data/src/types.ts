@@ -66,10 +66,25 @@ export interface RulesData {
   sprint: SprintData;
 }
 
+export interface MatchData {
+  quarters: number;
+  /** 1 = 쿼터마다 한쪽만 공격(Q1 나, Q2 AI, …), 2 = 쿼터마다 양쪽 한 번씩 */
+  drivesPerQuarter: 1 | 2;
+  touchdownPoints: number;
+  betweenDrivesSec: number;
+  halftimeSec: number;
+  /** 이 쿼터부터 엘릭서 충전 2배 */
+  doubleElixirQuarter: number;
+  /** 공격(사람) 허들 제한 시간. 지나면 무작위 플레이 자동 호출 */
+  playClockSec: number;
+  overtime: boolean;
+}
+
 export interface GameData {
   field: FieldData;
   towers: Record<TowerKey, TowerData>;
   units: Record<UnitKey, UnitData>;
   plays: Record<PlayKey, PlayData>;
   rules: RulesData;
+  match: MatchData;
 }

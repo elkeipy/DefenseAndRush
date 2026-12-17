@@ -3,7 +3,7 @@
   "downTimeSec": 20,
   "resultSec": 1.8,
   "huddleStartSec": 5,
-  "huddleSec": 4,
+  "huddleSec": 3,
   "trickRevealSec": 3,
   "unitAttackSec": 0.8,
   "spawnXOffset": 2,

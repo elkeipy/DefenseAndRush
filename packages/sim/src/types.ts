@@ -61,6 +61,10 @@ export interface DriveState {
   /** 현재 다운의 스냅 후 경과 틱 (live 동안만 증가) */
   tick: number;
   huddleTicks: number;
+  /** 공격 모드 허들 제한(틱). 0 = 제한 없음 */
+  playClockTicks: number;
+  /** 엘릭서 충전 배율 (4쿼터 2배 등) */
+  elixirRegenMult: number;
   resultTicks: number;
   los: number;
   down: number;

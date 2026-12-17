@@ -12,6 +12,10 @@ export interface DriveOptions {
   seed: number;
   /** 틱 레이트. 기본 20 (게임 표준). 프로토타입과 비교할 때는 60. */
   hz?: number;
+  /** 엘릭서 충전 배율. 기본 1 */
+  elixirRegenMult?: number;
+  /** 공격 모드 허들 제한 시간(초). 지나면 무작위 플레이 자동 호출. 기본 없음 */
+  playClockSec?: number;
 }
 
 const ticks = (sec: number, hz: number) => Math.round(sec * hz);
@@ -40,7 +44,9 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     mode: opt.mode,
     phase: 'huddle',
     tick: 0,
-    huddleTicks: opt.mode === 'defense' ? ticks(d.rules.huddleStartSec, hz) : 0,
+    huddleTicks: 0,
+    playClockTicks: opt.playClockSec ? ticks(opt.playClockSec, hz) : 0,
+    elixirRegenMult: opt.elixirRegenMult ?? 1,
     resultTicks: 0,
     los: f.startLos,
     down: 1,
@@ -57,6 +63,7 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     nextUnitId: 1,
     rng: opt.seed | 0,
   };
+  s.huddleTicks = opt.mode === 'defense' ? ticks(d.rules.huddleStartSec, hz) : s.playClockTicks;
   if (opt.mode === 'attack') for (let i = 0; i < d.rules.ai.startTowers; i++) aiBuild(d, s, []);
   return s;
 }
@@ -72,9 +79,10 @@ export function step(d: GameData, s: DriveState, inputs: readonly Input[] = []):
   if (s.phase === 'over') return ev;
 
   if (s.mode === 'defense' && s.phase !== 'result') {
-    s.elixir = Math.min(d.rules.elixir.max, s.elixir + 1 / (d.rules.elixir.regenSec * s.hz));
+    s.elixir = Math.min(d.rules.elixir.max, s.elixir + s.elixirRegenMult / (d.rules.elixir.regenSec * s.hz));
   }
-  if (s.phase === 'huddle' && s.mode === 'defense') {
+  // 허들 시간 초과: 수비 모드는 AI 공격이 플레이 호출, 공격 모드는 플레이 클락이 있으면 무작위 자동 호출
+  if (s.phase === 'huddle' && (s.mode === 'defense' || s.playClockTicks > 0)) {
     if (--s.huddleTicks <= 0) {
       const keys = playKeys(d);
       callPlay(d, s, keys[randomInt(s, keys.length)], true, ev);
@@ -169,8 +177,10 @@ function nextHuddle(d: GameData, s: DriveState, ev: SimEvent[]): void {
   s.units = [];
   s.phase = 'huddle';
   s.tick = 0;
-  if (s.mode === 'attack') for (let i = 0; i < d.rules.ai.towersPerDown; i++) aiBuild(d, s, ev);
-  else s.huddleTicks = ticks(d.rules.huddleSec, s.hz);
+  if (s.mode === 'attack') {
+    for (let i = 0; i < d.rules.ai.towersPerDown; i++) aiBuild(d, s, ev);
+    s.huddleTicks = s.playClockTicks;
+  } else s.huddleTicks = ticks(d.rules.huddleSec, s.hz);
 }
 
 function hit(s: DriveState, u: Unit, dmg: number): void {

@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { gameData, type GameData } from '@dr/data';
+import { createMatch, hashState, stepMatch, type MatchEvent, type MatchState } from '@dr/sim';
+
+const d = gameData;
+/** 쿼터마다 양쪽이 한 번씩 공격하는 구성 */
+const two: GameData = structuredClone(gameData);
+two.match.drivesPerQuarter = 2;
+
+/** 입력 없이 매치를 끝까지 돌린다 (공격은 플레이 클락 자동 호출, 수비는 건설 없음) */
+function runMatch(data: GameData, seed: number) {
+  const m = createMatch(data, { seed });
+  const events: MatchEvent[] = [];
+  for (let i = 0; i < 2_000_000 && m.phase !== 'over'; i++) events.push(...stepMatch(data, m));
+  return { m, events };
+}
+
+/** 모든 드라이브가 터치다운으로 끝나는 데이터 (AI 수비 타워 없음, 사람 수비는 입력 없음) */
+function allTouchdowns(): GameData {
+  const data = structuredClone(d);
+  data.rules.ai.startTowers = 0;
+  data.rules.ai.towersPerDown = 0;
+  return data;
+}
+
+describe('매치 흐름', () => {
+  it('기본(쿼터당 1드라이브): Q1 나 · Q2 AI · Q3 나 · Q4 AI, 2쿼터 뒤 하프타임', () => {
+    expect(d.match.drivesPerQuarter).toBe(1);
+    const { m, events } = runMatch(d, 3);
+    const starts = events.filter(e => e.type === 'driveStart');
+    expect(starts.slice(0, 4).map(e => [e.quarter, e.offense, e.doubleElixir])).toEqual([
+      [1, 'home', false], [2, 'away', false], [3, 'home', false], [4, 'away', true],
+    ]);
+    const order = events.filter(e => e.type === 'driveEnd' || e.type === 'halftime').map(e => e.type);
+    expect(order.indexOf('halftime')).toBe(2);
+    expect(m.drives.filter(r => !r.overtime)).toHaveLength(4);
+    expect(m.phase).toBe('over');
+  });
+
+  it('쿼터당 2드라이브: 정규 8드라이브, 쿼터별 선공 교대, 하프타임, 4쿼터 엘릭서 2배', () => {
+    const { m, events } = runMatch(two, 3);
+    const starts = events.filter(e => e.type === 'driveStart');
+    expect(starts.slice(0, 8).map(e => e.offense)).toEqual(['home', 'away', 'away', 'home', 'home', 'away', 'away', 'home']);
+    expect(starts.slice(0, 8).map(e => e.quarter)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    expect(starts.slice(0, 8).map(e => e.doubleElixir)).toEqual([false, false, false, false, false, false, true, true]);
+    const order = events.filter(e => e.type === 'driveEnd' || e.type === 'halftime').map(e => e.type);
+    expect(order.indexOf('halftime')).toBe(4);
+    expect(m.phase).toBe('over');
+  });
+
+  it('점수 = 터치다운 수 × 7, 승자는 점수로 결정', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const { m } = runMatch(d, seed);
+      const regular = m.drives.filter(r => !r.overtime);
+      expect(regular).toHaveLength(d.match.quarters * d.match.drivesPerQuarter);
+      for (const side of ['home', 'away'] as const) {
+        expect(m.score[side]).toBe(regular.filter(r => r.offense === side && r.result === 'touchdown').length * 7);
+      }
+      if (m.score.home !== m.score.away) expect(m.winner).toBe(m.score.home > m.score.away ? 'home' : 'away');
+    }
+  });
+
+  it('동점이면 골든 드라이브 1회씩, 전진 야드가 같으면 무승부', () => {
+    const data = allTouchdowns();
+    const { m, events } = runMatch(data, 1);
+    const regular = data.match.quarters * data.match.drivesPerQuarter;
+    expect(m.score).toEqual({ home: (regular / 2) * 7, away: (regular / 2) * 7 });
+    expect(events.some(e => e.type === 'overtime')).toBe(true);
+    expect(m.drives).toHaveLength(regular + 2);
+    expect(m.drives.slice(regular).map(r => r.offense)).toEqual(['home', 'away']);
+    expect(m.winner).toBe('draw');
+  });
+
+  it('4쿼터 수비 드라이브는 엘릭서가 2배로 찬다', () => {
+    const m = createMatch(d, { seed: 9 });
+    let found: MatchState['drive'] | null = null;
+    for (let i = 0; i < 2_000_000 && !found && m.phase !== 'over'; i++) {
+      for (const e of stepMatch(d, m)) if (e.type === 'driveStart' && e.quarter === 4 && e.offense === 'away') found = m.drive;
+    }
+    expect(found).not.toBeNull();
+    const before = found!.elixir;
+    stepMatch(d, m);
+    expect(found!.elixir - before).toBeCloseTo(2 / (d.rules.elixir.regenSec * m.hz));
+  });
+
+  it('공격 허들에서 플레이 클락이 지나면 자동으로 플레이 호출', () => {
+    const m = createMatch(d, { seed: 1 });
+    let snapAt = -1;
+    for (let i = 1; i <= 400 && snapAt < 0; i++) if (stepMatch(d, m).some(e => e.type === 'snap')) snapAt = i;
+    expect(snapAt).toBe(d.match.playClockSec * m.hz);
+  });
+
+  it('결정론: 같은 시드 + 같은 입력이면 같은 결과', () => {
+    const a = createMatch(d, { seed: 77 });
+    const b = createMatch(d, { seed: 77 });
+    for (let i = 0; i < 20_000; i++) {
+      const inputs = a.drive.phase === 'huddle' && a.drive.mode === 'attack' ? [{ type: 'callPlay', play: 'pass' } as const] : [];
+      stepMatch(d, a, inputs);
+      stepMatch(d, b, inputs);
+    }
+    expect(hashState(a)).toBe(hashState(b));
+  });
+});

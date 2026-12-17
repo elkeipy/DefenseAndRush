@@ -42,9 +42,11 @@ await shot('1-defense-live');
 await page.click('[data-mode="attack"]');
 await page.waitForTimeout(300);
 await page.click('[data-play="run"]');
-await page.waitForTimeout(2200);
+// 무작위 AI 타워 때문에 다운이 스프린트 가능 시각(2초) 전에 끝날 수 있음 → 그때는 건너뜀
+const sprintReady = await page.waitForSelector('#sprint:not([disabled])', { timeout: 4000 }).catch(() => null);
 const sprintLabel = await page.textContent('#sprint');
-await page.click('#sprint');
+if (sprintReady) await page.click('#sprint');
+else console.log('[공격] 다운이 스프린트 가능 시각 전에 끝나 스프린트 생략');
 await page.waitForTimeout(800);
 console.log('[공격] 스프린트 버튼:', sprintLabel);
 await shot('2-attack-run-sprint');
@@ -60,6 +62,25 @@ for (let i = 0; i < 40; i++) {
 console.log('[공격] HUD:', await hud());
 console.log('[공격] 로그:', await logText());
 await shot('3-attack-end');
+
+// 매치 모드: 1쿼터 내 공격 드라이브 → 휴식 화면 → AI 공격 드라이브에서 타워 건설
+await page.click('[data-mode="match"]');
+await page.waitForTimeout(300);
+console.log('[매치] 시작 HUD:', await hud());
+const matchPhase = () => page.evaluate(() => (globalThis as any).__dr.match?.phase as string);
+for (let i = 0; i < 120 && (await matchPhase()) === 'drive'; i++) {
+  if (await page.locator('[data-play]:not([disabled])').count()) await page.click('[data-play="pass"]');
+  await page.waitForTimeout(500);
+}
+console.log('[매치] 첫 드라이브 후 상태:', await matchPhase());
+await shot('4-match-break');
+for (let i = 0; i < 40 && !(await page.locator('#controls button', { hasText: '궁수' }).count()); i++) await page.waitForTimeout(500);
+await page.click('#controls button:nth-child(1)'); // 궁수
+for (const [yd, side] of [[28, 1], [40, -1], [54, 1]] as const) { await clickField(40 + yd * 8.8, 180 + side * 66); await page.waitForTimeout(1200); }
+await page.waitForTimeout(3000);
+console.log('[매치] 수비 HUD:', await hud());
+console.log('[매치] 로그:', await logText());
+await shot('5-match-defense');
 
 console.log(errors.length ? `오류 ${errors.length}건:\n${errors.join('\n')}` : '콘솔/페이지 오류 없음');
 await browser.close();

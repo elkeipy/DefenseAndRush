@@ -1,8 +1,14 @@
 // 시뮬 코어를 고정 틱으로 구동하는 컨트롤러. 렌더링(Phaser)·DOM과 분리되어 있다.
 // 매 프레임 advance(ms)를 호출하면 누적 시간만큼 20Hz 틱을 진행하고, 보간 계수(alpha)를 갱신한다.
+// 단일 드라이브(수비/공격 연습) 또는 매치(AI 상대 4쿼터)를 돌린다.
 
 import { gameData, type GameData, type PlayKey, type TowerKey } from '@dr/data';
-import { canSprint, createDrive, sprintConfig, step, type DriveState, type Input, type Mode, type SimEvent } from '@dr/sim';
+import {
+  canSprint, createDrive, createMatch, sprintConfig, step, stepMatch,
+  type DriveState, type Input, type MatchEvent, type MatchState, type Mode,
+} from '@dr/sim';
+
+export type GameMode = Mode | 'match';
 
 export type Tool = TowerKey | 'sell';
 
@@ -18,7 +24,9 @@ export interface Effect {
 
 export class DriveController {
   readonly data: GameData = gameData;
-  state: DriveState;
+  private drive: DriveState;
+  match: MatchState | null = null;
+  gameMode: GameMode = 'defense';
   /** 직전 틱의 유닛 위치 (보간용) */
   prev = new Map<number, { x: number; y: number }>();
   alpha = 0;
@@ -28,29 +36,40 @@ export class DriveController {
   tool: Tool = 'archer';
   private queue: Input[] = [];
   private acc = 0;
-  private listeners: ((e: SimEvent) => void)[] = [];
+  private listeners: ((e: MatchEvent) => void)[] = [];
 
   constructor() {
-    this.state = createDrive(this.data, { mode: 'defense', seed: 1 });
+    this.drive = createDrive(this.data, { mode: 'defense', seed: 1 });
+  }
+
+  /** 지금 화면에 그릴 드라이브 */
+  get state(): DriveState {
+    return this.match ? this.match.drive : this.drive;
   }
 
   get tickMs() {
     return 1000 / this.state.hz;
   }
 
-  onEvent(fn: (e: SimEvent) => void) {
+  onEvent(fn: (e: MatchEvent) => void) {
     this.listeners.push(fn);
   }
 
-  start(mode: Mode) {
+  start(mode: GameMode) {
     const seed = (Math.random() * 2 ** 31) | 0;
-    this.state = createDrive(this.data, { mode, seed });
+    this.gameMode = mode;
+    if (mode === 'match') {
+      this.match = createMatch(this.data, { seed });
+    } else {
+      this.match = null;
+      this.drive = createDrive(this.data, { mode, seed });
+    }
     this.prev.clear();
     this.effects = [];
     this.queue = [];
     this.acc = 0;
     this.started = true;
-    this.message = mode === 'defense' ? '허들 — 타워를 배치하세요' : '플레이콜을 선택하세요';
+    this.message = this.state.mode === 'defense' ? '허들 — 타워를 배치하세요' : '플레이콜을 선택하세요';
   }
 
   send(input: Input) {
@@ -95,13 +114,14 @@ export class DriveController {
       const inputs = this.queue;
       this.queue = [];
       const before = this.state.phase;
-      for (const e of step(this.data, this.state, inputs)) this.handle(e);
+      const events = this.match ? stepMatch(this.data, this.match, inputs) : step(this.data, this.drive, inputs);
+      for (const e of events) this.handle(e);
       if (before === 'result' && this.state.phase === 'huddle') this.message = this.huddleMessage();
     }
     this.alpha = this.acc / this.tickMs;
   }
 
-  private handle(e: SimEvent) {
+  private handle(e: MatchEvent) {
     const d = this.data, s = this.state;
     switch (e.type) {
       case 'shot':
@@ -122,6 +142,11 @@ export class DriveController {
       case 'turnover':
         this.message = s.mode === 'defense' ? '🛡️ 수비 성공! 다운스 턴오버' : '❌ 4다운 실패 — 공수교대';
         break;
+      case 'driveStart':
+        this.prev.clear();
+        this.effects = [];
+        this.message = e.offense === 'home' ? '내 공격 — 플레이콜을 선택하세요' : 'AI 공격 — 허들, 타워를 배치하세요';
+        break;
     }
     this.listeners.forEach(fn => fn(e));
   }
@@ -130,6 +155,37 @@ export class DriveController {
   huddleMessage() {
     const s = this.state;
     return s.mode === 'attack' ? `다음 플레이콜 (${s.down}다운, ${s.target - s.los}야드)` : '허들 — 타워를 배치하세요';
+  }
+
+  /** 매치 상단 정보 (쿼터, 점수, 공수) */
+  matchInfo() {
+    const m = this.match;
+    if (!m) return '';
+    const q = m.quarter > this.data.match.quarters ? '연장' : `Q${m.quarter}`;
+    const role = m.phase === 'over' ? '경기 종료' : m.offense === 'home' ? '내 공격' : '내 수비';
+    const dbl = m.quarter >= this.data.match.doubleElixirQuarter && m.quarter <= this.data.match.quarters ? ' · 엘릭서 2배' : '';
+    return `${q} · 나 ${m.score.home} : ${m.score.away} AI · ${role}${dbl}`;
+  }
+
+  /** 필드를 덮는 큰 안내 (없으면 null) */
+  overlay(): string | null {
+    const m = this.match;
+    if (!m) return this.state.phase === 'over' ? `${this.message}\n\n위 버튼으로 모드를 다시 선택하면 재시작합니다` : null;
+    const score = `나 ${m.score.home} : ${m.score.away} AI`;
+    if (m.phase === 'over') {
+      const ot = m.drives.some(r => r.overtime) ? '\n(골든 드라이브 전진 야드로 결정)' : '';
+      const head = m.winner === 'home' ? '🏆 승리!' : m.winner === 'away' ? '패배' : '무승부';
+      return `${head}  ${score}${ot}\n\n위 버튼으로 새 경기를 시작합니다`;
+    }
+    if (m.phase === 'break') {
+      const last = m.drives[m.drives.length - 1];
+      const who = last.offense === 'home' ? '내' : 'AI';
+      const res = last.result === 'touchdown' ? '터치다운!' : `${last.yards}야드 전진 후 턴오버`;
+      const head = m.breakKind === 'halftime' ? '하프타임' : '드라이브 종료';
+      const sec = (m.breakTicks / m.hz).toFixed(0);
+      return `${head} — ${who} 공격 ${res}\n${score}\n\n다음 드라이브까지 ${sec}초`;
+    }
+    return null;
   }
 
   /** 보간된 유닛 위치 */

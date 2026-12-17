@@ -1,0 +1,10 @@
+{
+  "quarters": 4,
+  "drivesPerQuarter": 1,
+  "touchdownPoints": 7,
+  "betweenDrivesSec": 3,
+  "halftimeSec": 8,
+  "doubleElixirQuarter": 4,
+  "playClockSec": 10,
+  "overtime": true
+}

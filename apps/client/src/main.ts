@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import type { PlayKey } from '@dr/data';
-import type { Mode } from '@dr/sim';
-import { DriveController, type Tool } from './controller.ts';
+import { DriveController, type GameMode, type Tool } from './controller.ts';
 import { DriveScene, HEIGHT, WIDTH } from './scene.ts';
 
 const ctl = new DriveController();
+// 스모크 테스트·디버깅용 (읽기 전용으로만 사용)
+(window as unknown as { __dr: DriveController }).__dr = ctl;
 const $ = (id: string) => document.getElementById(id)!;
 
 new Phaser.Game({
@@ -69,11 +70,14 @@ function syncUi() {
   }
   if (!ctl.started) { $('hud').textContent = ''; }
   else {
+    const clock = s.mode === 'attack' && s.phase === 'huddle' && s.playClockTicks > 0 ? `플레이 클락 ${(Math.max(0, s.huddleTicks) / s.hz).toFixed(1)}s` : '';
     const parts = [
+      ctl.matchInfo(),
       s.mode === 'defense' ? `엘릭서 ${s.elixir.toFixed(1)}/${d.rules.elixir.max}` : '',
       `${Math.min(4, s.down)}다운`, `LOS ${s.los}야드`, `퍼스트다운 ${Math.min(d.field.endYard, s.target)}야드`,
       `남은 ${Math.max(0, s.target - s.los)}야드`,
       s.phase === 'huddle' && s.mode === 'defense' ? `공격 호출까지 ${(Math.max(0, s.huddleTicks) / s.hz).toFixed(1)}s` : '',
+      clock,
     ].filter(Boolean);
     const text = parts.join(' | ');
     if ($('hud').textContent !== text) $('hud').textContent = text;
@@ -94,19 +98,38 @@ ctl.onEvent(e => {
       break;
     case 'touchdown': log('터치다운!'); break;
     case 'turnover': log('4다운 실패 → 턴오버'); break;
+    case 'driveStart':
+      log(`── ${e.overtime ? '골든 드라이브' : `Q${e.quarter}`}: ${e.offense === 'home' ? '내 공격' : 'AI 공격 (내 수비)'}${e.doubleElixir ? ' · 엘릭서 2배' : ''}`);
+      renderControls();
+      setHelp();
+      break;
+    case 'halftime': log('── 하프타임'); break;
+    case 'overtime': log('── 동점! 골든 드라이브 (더 많이 전진한 쪽 승)'); break;
+    case 'matchEnd': log(`경기 종료: 나 ${e.score.home} : ${e.score.away} AI`); break;
   }
 });
 
 document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => {
   b.onclick = () => {
-    const mode = b.dataset.mode as Mode;
+    const mode = b.dataset.mode as GameMode;
     document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('pri', x === b));
     $('log').innerHTML = '';
     ctl.start(mode);
-    log(mode === 'defense' ? `수비 시작: 엘릭서 ${ctl.data.rules.elixir.start}` : `공격 시작: ${ctl.state.los}야드 라인에서 ${ctl.state.target - ctl.state.los}야드 필요`);
-    $('help').textContent = mode === 'defense' ? '도구를 고르고 점선 슬롯을 클릭하세요. 공격 AI가 곧 플레이를 호출합니다.' : '플레이콜을 선택하세요. AI 수비가 슬롯을 점점 채웁니다.';
+    if (mode === 'defense') log(`수비 시작: 엘릭서 ${ctl.data.rules.elixir.start}`);
+    if (mode === 'attack') log(`공격 시작: ${ctl.state.los}야드 라인에서 ${ctl.state.target - ctl.state.los}야드 필요`);
+    if (mode === 'match') {
+      const mt = ctl.data.match;
+      log(`경기 시작: ${mt.quarters}쿼터, ${mt.drivesPerQuarter === 1 ? '홀수 쿼터 내 공격 · 짝수 쿼터 AI 공격' : '쿼터마다 양쪽이 한 번씩 공격'}, ${mt.doubleElixirQuarter}쿼터 엘릭서 2배`);
+    }
+    setHelp();
     renderControls();
   };
 });
+
+function setHelp() {
+  $('help').textContent = ctl.state.mode === 'defense'
+    ? '도구를 고르고 점선 슬롯을 클릭하세요. 공격 AI가 곧 플레이를 호출합니다.'
+    : '플레이콜을 선택하세요. AI 수비가 슬롯을 점점 채웁니다.';
+}
 
 requestAnimationFrame(syncUi);

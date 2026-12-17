@@ -46,7 +46,7 @@ export class DriveScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(5);
     this.overlay = this.add
-      .text(WIDTH / 2, HEIGHT / 2, '', { fontSize: '28px', fontStyle: 'bold', color: '#ffffff', align: 'center' })
+      .text(WIDTH / 2, HEIGHT / 2, '', { fontSize: '28px', fontStyle: 'bold', color: '#ffffff', align: 'center', lineSpacing: 8 })
       .setOrigin(0.5)
       .setDepth(11);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -137,9 +137,10 @@ export class DriveScene extends Phaser.Scene {
 
     this.banner.setText(ctl.message);
     this.shade.clear();
-    if (s.phase === 'over') {
+    const overlay = ctl.overlay();
+    if (overlay) {
       this.shade.fillStyle(0x000000, 0.7).fillRect(0, 0, WIDTH, HEIGHT);
-      this.overlay.setText(`${ctl.message}\n\n위 버튼으로 모드를 다시 선택하면 재시작합니다`).setFontSize(24);
+      this.overlay.setText(overlay).setFontSize(22);
       this.banner.setVisible(false);
     } else {
       this.overlay.setText('');

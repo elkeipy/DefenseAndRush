@@ -3,7 +3,7 @@
 // 사용법: node tools/balance-sim.mjs [드라이브 수=500] [시드=1]
 // 수치 실험: OVR='{"BAL":{"sprint":1.1},"UT":{"lineman":{"hp":130}}}' node tools/balance-sim.mjs
 // 플레이별 스프린트: OVR='{"PLAYS":{"run":{"spr":{"from":2,"dodge":0.1}}}}'
-// 스프린트 시각 격자: TS=0,1,1.4,1.7,2,2.5,3,4,6,8 / 일부만: ONLY=run,pass (랜덤은 ONLY=랜덤)
+// 스프린트 시각 격자: TS=0,1,1.4,1.7,2,2.5,3,4,6,8 / 일부만: ONLY=run,pass (랜덤은 ONLY=랜덤, 수비 모드는 ONLY=수비)
 // 스프린트 이득 = 상위 2개 시각 TD율 평균 - 미사용 TD율
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -86,8 +86,8 @@ for (const [name, pol] of [['랜덤', rnd], ...KEYS.map(k => [k, () => k])]) {
   const gain = (top2[0] + top2[1]) / 2 - no.td; // 상위 2개 시각 평균 - 미사용 (최대값 하나보다 잡음 편향이 작음)
   console.log(name.padEnd(10), pct(no.td).padStart(8), ts.map(pct).join(''), pct(best[name]), pct(no.short), ((gain >= 0 ? '+' : '') + gain.toFixed(1) + '%p').padStart(8));
 }
+if (!only || only.includes('수비')) console.log('수비 모드(단순 봇) TD', pct(rate(defDrive).td));
 if (!only) {
-  console.log('수비 모드(단순 봇) TD', pct(rate(defDrive).td));
   const pb = KEYS.map(k => best[k]);
   console.log('플레이별 최대 TD 편차', (Math.max(...pb) - Math.min(...pb)).toFixed(0) + '%p');
 }

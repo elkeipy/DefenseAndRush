@@ -76,7 +76,7 @@ input[type=range]{width:200px;accent-color:var(--primary,#2563eb)}
     <div class="card"><div class="muted">한 줄 컨셉</div><div class="kpi" style="font-size:16px">"수비하면서 공격하고, 공격하면서 수비한다"</div></div>
     <div class="card"><div class="muted">매치 길이</div><div class="kpi">약 5분</div><div class="muted">4쿼터 · 8드라이브</div></div>
     <div class="card"><div class="muted">플랫폼</div><div class="kpi" style="font-size:18px">웹(HTML5) 우선</div><div class="muted">모바일 세로/가로 대응</div></div>
-    <div class="card"><div class="muted">MVP 목표</div><div class="kpi">8~10주</div><div class="muted">싱글(AI) → PvP 순서</div></div>
+    <div class="card"><div class="muted">MVP 목표</div><div class="kpi">4~6주</div><div class="muted">싱글(AI) MVP · PvP 알파까지 7~10주</div></div>
   </div>
   <h2 style="margin-top:16px">핵심 질문에 대한 답</h2>
   <div class="grid g2">
@@ -260,22 +260,29 @@ input[type=range]{width:200px;accent-color:var(--primary,#2563eb)}
   <div class="row" id="pf-plays" style="display:none"></div>
   <div class="row mono" id="pf-hud" style="background:var(--muted,#f1f1f1);padding:6px 10px;border-radius:8px"></div>
   <canvas id="pf" width="960" height="360"></canvas>
-  <details style="margin-top:10px"><summary>밸런스 근거 — 헤드리스 시뮬레이션 (봇 대상, 60fps, 조건별 500 드라이브, 오차 약 ±5%p)</summary>
-    <table style="margin-top:8px">
-      <tr><th>상황</th><th>조정 전</th><th>조정 후</th></tr>
-      <tr><td>공격 모드, 랜덤 플레이콜</td><td>TD 100%</td><td>TD 35% (스프린트 미사용) / 41% (매 다운 사용)</td></tr>
-      <tr><td>공격 모드, 한 플레이만 반복</td><td>런·패스·트릭 100%, 블리츠 95%</td><td>스프린트 사용: 런 48% · 패스 29% · 블리츠 39% · 트릭 29%<br>미사용: 런 31% · 패스 29% · 블리츠 36% · 트릭 20%</td></tr>
-      <tr><td>수비 모드 (단순 수비 봇)</td><td>TD 100%</td><td>TD 31~32%</td></tr>
-      <tr><td>3야드 미만으로 끝난 다운 비율</td><td>0%</td><td>약 30%</td></tr>
+  <details style="margin-top:10px"><summary>밸런스 근거 — 헤드리스 시뮬레이션 2차 (<code>tools/balance-sim.mjs</code>, 봇 대상, 60fps)</summary>
+    <p class="muted" style="margin-top:8px">방법: 이 페이지의 프로토타입 코드를 그대로 추출해 DOM 없이 실행. 공격 모드는 AI 랜덤 수비 상대, 스프린트 사용 시각을 0·1·2·3·4·6·8초로 바꿔 보고(조정 후엔 2.5초 게이트 때문에 0~2초 입력은 모두 2.5초에 발동) <b>가장 유리한 시각의 TD율</b>을 "최대"로 기록(숙련자 기준). 수비 모드는 "엘릭서가 되는 대로 앞쪽 빈 슬롯에 무작위 타워"를 짓는 단순 봇. 조정 후 수치는 시드 2개 × 조건별 1,000 드라이브(오차 약 ±3%p), 조정 전 수치는 400 드라이브(약 ±5%p).</p>
+    <table>
+      <tr><th>상황 (TD율)</th><th>조정 전 — 최대 / 스프린트 미사용</th><th>조정 후 — 최대 / 스프린트 미사용</th></tr>
+      <tr><td>런 반복</td><td><b>52~55%</b> / 26~31%</td><td>40~41% / 36~37%</td></tr>
+      <tr><td>패스 반복</td><td>45~52% / 29%</td><td>35~36% / 34%</td></tr>
+      <tr><td>블리츠 반복</td><td>48~52% / 38~39%</td><td>38% / 34~36%</td></tr>
+      <tr><td>트릭 반복</td><td>30~34% / 19~23%</td><td>38~41% / 30~31%</td></tr>
+      <tr><td>랜덤 플레이콜</td><td>54% / 37%</td><td>43~45% / 37%</td></tr>
+      <tr><td>플레이 간 최대 TD 편차</td><td>18~23%p</td><td><b>5~6%p</b></td></tr>
+      <tr><td>수비 모드 (단순 봇)</td><td>33~36%</td><td>36%</td></tr>
     </table>
-    <p class="muted">핵심 변경은 규칙입니다. 기존엔 "어떤 유닛이든 가장 멀리 간 지점"이 LOS가 되어 다운이 실패할 수 없었고, 수치만으로는 TD율이 93% 아래로 내려가지 않았습니다. 볼 캐리어 규칙 도입 후 수치를 조정했습니다. 사람 대상 테스트는 아직 하지 않았습니다. 남은 과제: 런이 패스·트릭보다 강함(스프린트 사용 시 약 +19%p).</p>
+    <p class="muted"><b>원인:</b> 스냅 직후(0~2초)에 스프린트를 쓰면 TD율이 약 +20~25%p 뛰었습니다. 앞선 유닛이 대형을 벌려 볼 캐리어를 오래 가려 주기 때문이고(타워는 가장 앞선 유닛을 노림), 라인맨 3명이 앞을 막는 런이 가장 큰 이득을 봤습니다.
+    <b>조정:</b> ① 스프린트는 스냅 2.5초 후부터 사용 가능(핵심) ② AI 수비 초기 타워 6→5 ③ 라인맨 속도 11→13 (게이트 적용 뒤 런이 33%로 약해져 보정) ④ 세이프티 속도 23→21 ⑤ 트릭 편성을 라인맨 2명으로 바꾸고 스폰 간격 0.55→0.5초.
+    <b>주의:</b> 이 시뮬은 절벽 구간이 많습니다. 예를 들어 세이프티 체력이 60 이하면 마법사 1방에 죽어 블리츠가 5%로 떨어지고, 런 스폰 간격을 0.45초로 줄이면 러닝백이 라인맨을 앞질러 런이 6%로 떨어집니다. 수치는 조금씩 바꾸고 매번 시뮬로 확인하세요.
+    <b>남은 과제:</b> 스프린트 효과가 플레이별로 고르지 않습니다(트릭 +8~10%p, 패스 +1~2%p). 봇은 트릭의 "캐리어 숨김"을 활용하지 못하므로 사람 대상 테스트에서 트릭이 더 셀 수 있습니다. 사람 대상 테스트는 아직 하지 않았습니다.</p>
   </details>
   <div class="grid g2" style="margin-top:10px">
     <div class="card"><h4>로그</h4><div id="pf-log" class="mono" style="height:110px;overflow:auto;font-size:12px;background:none;padding:0"></div></div>
     <div class="card"><h4>조작</h4>
       <ul style="margin:.2em 0;padding-left:18px">
         <li>수비: 도구 선택 → 점선 원(슬롯) 클릭하여 건설 / 철거는 50% 환급</li>
-        <li>공격: 다운마다 플레이콜 선택, 진행 중 "스프린트" 1회</li>
+        <li>공격: 다운마다 플레이콜 선택, 진행 중 "스프린트" 1회 (스냅 2.5초 후부터, 2.5초간 속도 ×1.2)</li>
         <li>궁수=단일 원거리 · 병영=블로커 소환(리시버는 무시) · 마법사=광역</li>
         <li><b>🏈 노란 링 = 볼 캐리어</b>. 캐리어를 잡으면 다운 종료 (트릭은 3초 후 공개)</li>
       </ul></div>
@@ -542,19 +549,20 @@ pick($('eng-btns'),[
   const SLOTS=[[14,-1],[28,1],[40,-1],[54,1],[66,-1],[78,1],[88,-1],[96,1]].map(a=>({yd:a[0],x:yx(a[0]),y:LY+a[1]*66,t:null}));
   const TT={archer:{n:'궁수',c:3,col:'#f59e0b',L:'A'},barracks:{n:'병영',c:4,col:'#3b82f6',L:'B'},mage:{n:'마법사',c:5,col:'#a855f7',L:'M'},sell:{n:'철거',c:0,col:'#ef4444',L:'X'}};
   /* 밸런스 수치 — 한 곳에서 조정 */
-  const BAL={sack:2,trickReveal:3,downTime:20,elixRegen:1.2,elixStart:5,aiStart:6,aiPerDown:1,sprint:1.2,
+  const BAL={sack:2,trickReveal:3,downTime:20,elixRegen:1.2,elixStart:5,aiStart:5,aiPerDown:1,
+    sprint:1.2,sprintDur:2.5,sprintFrom:2.5,sprintCarrier:false, // sprintFrom: 스냅 후 이 시간이 지나야 스프린트 가능 (초반 대형 정렬 악용 차단)
     archer:{dmg:36,rate:.5,range:110},mage:{dmg:60,rate:1.6,range:90,splash:42},
     soldier:{hp:55,dmg:6,rate:.8,respawn:5}};
   const UT={
-    lineman:{hp:150,sp:11,col:'#92400e',r:10,dmg:14,block:true},
+    lineman:{hp:150,sp:13,col:'#92400e',r:10,dmg:14,block:true},
     rb:{hp:50,sp:19,col:'#f97316',r:7,dmg:8,block:true},
     wr:{hp:38,sp:32,col:'#38bdf8',r:6,dmg:4,block:false},
-    safety:{hp:65,sp:23,col:'#facc15',r:5,dmg:5,block:true}};
+    safety:{hp:65,sp:21,col:'#facc15',r:5,dmg:5,block:true}};
   const PLAYS={
-    run:{n:'런',u:['lineman','lineman','lineman','rb']},
-    pass:{n:'패스',u:['wr','wr','wr','rb']},
-    blitz:{n:'블리츠',u:['safety','safety','safety','safety','safety','safety']},
-    trick:{n:'트릭',u:null}};
+    run:{n:'런',u:['lineman','lineman','lineman','rb'],gap:.55},
+    pass:{n:'패스',u:['wr','wr','wr','rb'],gap:.55},
+    blitz:{n:'블리츠',u:['safety','safety','safety','safety','safety','safety'],gap:.25},
+    trick:{n:'트릭',u:['rb','wr','lineman','lineman','rb','safety'],gap:.5,shuffle:true}};
   let mode='def',tool='archer',S;
   const logEl=$('pf-log');
   const log=m=>{logEl.innerHTML=m+'<br>'+logEl.innerHTML};
@@ -570,7 +578,7 @@ pick($('eng-btns'),[
       ['archer','barracks','mage','sell'].forEach(k=>{const b=document.createElement('button');b.className='btn'+(tool===k?' on':'');b.textContent=TT[k].n+(k==='sell'?'':' 💧'+TT[k].c);b.onclick=()=>{tool=k;toolbar()};el.appendChild(b)});
     }else{
       Object.keys(PLAYS).forEach(k=>{const b=document.createElement('button');b.className='btn pri';b.textContent=PLAYS[k].n;b.dataset.p=k;b.onclick=()=>callPlay(k);b.disabled=!(S.phase==='huddle');pl.appendChild(b)});
-      const sp=document.createElement('button');sp.className='btn';sp.id='sprint';sp.textContent='⚡ 스프린트';sp.disabled=!(S.phase==='live'&&!S.sprintUsed);sp.onclick=()=>{S.sprint=true;S.sprintT=2.5;S.sprintUsed=true;sp.disabled=true;log('스프린트!')};pl.appendChild(sp);
+      const sp=document.createElement('button');sp.className='btn';sp.id='sprint';sp.textContent='⚡ 스프린트 (스냅 '+BAL.sprintFrom+'초 후)';sp.disabled=!canSprint();sp.onclick=()=>{if(doSprint())sp.disabled=true};pl.appendChild(sp);
     }
     $('pf-help').textContent=mode==='def'?'도구를 고르고 점선 슬롯을 클릭하세요. 공격 AI가 곧 플레이를 호출합니다.':'플레이콜을 선택하세요. AI 수비가 슬롯을 점점 채웁니다.';
   }
@@ -589,14 +597,19 @@ pick($('eng-btns'),[
   function callPlay(k){
     if(S.phase!=='huddle')return;
     S.play=k;S.phase='live';S.t=0;S.sprintUsed=false;S.sprint=false;S.ballYd=S.los;S.tackled=false;S.units=[];S.spawnQ=[];
-    let list=PLAYS[k].u;
-    if(!list){list=['rb','wr','lineman','wr','rb','safety'];list=list.sort(()=>Math.random()-.5)}
+    const pd=PLAYS[k];let list=[...pd.u];
+    if(pd.shuffle)list.sort(()=>Math.random()-.5);
     // 볼 캐리어: 런=라인맨 뒤 첫 러닝백, 패스=리시버 중 1명, 블리츠/트릭=무작위
     const ci=k==='run'?list.indexOf('rb'):k==='pass'?Math.floor(Math.random()*3):Math.floor(Math.random()*list.length);
-    list.forEach((u,i)=>S.spawnQ.push({u:u,at:i*(k==='blitz'?.25:.55),c:i===ci}));
+    list.forEach((u,i)=>S.spawnQ.push({u:u,at:i*pd.gap,c:i===ci}));
     S.msg=PLAYS[k].n+'! '+S.down+'다운';log(S.down+'다운: '+PLAYS[k].n+' (LOS '+S.los+'야드)');
     SLOTS.forEach(s=>{if(s.t&&s.t.k==='barracks')s.t.sold=[]});
     toolbar();
+  }
+  const canSprint=()=>S.phase==='live'&&!S.sprintUsed&&S.t>=BAL.sprintFrom;
+  function doSprint(){
+    if(!canSprint())return false;
+    S.sprint=true;S.sprintT=BAL.sprintDur;S.sprintUsed=true;log('스프린트!');return true;
   }
   function build(s){
     if(!S||S.phase==='idle'||S.phase==='over'||mode!=='def')return;
@@ -652,7 +665,7 @@ pick($('eng-btns'),[
     // 유닛 이동/전투
     S.units.forEach(u=>{if(u.hp<=0)return;const T=UT[u.k];let blk=null;
       if(T.block){SLOTS.forEach(s=>{if(s.t&&s.t.k==='barracks')s.t.sold.forEach(b=>{if(b.hp>0&&b.x-u.x<18&&b.x-u.x>-4&&!blk)blk=b})})}
-      let sp=T.sp*(S.sprint?BAL.sprint:1);
+      let sp=T.sp*(S.sprint&&(!BAL.sprintCarrier||u.carrier)?BAL.sprint:1);
       if(blk){u.atk-=dt;if(u.atk<=0){blk.hp-=T.dmg;u.atk=.8}blk.atk-=dt;if(blk.atk<=0){u.hp-=BAL.soldier.dmg;blk.atk=BAL.soldier.rate}}
       else u.x+=sp*dt*(u.slow>0?.6:1);
       if(u.carrier)S.ballYd=xy(u.x);
@@ -700,7 +713,7 @@ pick($('eng-btns'),[
     ctx.fillStyle='#000a';ctx.fillRect(W/2-170,10,340,30);ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.fillText(S.msg,W/2,30);
     if(S.phase==='over'){ctx.fillStyle='#000a';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.fillText(S.msg,W/2,H/2-6);ctx.font='14px sans-serif';ctx.fillText('위 버튼으로 모드를 다시 선택하면 재시작합니다',W/2,H/2+24)}
     // 공격 모드 버튼 상태 동기화
-    const pl=$('pf-plays');if(mode==='atk'){pl.querySelectorAll('[data-p]').forEach(b=>b.disabled=S.phase!=='huddle');const sp=$('sprint');if(sp)sp.disabled=!(S.phase==='live'&&!S.sprintUsed)}
+    const pl=$('pf-plays');if(mode==='atk'){pl.querySelectorAll('[data-p]').forEach(b=>b.disabled=S.phase!=='huddle');const sp=$('sprint');if(sp)sp.disabled=!canSprint()}
   }
   toolbar();requestAnimationFrame(step);
 })();

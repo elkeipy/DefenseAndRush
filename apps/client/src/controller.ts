@@ -2,7 +2,7 @@
 // 매 프레임 advance(ms)를 호출하면 누적 시간만큼 20Hz 틱을 진행하고, 보간 계수(alpha)를 갱신한다.
 // 단일 드라이브(수비/공격 연습) 또는 매치(AI 상대 4쿼터)를 돌린다.
 
-import { gameData, type GameData, type PlayKey, type TowerKey } from '@dr/data';
+import { gameData, type CardKey, type GameData, type PlayKey, type SpellKey, type TowerKey } from '@dr/data';
 import {
   aiInputs, canCallPlay, canSprint, createAi, createDrive, createMatch, huddleMinTicks, inputRole, sprintConfig, step, stepMatch,
   type AiLevel, type AiState, type DriveState, type Input, type MatchEvent, type MatchState, type Mode,
@@ -10,10 +10,10 @@ import {
 
 export type GameMode = Mode | 'match';
 
-export type Tool = TowerKey | 'sell';
+export type Tool = CardKey | 'sell';
 
 export interface Effect {
-  kind: 'shot' | 'splash';
+  kind: 'shot' | 'splash' | SpellKey;
   slot: number;
   x: number;
   y: number;
@@ -90,9 +90,35 @@ export class DriveController {
     this.send({ type: 'sprint' });
   }
 
-  clickSlot(slot: number) {
-    if (this.state.mode !== 'defense') return;
-    this.send(this.tool === 'sell' ? { type: 'sell', slot } : { type: 'build', slot, tower: this.tool });
+  isSpell(card: Tool): card is SpellKey {
+    return card in this.data.spells;
+  }
+
+  cardName(card: CardKey) {
+    return card in this.data.spells ? this.data.spells[card as SpellKey].name : this.data.towers[card as TowerKey].name;
+  }
+
+  cardCost(card: CardKey) {
+    return card in this.data.spells ? this.data.spells[card as SpellKey].cost : this.data.towers[card as TowerKey].cost;
+  }
+
+  /** 지금 내가 수비 중인가 */
+  get defending() {
+    return this.match ? this.match.offense === 'away' && this.match.phase === 'drive' : this.state.mode === 'defense';
+  }
+
+  /** 필드 클릭: 스펠이면 그 지점에 시전, 아니면 가까운 슬롯에 건설/철거 */
+  clickField(x: number, y: number) {
+    if (!this.defending) return;
+    const t = this.tool;
+    if (this.isSpell(t)) return this.send({ type: 'cast', spell: t, x, y });
+    let best = -1, bd = Infinity;
+    this.state.slots.forEach((s, i) => {
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (best < 0 || bd >= 34) return;
+    this.send(t === 'sell' ? { type: 'sell', slot: best } : { type: 'build', slot: best, tower: t });
   }
 
   canSprint() {
@@ -155,6 +181,9 @@ export class DriveController {
         break;
       case 'splash':
         this.effects.push({ kind: 'splash', slot: e.slot, x: e.x, y: e.y, r: e.r, ttl: 250 });
+        break;
+      case 'cast':
+        this.effects.push({ kind: e.spell, slot: -1, x: e.x, y: e.y, r: e.r, ttl: 500 });
         break;
       case 'snap':
         this.message = `${d.plays[e.play].name}! ${e.down}다운`;

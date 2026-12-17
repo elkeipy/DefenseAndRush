@@ -9,7 +9,9 @@ const TOWER_STYLE = {
   archer: { color: 0xf59e0b, label: 'A' },
   barracks: { color: 0x3b82f6, label: 'B' },
   mage: { color: 0xa855f7, label: 'M' },
+  cannon: { color: 0x6b7280, label: 'C' },
 } as const;
+const SPELL_COLOR = { intercept: 0xf472b6, blitzGuard: 0x22d3ee } as const;
 const UNIT_COLOR = { lineman: 0x92400e, rb: 0xf97316, wr: 0x38bdf8, safety: 0xfacc15 } as const;
 
 export class DriveScene extends Phaser.Scene {
@@ -22,6 +24,7 @@ export class DriveScene extends Phaser.Scene {
   private balls: Phaser.GameObjects.Text[] = [];
 
   private ctl: DriveController;
+  private pointer: { x: number; y: number } | null = null;
 
   constructor(ctl: DriveController) {
     super('drive');
@@ -49,14 +52,9 @@ export class DriveScene extends Phaser.Scene {
       .text(WIDTH / 2, HEIGHT / 2, '', { fontSize: '28px', fontStyle: 'bold', color: '#ffffff', align: 'center', lineSpacing: 8 })
       .setOrigin(0.5)
       .setDepth(11);
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      let best = -1, bd = Infinity;
-      this.ctl.state.slots.forEach((s, i) => {
-        const d = Math.hypot(s.x - p.x, s.y - p.y);
-        if (d < bd) { bd = d; best = i; }
-      });
-      if (best >= 0 && bd < 34) this.ctl.clickSlot(best);
-    });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.ctl.clickField(p.x, p.y));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => (this.pointer = { x: p.x, y: p.y }));
+    this.input.on('gameout', () => (this.pointer = null));
   }
 
   update(_time: number, delta: number) {
@@ -107,7 +105,12 @@ export class DriveScene extends Phaser.Scene {
     for (const e of ctl.effects) {
       const sl = s.slots[e.slot];
       if (e.kind === 'shot') g.lineStyle(2, 0xfde68a).lineBetween(sl.x, sl.y, e.x, e.y);
-      else g.lineStyle(3, 0xc084fc).strokeCircle(e.x, e.y, e.r);
+      else if (e.kind === 'splash') g.lineStyle(3, 0xc084fc).strokeCircle(e.x, e.y, e.r);
+      else g.fillStyle(SPELL_COLOR[e.kind], 0.25).fillCircle(e.x, e.y, e.r).lineStyle(2, SPELL_COLOR[e.kind]).strokeCircle(e.x, e.y, e.r);
+    }
+    // 스펠 조준 원
+    if (this.pointer && ctl.defending && ctl.isSpell(ctl.tool)) {
+      g.lineStyle(2, SPELL_COLOR[ctl.tool], 0.8).strokeCircle(this.pointer.x, this.pointer.y, d.spells[ctl.tool].radius);
     }
 
     // 유닛 (20Hz 틱 사이를 보간)
@@ -124,6 +127,8 @@ export class DriveScene extends Phaser.Scene {
         bi++;
       }
       g.fillStyle(UNIT_COLOR[u.kind]).fillCircle(p.x, p.y, r).lineStyle(1, 0xffffff).strokeCircle(p.x, p.y, r);
+      if (u.stunTicks > 0) g.lineStyle(3, SPELL_COLOR.intercept).strokeCircle(p.x, p.y, r + 3);
+      else if (u.slowTicks > 0) g.lineStyle(2, SPELL_COLOR.blitzGuard).strokeCircle(p.x, p.y, r + 3);
       g.fillStyle(0x000000, 0.5).fillRect(p.x - 10, p.y - r - 6, 20, 3);
       g.fillStyle(0xf87171).fillRect(p.x - 10, p.y - r - 6, 20 * Math.max(0, u.hp / u.maxHp), 3);
     }

@@ -11,7 +11,9 @@
   "blockAhead": 18,
   "blockBehind": 4,
   "elixir": { "start": 5, "max": 10, "regenSec": 1.2, "sellRefund": 0.5 },
+  "cards": { "deck": ["archer", "barracks", "mage", "cannon", "intercept", "blitzGuard"], "handSize": 4 },
   "ai": {
+    "towers": ["archer", "barracks", "mage"],
     "freeBuilds": {
       "easy": { "start": 4, "perDown": 1 },
       "normal": { "start": 5, "perDown": 1 },

@@ -1,0 +1,4 @@
+{
+  "intercept": { "name": "인터셉트", "cost": 2, "radius": 50, "effect": "stun", "target": "fastest", "durSec": 3 },
+  "blitzGuard": { "name": "블리츠 방어", "cost": 3, "radius": 90, "effect": "slow", "target": "all", "slow": 0.4, "durSec": 2.5 }
+}

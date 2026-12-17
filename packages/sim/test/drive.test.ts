@@ -176,7 +176,7 @@ describe('스프린트', () => {
 
 describe('수비 모드 경제', () => {
   it('건설은 엘릭서를 쓰고, 부족하면 거부, 철거는 50% 환급', () => {
-    const s = createDrive(d, { mode: 'defense', seed: 1 });
+    const s = createDrive(d, { mode: 'defense', seed: 1, cards: false });
     expect(step(d, s, [{ type: 'build', slot: 0, tower: 'archer' }]).some(e => e.type === 'build')).toBe(true);
     expect(s.elixir).toBeCloseTo(2 + 1 / (1.2 * s.hz));
     expect(step(d, s, [{ type: 'build', slot: 1, tower: 'mage' }])[0]).toMatchObject({ type: 'denied' });
@@ -257,5 +257,80 @@ describe('AI (입력만 만든다)', () => {
     const h = hashState(s);
     expect(aiInputs(d, s, off)[0]).toMatchObject({ type: 'callPlay' });
     expect(hashState(s)).toBe(h);
+  });
+});
+
+describe('카드 (덱 순환 · 스펠)', () => {
+  /** 사람 수비 드라이브를 스냅하고 유닛이 n기 나올 때까지 진행 (카드 제한 없이, 엘릭서 가득) */
+  function liveWithUnits(n: number, play: PlayKey = 'pass') {
+    const s = createDrive(d, { mode: 'defense', seed: 3, cards: false });
+    s.elixir = d.rules.elixir.max;
+    snap(s, play);
+    while (s.units.length < n) step(d, s);
+    return s;
+  }
+
+  it('사람 수비는 손패 4장 + 덱 2장, 낸 카드는 덱 맨 뒤로', () => {
+    const s = createDrive(d, { mode: 'defense', seed: 1 });
+    expect(s.hand).toHaveLength(d.rules.cards.handSize);
+    expect([...s.hand!, ...s.deck].sort()).toEqual([...d.rules.cards.deck].sort());
+    const tower = s.hand!.find(c => c === 'archer' || c === 'barracks') ?? null;
+    s.elixir = 10;
+    const missing = d.rules.cards.deck.find(c => !s.hand!.includes(c) && c in d.towers);
+    if (missing) expect(step(d, s, [{ type: 'build', slot: 0, tower: missing as 'archer' }])[0]).toMatchObject({ type: 'denied', reason: '손패에 없는 카드' });
+    if (tower) {
+      const i = s.hand!.indexOf(tower), nextUp = s.deck[0];
+      expect(step(d, s, [{ type: 'build', slot: 0, tower }])[0]).toMatchObject({ type: 'build' });
+      expect(s.hand![i]).toBe(nextUp);
+      expect(s.deck[s.deck.length - 1]).toBe(tower);
+    }
+  });
+
+  it('AI 수비(공짜 건설)는 손패 제한이 없다', () => {
+    expect(createDrive(d, { mode: 'attack', seed: 1 }).hand).toBeNull();
+  });
+
+  it('스펠은 플레이 중에만, 엘릭서를 쓴다', () => {
+    const s = createDrive(d, { mode: 'defense', seed: 3, cards: false });
+    expect(step(d, s, [{ type: 'cast', spell: 'intercept', x: 300, y: 180 }])[0]).toMatchObject({ type: 'denied', reason: '플레이 중에만 사용' });
+    const l = liveWithUnits(1);
+    const before = l.elixir;
+    expect(step(d, l, [{ type: 'cast', spell: 'intercept', x: 0, y: 0 }])[0]).toMatchObject({ type: 'cast', hit: [] });
+    expect(l.elixir).toBeCloseTo(before - d.spells.intercept.cost + 1 / (d.rules.elixir.regenSec * l.hz));
+  });
+
+  it('인터셉트: 구역 안에서 가장 빠른 유닛 1기를 3초 정지', () => {
+    const s = liveWithUnits(2, 'pass'); // 패스 = 리시버 3 + 러닝백
+    const [a, b] = s.units;
+    b.x = a.x; b.y = a.y; // 둘 다 구역 안
+    const fastest = d.units[a.kind].speed >= d.units[b.kind].speed ? a : b;
+    const e = step(d, s, [{ type: 'cast', spell: 'intercept', x: a.x, y: a.y }]).find(x => x.type === 'cast');
+    expect(e).toMatchObject({ hit: [fastest.id] });
+    const x0 = fastest.x;
+    for (let i = 0; i < d.spells.intercept.durSec * s.hz - 2; i++) step(d, s);
+    expect(fastest.x).toBe(x0);
+    step(d, s); step(d, s); step(d, s);
+    expect(fastest.x).toBeGreaterThan(x0);
+  });
+
+  it('블리츠 방어: 구역 안 모든 유닛 40% 감속', () => {
+    const s = liveWithUnits(1, 'blitz');
+    const u = s.units[0];
+    const v = d.units[u.kind].speed / s.hz;
+    step(d, s, [{ type: 'cast', spell: 'blitzGuard', x: u.x, y: u.y }]);
+    const x0 = u.x;
+    step(d, s);
+    const bg = d.spells.blitzGuard;
+    expect(u.x - x0).toBeCloseTo(v * (1 - (bg.effect === 'slow' ? bg.slow : 0)));
+  });
+
+  it('AI는 rules.ai.towers 안에서만 짓는다 (대포 추가가 AI 밸런스를 바꾸지 않게)', () => {
+    const kinds = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = createDrive(d, { mode: 'attack', seed });
+      step(d, s, aiInputs(d, s, createAi('defense', 'normal', seed)));
+      for (const sl of s.slots) if (sl.tower) kinds.add(sl.tower.kind);
+    }
+    expect([...kinds].sort()).toEqual([...d.rules.ai.towers].sort());
   });
 });

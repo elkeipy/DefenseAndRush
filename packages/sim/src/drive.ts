@@ -4,7 +4,7 @@
 // - AI는 여기 없다. 사람과 AI 모두 입력(Input)으로만 행동한다 (ai.ts). 누가 어떤 입력을 보낼 수 있는지는
 //   호출하는 쪽(매치·서버)이 inputRole()로 거른다.
 
-import type { GameData, PlayKey } from '@dr/data';
+import type { CardKey, GameData, PlayKey } from '@dr/data';
 import { random, randomInt, shuffle } from './rng.ts';
 import type { DriveState, Input, Mode, Role, SimEvent, SprintState, Unit } from './types.ts';
 
@@ -22,6 +22,8 @@ export interface DriveOptions {
   freeBuilds?: { start: number; perDown: number };
   /** 허들 제한 시간(초). 지나면 무작위 플레이 자동 호출. 기본 없음 */
   playClockSec?: number;
+  /** 수비가 덱·손패(rules.cards)로 카드를 내는가. 기본: 엘릭서로 수비할 때(사람 수비) */
+  cards?: boolean;
 }
 
 const ticks = (sec: number, hz: number) => Math.round(sec * hz);
@@ -34,6 +36,14 @@ const playKeys = (d: GameData) => Object.keys(d.plays) as PlayKey[];
 /** 입력을 보낼 수 있는 역할 */
 export function inputRole(input: Input): Role {
   return input.type === 'callPlay' || input.type === 'sprint' ? 'offense' : 'defense';
+}
+
+/** 손패에서 카드를 내고 덱 맨 뒤로 보낸 뒤, 덱 맨 앞 카드를 손패에 채운다 */
+function cycleCard(s: DriveState, i: number): void {
+  const hand = s.hand!;
+  const [card] = hand.splice(i, 1);
+  s.deck.push(card);
+  hand.splice(i, 0, s.deck.shift()!);
 }
 
 /** 플레이별 스프린트 설정 (plays.json 보정 + rules.json 기본값) */
@@ -50,14 +60,15 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
   const hz = opt.hz ?? 20;
   const f = d.field;
   const free = opt.freeBuilds ?? (opt.mode === 'attack' ? d.rules.ai.freeBuilds.normal : { start: 0, perDown: 0 });
-  return {
+  const regen = opt.defenseElixirRegen ?? opt.mode === 'defense';
+  const s: DriveState = {
     hz,
     mode: opt.mode,
     phase: 'huddle',
     tick: 0,
     huddleElapsed: 0,
     playClockTicks: opt.playClockSec ? ticks(opt.playClockSec, hz) : 0,
-    defenseElixirRegen: opt.defenseElixirRegen ?? opt.mode === 'defense',
+    defenseElixirRegen: regen,
     elixirRegenMult: opt.elixirRegenMult ?? 1,
     freeBuilds: free.start,
     freeBuildsPerDown: free.perDown,
@@ -66,6 +77,8 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     down: 1,
     target: f.startLos + f.firstDownYards,
     elixir: d.rules.elixir.start,
+    hand: null,
+    deck: [],
     slots: f.slots.map(a => ({ yd: a.yd, x: yardToX(d, a.yd), y: f.laneY + a.side * f.slotOffsetY, tower: null })),
     units: [],
     spawnQ: [],
@@ -77,6 +90,13 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     nextUnitId: 1,
     rng: opt.seed | 0,
   };
+  if (opt.cards ?? regen) {
+    const deck: CardKey[] = [...d.rules.cards.deck];
+    shuffle(s, deck);
+    s.hand = deck.splice(0, d.rules.cards.handSize);
+    s.deck = deck;
+  }
+  return s;
 }
 
 /** 수비 준비 시간(허들 최소 시간, 틱). 드라이브 첫 허들은 더 길다 */
@@ -143,13 +163,44 @@ function applyInput(d: GameData, s: DriveState, input: Input, ev: SimEvent[]): v
       const slot = s.slots[input.slot];
       if (!slot) return deny('없는 슬롯');
       if (slot.tower) return deny('이미 건설됨');
+      const hi = s.hand ? s.hand.indexOf(input.tower) : -1;
+      if (s.hand && hi < 0) return deny('손패에 없는 카드');
       const free = s.freeBuilds > 0;
       const cost = d.towers[input.tower].cost;
       if (!free && s.elixir < cost) return deny(`엘릭서 부족 (${cost} 필요)`);
       if (free) s.freeBuilds--;
       else s.elixir -= cost;
       slot.tower = { kind: input.tower, cd: 0, soldiers: [] };
+      if (hi >= 0) cycleCard(s, hi);
       ev.push({ type: 'build', slot: input.slot, tower: input.tower, free });
+      return;
+    }
+    case 'cast': {
+      if (s.phase !== 'live') return deny('플레이 중에만 사용');
+      const hi = s.hand ? s.hand.indexOf(input.spell) : -1;
+      if (s.hand && hi < 0) return deny('손패에 없는 카드');
+      const sp = d.spells[input.spell];
+      if (s.elixir < sp.cost) return deny(`엘릭서 부족 (${sp.cost} 필요)`);
+      s.elixir -= sp.cost;
+      if (hi >= 0) cycleCard(s, hi);
+      const r2 = sp.radius * sp.radius;
+      const inZone = s.units.filter(u => u.hp > 0 && (u.x - input.x) ** 2 + (u.y - input.y) ** 2 < r2);
+      const dur = ticks(sp.durSec, s.hz);
+      let hit: Unit[];
+      if (sp.effect === 'stun') {
+        // 가장 빠른 유닛 1기 (같으면 앞선 유닛)
+        const best = inZone.reduce<Unit | null>((b, u) => {
+          if (!b) return u;
+          const su = d.units[u.kind].speed, sb = d.units[b.kind].speed;
+          return su > sb || (su === sb && u.x > b.x) ? u : b;
+        }, null);
+        hit = best ? [best] : [];
+        for (const u of hit) u.stunTicks = dur;
+      } else {
+        hit = inZone;
+        for (const u of hit) { u.slowTicks = dur; u.slow = sp.slow; }
+      }
+      ev.push({ type: 'cast', spell: input.spell, x: input.x, y: input.y, r: sp.radius, hit: hit.map(u => u.id) });
       return;
     }
     case 'sell': {
@@ -212,7 +263,7 @@ function updateLive(d: GameData, s: DriveState, ev: SimEvent[]): void {
     const T = d.units[q.unit];
     s.units.push({
       id: s.nextUnitId++, kind: q.unit, x: yardToX(d, s.los) + r.spawnXOffset, y: d.field.laneY + (random(s) - 0.5) * r.spawnYJitter,
-      hp: T.hp, maxHp: T.hp, atk: 0, carrier: q.carrier,
+      hp: T.hp, maxHp: T.hp, atk: 0, carrier: q.carrier, stunTicks: 0, slowTicks: 0, slow: 0,
     });
   }
 
@@ -244,6 +295,11 @@ function updateLive(d: GameData, s: DriveState, ev: SimEvent[]): void {
   for (const u of s.units) {
     if (u.hp <= 0) continue;
     const T = d.units[u.kind];
+    // 스펠 효과: 정지면 이동 안 함(블로커와 싸움은 계속), 슬로우면 감속
+    const stunned = u.stunTicks > 0;
+    if (stunned) u.stunTicks--;
+    const slowed = u.slowTicks > 0;
+    if (slowed) u.slowTicks--;
     let blk = null;
     if (T.blocks) {
       for (const sl of s.slots) {
@@ -256,9 +312,9 @@ function updateLive(d: GameData, s: DriveState, ev: SimEvent[]): void {
     if (blk) {
       if (--u.atk <= 0) { blk.hp -= T.dmg; u.atk = unitRate; }
       if (--blk.atk <= 0) { hit(s, u, soldierDmg); blk.atk = soldierRate; }
-    } else {
+    } else if (!stunned) {
       const boosted = s.sprint.active && (!s.sprint.carrierOnly || u.carrier);
-      u.x += (T.speed * (boosted ? s.sprint.mult : 1)) / hz;
+      u.x += (T.speed * (boosted ? s.sprint.mult : 1) * (slowed ? 1 - u.slow : 1)) / hz;
     }
     if (u.carrier) s.ballYd = xToYard(d, u.x);
   }

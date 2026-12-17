@@ -41,7 +41,8 @@ export function aiInputs(d: GameData, s: DriveState, ai: AiState): Input[] {
 }
 
 const playKeys = (d: GameData) => Object.keys(d.plays) as PlayKey[];
-const towerKeys = (d: GameData) => Object.keys(d.towers) as TowerKey[];
+/** AI가 고르는 타워는 rules.ai.towers로 고정 (카드가 늘어도 AI 밸런스 유지) */
+const towerKeys = (d: GameData): TowerKey[] => d.rules.ai.towers;
 
 function offense(d: GameData, s: DriveState, ai: AiState): Input[] {
   if (s.phase === 'huddle' && canCallPlay(d, s)) {

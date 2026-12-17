@@ -1,4 +1,7 @@
-export type TowerKey = 'archer' | 'barracks' | 'mage';
+export type TowerKey = 'archer' | 'barracks' | 'mage' | 'cannon';
+export type SpellKey = 'intercept' | 'blitzGuard';
+/** 덱에 넣는 카드 = 타워 또는 스펠 */
+export type CardKey = TowerKey | SpellKey;
 export type UnitKey = 'lineman' | 'rb' | 'wr' | 'safety';
 export type PlayKey = 'run' | 'pass' | 'blitz' | 'trick';
 
@@ -22,6 +25,11 @@ export type TowerData =
       name: string; cost: number; attack: 'barracks'; soldier: SoldierData;
       soldierCount: number; soldierOffsetX: number; soldierSpacingX: number; soldierOffsetsY: number[];
     };
+
+/** 스펠: 지정 지점 반경 안의 공격 유닛에 즉시 효과 (지속 구역 아님) */
+export type SpellData =
+  | { name: string; cost: number; radius: number; effect: 'stun'; target: 'fastest'; durSec: number }
+  | { name: string; cost: number; radius: number; effect: 'slow'; target: 'all'; slow: number; durSec: number };
 
 export interface UnitData { name: string; hp: number; speed: number; radius: number; dmg: number; blocks: boolean }
 
@@ -62,8 +70,10 @@ export interface RulesData {
   blockAhead: number;
   blockBehind: number;
   elixir: { start: number; max: number; regenSec: number; sellRefund: number };
-  /** AI 수비 규칙: 엘릭서 대신 공짜 건설 (난이도별) */
-  ai: { freeBuilds: Record<'easy' | 'normal' | 'hard', { start: number; perDown: number }> };
+  /** 사람 수비의 덱(순환)과 손패 크기 */
+  cards: { deck: CardKey[]; handSize: number };
+  /** AI 수비 규칙: 엘릭서 대신 공짜 건설 (난이도별). towers = AI가 고르는 타워 (카드를 늘려도 AI 밸런스가 바뀌지 않게 고정) */
+  ai: { towers: TowerKey[]; freeBuilds: Record<'easy' | 'normal' | 'hard', { start: number; perDown: number }> };
   sprint: SprintData;
 }
 
@@ -86,6 +96,7 @@ export interface MatchData {
 export interface GameData {
   field: FieldData;
   towers: Record<TowerKey, TowerData>;
+  spells: Record<SpellKey, SpellData>;
   units: Record<UnitKey, UnitData>;
   plays: Record<PlayKey, PlayData>;
   rules: RulesData;

@@ -5,5 +5,6 @@
     "soldier": { "hp": 55, "dmg": 6, "rateSec": 0.8, "respawnSec": 5 },
     "soldierCount": 2, "soldierOffsetX": 16, "soldierSpacingX": 10, "soldierOffsetsY": [-10, 10]
   },
-  "mage": { "name": "마법사", "cost": 5, "attack": "splash", "dmg": 60, "rateSec": 1.6, "range": 90, "splash": 42 }
+  "mage": { "name": "마법사", "cost": 5, "attack": "splash", "dmg": 60, "rateSec": 1.6, "range": 90, "splash": 42 },
+  "cannon": { "name": "대포", "cost": 6, "attack": "single", "dmg": 150, "rateSec": 1.8, "range": 110 }
 }

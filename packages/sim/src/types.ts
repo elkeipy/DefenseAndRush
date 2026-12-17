@@ -1,4 +1,4 @@
-import type { PlayKey, SprintData, TowerKey, UnitKey } from '@dr/data';
+import type { CardKey, PlayKey, SpellKey, SprintData, TowerKey, UnitKey } from '@dr/data';
 
 /** attack = 사람이 공격(AI가 수비), defense = 사람이 수비(AI가 공격) */
 export type Mode = 'attack' | 'defense';
@@ -41,6 +41,11 @@ export interface Unit {
   /** 다음 공격까지 남은 틱 */
   atk: number;
   carrier: boolean;
+  /** 정지(인터셉트) 남은 틱 */
+  stunTicks: number;
+  /** 슬로우(블리츠 방어) 남은 틱과 감속 비율 */
+  slowTicks: number;
+  slow: number;
 }
 
 export interface SpawnEntry {
@@ -79,6 +84,10 @@ export interface DriveState {
   down: number;
   target: number;
   elixir: number;
+  /** 수비 손패. null = 카드 제한 없음 (AI 수비의 공짜 건설) */
+  hand: CardKey[] | null;
+  /** 손패 다음에 나올 카드 순서. 낸 카드는 맨 뒤로 */
+  deck: CardKey[];
   slots: Slot[];
   units: Unit[];
   spawnQ: SpawnEntry[];
@@ -95,13 +104,16 @@ export type Input =
   | { type: 'callPlay'; play: PlayKey }
   | { type: 'sprint' }
   | { type: 'build'; slot: number; tower: TowerKey }
-  | { type: 'sell'; slot: number };
+  | { type: 'sell'; slot: number }
+  /** 필드 좌표(px)에 스펠 */
+  | { type: 'cast'; spell: SpellKey; x: number; y: number };
 
 export type SimEvent =
   | { type: 'snap'; play: PlayKey; down: number; los: number; /** 플레이 클락 초과로 자동 호출 */ auto: boolean }
   | { type: 'sprint'; play: PlayKey }
   | { type: 'build'; slot: number; tower: TowerKey; /** 공짜 건설 사용 */ free: boolean }
   | { type: 'sell'; slot: number; refund: number }
+  | { type: 'cast'; spell: SpellKey; x: number; y: number; r: number; /** 효과를 받은 유닛 id */ hit: number[] }
   | { type: 'denied'; input: Input['type']; reason: string }
   | { type: 'shot'; slot: number; x: number; y: number }
   | { type: 'splash'; slot: number; x: number; y: number; r: number }

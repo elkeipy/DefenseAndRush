@@ -3,16 +3,20 @@
 //   HZ=60            틱 레이트 (기본 20. 60 = 프로토타입과 같은 조건으로 비교할 때)
 //   ONLY=run,pass    일부만 (랜덤은 ONLY=랜덤, 수비 모드는 ONLY=수비)
 //   TS=0,1,1.4,...   스프린트 시도 시각 격자(초)
+//   CARDS=0          수비 모드를 카드 없이 (5단계 전 봇과 비교용)
 //   AI=easy|normal|hard  상대 AI 난이도 (기본 normal)
 //   OVR='{"rules":{"sackYards":2},"plays":{"run":{"sprint":{"dodge":0.2}}}}'  데이터 덮어쓰기
 // 스프린트 이득 = 상위 2개 시각 TD율 평균 - 미사용 TD율
 import { gameData, type GameData, type PlayKey, type TowerKey } from '@dr/data';
+import { createDefenseBot, defenseBotInputs } from './defense-bot.ts';
 import { aiInputs, canCallPlay, createAi, createDrive, random, step, type AiLevel, type Input, type RngHolder } from '@dr/sim';
 
 const N = Number(process.argv[2] ?? 500);
 const seed0 = Number(process.argv[3] ?? 1);
 const HZ = Number(process.env.HZ ?? 20);
 const TIMES = (process.env.TS ?? '0,1,1.4,1.7,2,2.5,3,4,6,8').split(',').map(Number);
+/** CARDS=0: 수비 모드에서 카드 없이(5단계 전 방식) */
+const CARDS = process.env.CARDS !== '0';
 const LEVEL = (process.env.AI ?? 'normal') as AiLevel;
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 
@@ -26,7 +30,7 @@ const deep = (t: any, o: any) => {
 if (process.env.OVR) deep(data, JSON.parse(process.env.OVR));
 
 const PLAYS = Object.keys(data.plays) as PlayKey[];
-const TOWERS = Object.keys(data.towers) as TowerKey[];
+const TOWERS: TowerKey[] = data.rules.ai.towers;
 // 하네스 자체의 난수(정책 선택, 수비 봇)는 시뮬 RNG와 분리
 const harness: RngHolder = { rng: seed0 * 7919 };
 let driveSeed = seed0 * 1_000_003;
@@ -48,17 +52,22 @@ function attackDrive(policy: () => PlayKey, sprintAt: number | null) {
   return { td: s.result === 'touchdown', downs, short };
 }
 
-/** 수비 모드: AI가 공격, 단순 수비 봇 = 엘릭서가 되는 대로 앞쪽 빈 슬롯에 무작위 타워 */
+/** 수비 모드: AI가 공격, 단순 수비 봇(tools/defense-bot.ts, 손패에서 카드를 냄) = 엘릭서가 되는 대로 앞쪽 빈 슬롯에 무작위 타워 */
 function defenseDrive() {
   const seed = driveSeed++;
-  const s = createDrive(data, { mode: 'defense', seed, hz: HZ });
+  const s = createDrive(data, { mode: 'defense', seed, hz: HZ, cards: CARDS });
   const ai = createAi('offense', LEVEL, seed ^ 0x5bd1e995);
+  const bot = createDefenseBot(seed ^ 0x2545f491);
   let next: TowerKey | null = null;
   for (let guard = 0; guard < 1e6 && s.phase !== 'over'; guard++) {
     const inputs: Input[] = aiInputs(data, s, ai);
-    next ??= TOWERS[Math.floor(random(harness) * TOWERS.length)];
-    const slot = s.slots.findIndex(sl => !sl.tower && sl.yd > s.los);
-    if (slot >= 0 && s.elixir >= data.towers[next].cost) { inputs.push({ type: 'build', slot, tower: next }); next = null; }
+    if (CARDS) inputs.push(...defenseBotInputs(data, s, bot));
+    else {
+      // 카드 이전(5단계 전) 봇: 궁수·병영·마법사 중 무작위
+      next ??= TOWERS[Math.floor(random(harness) * TOWERS.length)];
+      const slot = s.slots.findIndex(sl => !sl.tower && sl.yd > s.los);
+      if (slot >= 0 && s.elixir >= data.towers[next].cost) { inputs.push({ type: 'build', slot, tower: next }); next = null; }
+    }
     step(data, s, inputs);
   }
   return { td: s.result === 'touchdown', downs: 0, short: 0 };

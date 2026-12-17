@@ -27,13 +27,31 @@ async function clickField(x: number, y: number) {
   await page.mouse.click(box.x + (x * box.width) / 960, box.y + (y * box.height) / 360);
 }
 
-// 수비 모드: 궁수·마법사 건설 후 AI 공격을 지켜봄
+// 수비 모드: 손패의 타워 카드 2장 건설 → AI 공격 중 손패에 스펠이 있으면 캐리어에 시전
+type Dr = { state: { phase: string; elixir: number; hand: string[] | null; units: { x: number; y: number; carrier: boolean }[] } };
+const drState = () => page.evaluate(() => (globalThis as unknown as { __dr: Dr }).__dr.state);
+const TOWER_CARDS = '[data-card="archer"],[data-card="barracks"],[data-card="mage"],[data-card="cannon"]';
 await page.click('[data-mode="defense"]');
+console.log('[수비] 손패:', (await drState()).hand?.join(', '));
+await page.locator(TOWER_CARDS).first().click();
 await clickField(40 + 28 * 8.8, 180 + 66); // 2번 슬롯(28야드, 아래)
-await page.waitForTimeout(1500);
-await page.click('#controls button:nth-child(3)'); // 마법사
+await page.waitForTimeout(3000);
+await page.locator(TOWER_CARDS).first().click();
 await clickField(40 + 40 * 8.8, 180 - 66); // 3번 슬롯(40야드, 위)
-await page.waitForTimeout(5000);
+let cast = false;
+for (let i = 0; i < 40 && !cast; i++) {
+  await page.waitForTimeout(250);
+  const s = await drState();
+  const spell = s.hand?.find(c => c === 'intercept' || c === 'blitzGuard');
+  const car = s.units.find(u => u.carrier);
+  if (s.phase === 'live' && spell && car && s.elixir >= 3) {
+    await page.click(`[data-card="${spell}"]`);
+    await clickField(car.x + 10, car.y);
+    cast = true;
+  }
+}
+await page.waitForTimeout(1500);
+if (!cast) console.log('[수비] 스펠을 쓸 기회가 없어 생략 (손패에 스펠 없음 또는 엘릭서 부족)');
 console.log('[수비] HUD:', await hud());
 console.log('[수비] 로그:', await logText());
 await shot('1-defense-live');

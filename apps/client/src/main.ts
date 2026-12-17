@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { PlayKey } from '@dr/data';
+import type { CardKey, PlayKey } from '@dr/data';
 import { DriveController, type GameMode, type Tool } from './controller.ts';
 import { DriveScene, HEIGHT, WIDTH } from './scene.ts';
 
@@ -24,7 +24,9 @@ const log = (m: string) => {
   el.innerHTML = `${m}<br>${el.innerHTML}`;
 };
 
-const TOOL_NAMES: Record<Tool, string> = { archer: '궁수', barracks: '병영', mage: '마법사', sell: '철거' };
+const CARD_ICON: Record<CardKey, string> = { archer: '🏹', barracks: '🛡️', mage: '🔮', cannon: '💣', intercept: '✋', blitzGuard: '⚡' };
+/** 마지막으로 그린 손패 (바뀌면 다시 그림) */
+let shownHand = '';
 
 function renderControls() {
   const el = $('controls');
@@ -32,13 +34,23 @@ function renderControls() {
   const s = ctl.state, d = ctl.data;
   if (!ctl.started) return;
   if (s.mode === 'defense') {
-    (['archer', 'barracks', 'mage', 'sell'] as Tool[]).forEach(t => {
+    const hand = s.hand ?? [];
+    shownHand = hand.join();
+    if (ctl.tool !== 'sell' && !hand.includes(ctl.tool) && hand.length) ctl.tool = hand[0];
+    ([...hand, 'sell'] as Tool[]).forEach(t => {
       const b = document.createElement('button');
       b.className = 'btn' + (ctl.tool === t ? ' on' : '');
-      b.textContent = TOOL_NAMES[t] + (t === 'sell' ? '' : ` 💧${d.towers[t].cost}`);
+      b.dataset.card = t;
+      b.textContent = t === 'sell' ? '철거' : `${CARD_ICON[t]} ${ctl.cardName(t)} 💧${ctl.cardCost(t)}`;
       b.onclick = () => { ctl.tool = t; renderControls(); };
       el.appendChild(b);
     });
+    if (s.deck.length) {
+      const nx = document.createElement('span');
+      nx.className = 'muted';
+      nx.textContent = `다음: ${CARD_ICON[s.deck[0]]} ${ctl.cardName(s.deck[0])}`;
+      el.appendChild(nx);
+    }
   } else {
     (Object.keys(d.plays) as PlayKey[]).forEach(k => {
       const b = document.createElement('button');
@@ -59,6 +71,13 @@ function renderControls() {
 /** 매 프레임 버튼 활성 상태와 HUD 갱신 */
 function syncUi() {
   const s = ctl.state, d = ctl.data;
+  if (ctl.started && s.mode === 'defense') {
+    if ((s.hand ?? []).join() !== shownHand) renderControls();
+    document.querySelectorAll<HTMLButtonElement>('[data-card]').forEach(b => {
+      const c = b.dataset.card as Tool;
+      b.style.opacity = c === 'sell' || s.elixir >= ctl.cardCost(c) ? '1' : '0.5';
+    });
+  }
   if (ctl.started && s.mode === 'attack') {
     document.querySelectorAll<HTMLButtonElement>('[data-play]').forEach(b => (b.disabled = !ctl.canCallPlay()));
     const sp = document.getElementById('sprint') as HTMLButtonElement | null;
@@ -95,6 +114,7 @@ ctl.onEvent(e => {
     case 'sprint': log('스프린트!'); break;
     case 'build': if (!e.free) log(`${d.towers[e.tower].name} 건설`); break;
     case 'sell': log(`철거 +${e.refund}`); break;
+    case 'cast': log(`${d.spells[e.spell].name}! (${e.hit.length}기)`); break;
     case 'denied': if (e.input !== 'sprint') log(`✋ ${e.reason}`); break;
     case 'downEnd':
       log(e.firstDown ? `퍼스트다운 (${e.gain}야드 전진)` : `${e.down}다운 종료: ${e.sacked ? '색 ' : ''}${e.gain}야드`);
@@ -132,7 +152,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => {
 
 function setHelp() {
   $('help').textContent = ctl.state.mode === 'defense'
-    ? '도구를 고르고 점선 슬롯을 클릭하세요. 공격 AI가 곧 플레이를 호출합니다.'
+    ? '손패에서 카드를 고르고 슬롯(타워) 또는 필드(스펠, 플레이 중)를 클릭하세요.'
     : '플레이콜을 선택하세요. AI 수비가 슬롯을 점점 채웁니다.';
 }
 

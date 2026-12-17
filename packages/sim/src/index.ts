@@ -1,5 +1,7 @@
 export * from './types.ts';
-export { createDrive, step, canSprint, sprintConfig } from './drive.ts';
+export { createDrive, step, canSprint, canCallPlay, huddleMinTicks, inputRole, sprintConfig } from './drive.ts';
+export { createAi, aiInputs, aiFreeBuilds } from './ai.ts';
+export type { AiLevel, AiState } from './ai.ts';
 export type { DriveOptions } from './drive.ts';
 export { random, randomInt, shuffle } from './rng.ts';
 export type { RngHolder } from './rng.ts';

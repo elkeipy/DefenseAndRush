@@ -11,6 +11,12 @@
   "blockAhead": 18,
   "blockBehind": 4,
   "elixir": { "start": 5, "max": 10, "regenSec": 1.2, "sellRefund": 0.5 },
-  "ai": { "startTowers": 5, "towersPerDown": 1 },
+  "ai": {
+    "freeBuilds": {
+      "easy": { "start": 4, "perDown": 1 },
+      "normal": { "start": 5, "perDown": 1 },
+      "hard": { "start": 5, "perDown": 1 }
+    }
+  },
   "sprint": { "fromSec": 2.5, "mult": 1.2, "durSec": 2.5, "carrierOnly": false, "guard": 1, "guardOn": "carrier", "dodge": 0 }
 }

@@ -4,8 +4,8 @@
 
 import { gameData, type GameData, type PlayKey, type TowerKey } from '@dr/data';
 import {
-  canSprint, createDrive, createMatch, sprintConfig, step, stepMatch,
-  type DriveState, type Input, type MatchEvent, type MatchState, type Mode,
+  aiInputs, canCallPlay, canSprint, createAi, createDrive, createMatch, huddleMinTicks, inputRole, sprintConfig, step, stepMatch,
+  type AiLevel, type AiState, type DriveState, type Input, type MatchEvent, type MatchState, type Mode,
 } from '@dr/sim';
 
 export type GameMode = Mode | 'match';
@@ -34,6 +34,9 @@ export class DriveController {
   message = '모드를 선택하고 시작하세요';
   started = false;
   tool: Tool = 'archer';
+  aiLevel: AiLevel = 'normal';
+  /** 단일 드라이브 모드의 상대 AI (매치는 매치가 직접 돌린다) */
+  private ai: AiState | null = null;
   private queue: Input[] = [];
   private acc = 0;
   private listeners: ((e: MatchEvent) => void)[] = [];
@@ -59,10 +62,13 @@ export class DriveController {
     const seed = (Math.random() * 2 ** 31) | 0;
     this.gameMode = mode;
     if (mode === 'match') {
-      this.match = createMatch(this.data, { seed });
+      this.match = createMatch(this.data, { seed, aiLevel: this.aiLevel });
+      this.ai = null;
     } else {
       this.match = null;
-      this.drive = createDrive(this.data, { mode, seed });
+      const free = this.data.rules.ai.freeBuilds[this.aiLevel];
+      this.drive = createDrive(this.data, { mode, seed, freeBuilds: mode === 'attack' ? free : undefined });
+      this.ai = createAi(mode === 'attack' ? 'defense' : 'offense', this.aiLevel, seed ^ 0x5bd1e995);
     }
     this.prev.clear();
     this.effects = [];
@@ -93,6 +99,22 @@ export class DriveController {
     return canSprint(this.data, this.state);
   }
 
+  canCallPlay() {
+    return canCallPlay(this.data, this.state);
+  }
+
+  /** 허들에서 수비 준비 시간이 끝날 때까지 남은 초 */
+  prepLeftSec() {
+    const s = this.state;
+    return Math.max(0, huddleMinTicks(this.data, s) - s.huddleElapsed) / s.hz;
+  }
+
+  /** 플레이 클락 남은 초 (없으면 null) */
+  playClockLeftSec() {
+    const s = this.state;
+    return s.playClockTicks > 0 ? Math.max(0, s.playClockTicks - s.huddleElapsed) / s.hz : null;
+  }
+
   /** 버튼에 표시할 플레이별 스프린트 효과 요약 */
   sprintDesc(play: PlayKey) {
     const c = sprintConfig(this.data, play);
@@ -111,9 +133,13 @@ export class DriveController {
     while (this.acc >= this.tickMs) {
       this.acc -= this.tickMs;
       this.prev = new Map(this.state.units.map(u => [u.id, { x: u.x, y: u.y }]));
-      const inputs = this.queue;
+      let inputs = this.queue;
       this.queue = [];
       const before = this.state.phase;
+      if (this.ai) {
+        const human = this.ai.role === 'offense' ? 'defense' : 'offense';
+        inputs = [...inputs.filter(i => inputRole(i) === human), ...aiInputs(this.data, this.drive, this.ai)];
+      }
       const events = this.match ? stepMatch(this.data, this.match, inputs) : step(this.data, this.drive, inputs);
       for (const e of events) this.handle(e);
       if (before === 'result' && this.state.phase === 'huddle') this.message = this.huddleMessage();

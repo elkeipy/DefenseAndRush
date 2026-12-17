@@ -60,7 +60,7 @@ function renderControls() {
 function syncUi() {
   const s = ctl.state, d = ctl.data;
   if (ctl.started && s.mode === 'attack') {
-    document.querySelectorAll<HTMLButtonElement>('[data-play]').forEach(b => (b.disabled = s.phase !== 'huddle'));
+    document.querySelectorAll<HTMLButtonElement>('[data-play]').forEach(b => (b.disabled = !ctl.canCallPlay()));
     const sp = document.getElementById('sprint') as HTMLButtonElement | null;
     if (sp) {
       sp.disabled = !ctl.canSprint();
@@ -70,13 +70,16 @@ function syncUi() {
   }
   if (!ctl.started) { $('hud').textContent = ''; }
   else {
-    const clock = s.mode === 'attack' && s.phase === 'huddle' && s.playClockTicks > 0 ? `플레이 클락 ${(Math.max(0, s.huddleTicks) / s.hz).toFixed(1)}s` : '';
+    const pc = ctl.playClockLeftSec();
+    const huddle = s.phase === 'huddle';
+    const clock = s.mode === 'attack' && huddle && pc !== null ? `플레이 클락 ${pc.toFixed(1)}s` : '';
+    const prep = huddle && ctl.prepLeftSec() > 0 ? `수비 준비 ${ctl.prepLeftSec().toFixed(1)}s` : '';
     const parts = [
       ctl.matchInfo(),
       s.mode === 'defense' ? `엘릭서 ${s.elixir.toFixed(1)}/${d.rules.elixir.max}` : '',
       `${Math.min(4, s.down)}다운`, `LOS ${s.los}야드`, `퍼스트다운 ${Math.min(d.field.endYard, s.target)}야드`,
       `남은 ${Math.max(0, s.target - s.los)}야드`,
-      s.phase === 'huddle' && s.mode === 'defense' ? `공격 호출까지 ${(Math.max(0, s.huddleTicks) / s.hz).toFixed(1)}s` : '',
+      prep,
       clock,
     ].filter(Boolean);
     const text = parts.join(' | ');
@@ -90,7 +93,7 @@ ctl.onEvent(e => {
   switch (e.type) {
     case 'snap': log(`${e.down}다운: ${d.plays[e.play].name} (LOS ${e.los}야드)`); break;
     case 'sprint': log('스프린트!'); break;
-    case 'build': if (!e.byAi) log(`${d.towers[e.tower].name} 건설`); break;
+    case 'build': if (!e.free) log(`${d.towers[e.tower].name} 건설`); break;
     case 'sell': log(`철거 +${e.refund}`); break;
     case 'denied': if (e.input !== 'sprint') log(`✋ ${e.reason}`); break;
     case 'downEnd':
@@ -114,6 +117,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => {
     const mode = b.dataset.mode as GameMode;
     document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('pri', x === b));
     $('log').innerHTML = '';
+    ctl.aiLevel = ($('ai-level') as HTMLSelectElement).value as typeof ctl.aiLevel;
     ctl.start(mode);
     if (mode === 'defense') log(`수비 시작: 엘릭서 ${ctl.data.rules.elixir.start}`);
     if (mode === 'attack') log(`공격 시작: ${ctl.state.los}야드 라인에서 ${ctl.state.target - ctl.state.los}야드 필요`);

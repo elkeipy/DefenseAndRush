@@ -62,7 +62,8 @@ export interface RulesData {
   blockAhead: number;
   blockBehind: number;
   elixir: { start: number; max: number; regenSec: number; sellRefund: number };
-  ai: { startTowers: number; towersPerDown: number };
+  /** AI 수비 규칙: 엘릭서 대신 공짜 건설 (난이도별) */
+  ai: { freeBuilds: Record<'easy' | 'normal' | 'hard', { start: number; perDown: number }> };
   sprint: SprintData;
 }
 

@@ -1,20 +1,26 @@
-// 한 드라이브(공격권 1회) 시뮬레이션. docs/defense-rush-plan.html 프로토타입 규칙을 그대로 옮긴 것.
+// 한 드라이브(공격권 1회) 시뮬레이션. docs/defense-rush-plan.html 프로토타입 규칙을 옮긴 것.
 // - 엔진/DOM 의존 없음. step()은 state를 제자리에서 갱신하고 이벤트를 돌려준다(스냅샷이 필요하면 structuredClone).
 // - 모든 타이머는 정수 틱, 난수는 state.rng(시드), 거리 비교는 제곱 거리.
-// - AI(공격 모드의 수비 건설, 수비 모드의 플레이콜)는 프로토타입과 같이 아직 이 안에 있다. Phase 1 6단계에서 분리.
+// - AI는 여기 없다. 사람과 AI 모두 입력(Input)으로만 행동한다 (ai.ts). 누가 어떤 입력을 보낼 수 있는지는
+//   호출하는 쪽(매치·서버)이 inputRole()로 거른다.
 
-import type { GameData, PlayKey, TowerKey } from '@dr/data';
+import type { GameData, PlayKey } from '@dr/data';
 import { random, randomInt, shuffle } from './rng.ts';
-import type { DriveState, Input, Mode, SimEvent, SprintState, Unit } from './types.ts';
+import type { DriveState, Input, Mode, Role, SimEvent, SprintState, Unit } from './types.ts';
 
 export interface DriveOptions {
+  /** 사람의 역할 (attack = 사람이 공격). 화면 표시와 아래 옵션의 기본값에만 쓰인다 */
   mode: Mode;
   seed: number;
   /** 틱 레이트. 기본 20 (게임 표준). 프로토타입과 비교할 때는 60. */
   hz?: number;
+  /** 수비 측 엘릭서 충전 여부. 기본: 사람이 수비할 때만 (AI 수비는 엘릭서 대신 공짜 건설) */
+  defenseElixirRegen?: boolean;
   /** 엘릭서 충전 배율. 기본 1 */
   elixirRegenMult?: number;
-  /** 공격 모드 허들 제한 시간(초). 지나면 무작위 플레이 자동 호출. 기본 없음 */
+  /** 수비 측 공짜 건설 횟수 (엘릭서 없이 짓기). 기본: 사람이 공격할 때 rules.ai.freeBuilds.normal, 아니면 0 */
+  freeBuilds?: { start: number; perDown: number };
+  /** 허들 제한 시간(초). 지나면 무작위 플레이 자동 호출. 기본 없음 */
   playClockSec?: number;
 }
 
@@ -23,8 +29,12 @@ const ticks = (sec: number, hz: number) => Math.round(sec * hz);
 const yardToX = (d: GameData, yd: number) => d.field.x0 + yd * d.field.pxPerYard;
 const xToYard = (d: GameData, x: number) => (x - d.field.x0) / d.field.pxPerYard;
 
-const towerKeys = (d: GameData) => Object.keys(d.towers) as TowerKey[];
 const playKeys = (d: GameData) => Object.keys(d.plays) as PlayKey[];
+
+/** 입력을 보낼 수 있는 역할 */
+export function inputRole(input: Input): Role {
+  return input.type === 'callPlay' || input.type === 'sprint' ? 'offense' : 'defense';
+}
 
 /** 플레이별 스프린트 설정 (plays.json 보정 + rules.json 기본값) */
 export function sprintConfig(d: GameData, play: PlayKey) {
@@ -39,14 +49,18 @@ function idleSprint(d: GameData): SprintState {
 export function createDrive(d: GameData, opt: DriveOptions): DriveState {
   const hz = opt.hz ?? 20;
   const f = d.field;
-  const s: DriveState = {
+  const free = opt.freeBuilds ?? (opt.mode === 'attack' ? d.rules.ai.freeBuilds.normal : { start: 0, perDown: 0 });
+  return {
     hz,
     mode: opt.mode,
     phase: 'huddle',
     tick: 0,
-    huddleTicks: 0,
+    huddleElapsed: 0,
     playClockTicks: opt.playClockSec ? ticks(opt.playClockSec, hz) : 0,
+    defenseElixirRegen: opt.defenseElixirRegen ?? opt.mode === 'defense',
     elixirRegenMult: opt.elixirRegenMult ?? 1,
+    freeBuilds: free.start,
+    freeBuildsPerDown: free.perDown,
     resultTicks: 0,
     los: f.startLos,
     down: 1,
@@ -63,9 +77,16 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     nextUnitId: 1,
     rng: opt.seed | 0,
   };
-  s.huddleTicks = opt.mode === 'defense' ? ticks(d.rules.huddleStartSec, hz) : s.playClockTicks;
-  if (opt.mode === 'attack') for (let i = 0; i < d.rules.ai.startTowers; i++) aiBuild(d, s, []);
-  return s;
+}
+
+/** 수비 준비 시간(허들 최소 시간, 틱). 드라이브 첫 허들은 더 길다 */
+export function huddleMinTicks(d: GameData, s: DriveState): number {
+  return ticks(s.play === null ? d.rules.huddleStartSec : d.rules.huddleSec, s.hz);
+}
+
+/** 공격이 지금 플레이를 호출할 수 있는가 (수비 준비 시간이 지났는가) */
+export function canCallPlay(d: GameData, s: DriveState): boolean {
+  return s.phase === 'huddle' && s.huddleElapsed >= huddleMinTicks(d, s);
 }
 
 export function canSprint(d: GameData, s: DriveState): boolean {
@@ -78,18 +99,19 @@ export function step(d: GameData, s: DriveState, inputs: readonly Input[] = []):
   for (const input of inputs) applyInput(d, s, input, ev);
   if (s.phase === 'over') return ev;
 
-  if (s.mode === 'defense' && s.phase !== 'result') {
+  if (s.defenseElixirRegen && s.phase !== 'result') {
     s.elixir = Math.min(d.rules.elixir.max, s.elixir + s.elixirRegenMult / (d.rules.elixir.regenSec * s.hz));
   }
-  // 허들 시간 초과: 수비 모드는 AI 공격이 플레이 호출, 공격 모드는 플레이 클락이 있으면 무작위 자동 호출
-  if (s.phase === 'huddle' && (s.mode === 'defense' || s.playClockTicks > 0)) {
-    if (--s.huddleTicks <= 0) {
+  if (s.phase === 'huddle') {
+    s.huddleElapsed++;
+    // 플레이 클락 초과: 무작위 플레이 자동 호출
+    if (s.playClockTicks > 0 && s.huddleElapsed >= s.playClockTicks) {
       const keys = playKeys(d);
       callPlay(d, s, keys[randomInt(s, keys.length)], true, ev);
     }
   }
   if (s.phase === 'result') {
-    if (--s.resultTicks <= 0) nextHuddle(d, s, ev);
+    if (--s.resultTicks <= 0) nextHuddle(s);
   }
   if (s.phase !== 'live') return ev;
 
@@ -104,8 +126,8 @@ function applyInput(d: GameData, s: DriveState, input: Input, ev: SimEvent[]): v
   if (s.phase === 'over') return deny('드라이브 종료');
   switch (input.type) {
     case 'callPlay':
-      if (s.mode !== 'attack') return deny('공격 모드가 아님');
       if (s.phase !== 'huddle') return deny('허들이 아님');
+      if (!canCallPlay(d, s)) return deny('수비 준비 시간');
       return callPlay(d, s, input.play, false, ev);
     case 'sprint': {
       if (!canSprint(d, s)) return deny('지금은 스프린트 불가');
@@ -118,19 +140,19 @@ function applyInput(d: GameData, s: DriveState, input: Input, ev: SimEvent[]): v
       return;
     }
     case 'build': {
-      if (s.mode !== 'defense') return deny('수비 모드가 아님');
       const slot = s.slots[input.slot];
       if (!slot) return deny('없는 슬롯');
       if (slot.tower) return deny('이미 건설됨');
+      const free = s.freeBuilds > 0;
       const cost = d.towers[input.tower].cost;
-      if (s.elixir < cost) return deny(`엘릭서 부족 (${cost} 필요)`);
-      s.elixir -= cost;
+      if (!free && s.elixir < cost) return deny(`엘릭서 부족 (${cost} 필요)`);
+      if (free) s.freeBuilds--;
+      else s.elixir -= cost;
       slot.tower = { kind: input.tower, cd: 0, soldiers: [] };
-      ev.push({ type: 'build', slot: input.slot, tower: input.tower, byAi: false });
+      ev.push({ type: 'build', slot: input.slot, tower: input.tower, free });
       return;
     }
     case 'sell': {
-      if (s.mode !== 'defense') return deny('수비 모드가 아님');
       const slot = s.slots[input.slot];
       if (!slot?.tower) return deny('철거할 타워 없음');
       const refund = Math.floor(d.towers[slot.tower.kind].cost * d.rules.elixir.sellRefund);
@@ -142,17 +164,7 @@ function applyInput(d: GameData, s: DriveState, input: Input, ev: SimEvent[]): v
   }
 }
 
-function aiBuild(d: GameData, s: DriveState, ev: SimEvent[]): void {
-  const free = s.slots.map((sl, i) => (sl.tower ? -1 : i)).filter(i => i >= 0);
-  if (!free.length) return;
-  const i = free[randomInt(s, free.length)];
-  const keys = towerKeys(d);
-  const kind = keys[randomInt(s, keys.length)];
-  s.slots[i].tower = { kind, cd: 0, soldiers: [] };
-  ev.push({ type: 'build', slot: i, tower: kind, byAi: true });
-}
-
-function callPlay(d: GameData, s: DriveState, play: PlayKey, byAi: boolean, ev: SimEvent[]): void {
+function callPlay(d: GameData, s: DriveState, play: PlayKey, auto: boolean, ev: SimEvent[]): void {
   const pd = d.plays[play];
   s.play = play;
   s.phase = 'live';
@@ -170,17 +182,15 @@ function callPlay(d: GameData, s: DriveState, play: PlayKey, byAi: boolean, ev: 
     c.type === 'first' ? list.indexOf(c.unit) : c.type === 'randomAmongFirst' ? randomInt(s, c.count) : randomInt(s, list.length);
   list.forEach((unit, i) => s.spawnQ.push({ unit, at: ticks(i * pd.gapSec, s.hz), carrier: i === ci }));
   for (const sl of s.slots) if (sl.tower?.kind === 'barracks') sl.tower.soldiers = [];
-  ev.push({ type: 'snap', play, down: s.down, los: s.los, byAi });
+  ev.push({ type: 'snap', play, down: s.down, los: s.los, auto });
 }
 
-function nextHuddle(d: GameData, s: DriveState, ev: SimEvent[]): void {
+function nextHuddle(s: DriveState): void {
   s.units = [];
   s.phase = 'huddle';
   s.tick = 0;
-  if (s.mode === 'attack') {
-    for (let i = 0; i < d.rules.ai.towersPerDown; i++) aiBuild(d, s, ev);
-    s.huddleTicks = s.playClockTicks;
-  } else s.huddleTicks = ticks(d.rules.huddleSec, s.hz);
+  s.huddleElapsed = 0;
+  s.freeBuilds += s.freeBuildsPerDown;
 }
 
 function hit(s: DriveState, u: Unit, dmg: number): void {

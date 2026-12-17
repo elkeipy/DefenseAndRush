@@ -15,11 +15,10 @@ function runMatch(data: GameData, seed: number) {
   return { m, events };
 }
 
-/** 모든 드라이브가 터치다운으로 끝나는 데이터 (AI 수비 타워 없음, 사람 수비는 입력 없음) */
+/** 모든 드라이브가 터치다운으로 끝나는 데이터 (AI 수비 공짜 건설 없음, 사람 수비는 입력 없음) */
 function allTouchdowns(): GameData {
   const data = structuredClone(d);
-  data.rules.ai.startTowers = 0;
-  data.rules.ai.towersPerDown = 0;
+  for (const k of ['easy', 'normal', 'hard'] as const) data.rules.ai.freeBuilds[k] = { start: 0, perDown: 0 };
   return data;
 }
 
@@ -100,6 +99,31 @@ describe('매치 흐름', () => {
     let snapAt = -1;
     for (let i = 1; i <= 400 && snapAt < 0; i++) if (stepMatch(d, m).some(e => e.type === 'snap')) snapAt = i;
     expect(snapAt).toBe(d.match.playClockSec * m.hz);
+  });
+
+  it('사람 입력은 이번 드라이브 역할에 맞는 것만 통과 (내 공격 중 건설은 버려짐)', () => {
+    const m = createMatch(d, { seed: 4 });
+    expect(m.offense).toBe('home');
+    // 사람 건설이 통과했다면 AI 공짜 건설 하나를 먼저 써 버려 AI 입력 하나가 거부된다
+    const ev = stepMatch(d, m, [{ type: 'build', slot: 7, tower: 'archer' }]);
+    expect(ev.filter(e => e.type === 'build')).toHaveLength(d.rules.ai.freeBuilds.normal.start);
+    expect(ev.some(e => e.type === 'denied')).toBe(false);
+  });
+
+  it('AI 수비는 난이도별 공짜 건설, 사람 수비는 엘릭서', () => {
+    for (const level of ['easy', 'hard'] as const) {
+      const m = createMatch(d, { seed: 4, aiLevel: level });
+      stepMatch(d, m);
+      expect(m.drive.slots.filter(s => s.tower).length).toBe(d.rules.ai.freeBuilds[level].start);
+      expect(m.drive.defenseElixirRegen).toBe(false);
+    }
+  });
+
+  it('home도 AI면(미러) 사람 입력 없이 끝까지 진행', () => {
+    const m = createMatch(d, { seed: 6, homeAi: 'normal' });
+    for (let i = 0; i < 2_000_000 && m.phase !== 'over'; i++) stepMatch(d, m);
+    expect(m.phase).toBe('over');
+    expect(m.drives.length).toBeGreaterThanOrEqual(d.match.quarters * d.match.drivesPerQuarter);
   });
 
   it('결정론: 같은 시드 + 같은 입력이면 같은 결과', () => {

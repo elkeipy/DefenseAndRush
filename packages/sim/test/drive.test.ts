@@ -1,27 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { gameData, type GameData, type PlayKey } from '@dr/data';
-import { createDrive, hashState, sprintConfig, step, type DriveState, type Input, type SimEvent } from '@dr/sim';
+import {
+  aiInputs, canCallPlay, createAi, createDrive, hashState, huddleMinTicks, sprintConfig, step,
+  type DriveState, type Input, type SimEvent,
+} from '@dr/sim';
 
 const d = gameData;
 const yx = (yd: number) => d.field.x0 + yd * d.field.pxPerYard;
 
-/** 공격 모드에서 정해진 플레이를 반복 호출하며 드라이브를 끝까지 돌린다 */
+/** 공격 모드(보통 AI 수비)에서 정해진 플레이를 반복 호출하며 드라이브를 끝까지 돌린다 */
 function playAttack(seed: number, plays: PlayKey[], sprintAtSec: number | null, data: GameData = d) {
   const s = createDrive(data, { mode: 'attack', seed });
+  const ai = createAi('defense', 'normal', seed + 1);
   const events: SimEvent[] = [];
   let n = 0;
   for (let guard = 0; guard < 200_000 && s.phase !== 'over'; guard++) {
-    const inputs: Input[] = [];
-    if (s.phase === 'huddle') inputs.push({ type: 'callPlay', play: plays[n++ % plays.length] });
+    const inputs: Input[] = aiInputs(data, s, ai);
+    if (canCallPlay(data, s)) inputs.push({ type: 'callPlay', play: plays[n++ % plays.length] });
     else if (s.phase === 'live' && sprintAtSec !== null && !s.sprint.used && s.tick >= sprintAtSec * s.hz) inputs.push({ type: 'sprint' });
     events.push(...step(data, s, inputs));
   }
   return { s, events };
 }
 
+/** 수비 준비 시간을 기다렸다가 플레이 호출 */
+function snap(s: DriveState, play: PlayKey) {
+  while (!canCallPlay(d, s)) step(d, s);
+  step(d, s, [{ type: 'callPlay', play }]);
+}
+
 /** 스냅 후 볼 캐리어가 나올 때까지 진행 */
 function snapUntilCarrier(s: DriveState, play: PlayKey) {
-  step(d, s, [{ type: 'callPlay', play }]);
+  snap(s, play);
   while (!s.units.some(u => u.carrier)) step(d, s);
   return s.units.find(u => u.carrier)!;
 }
@@ -35,11 +45,9 @@ function runToDownEnd(s: DriveState) {
   throw new Error('다운이 끝나지 않음');
 }
 
-/** AI 타워가 없는 빈 필드 (규칙만 검증하기 위해) */
+/** 타워가 없는 빈 필드 (규칙만 검증하기 위해. 드라이브에는 AI가 없으므로 입력이 없으면 아무도 짓지 않는다) */
 function emptyField(seed = 1) {
-  const s = createDrive(d, { mode: 'attack', seed });
-  for (const sl of s.slots) sl.tower = null;
-  return s;
+  return createDrive(d, { mode: 'attack', seed });
 }
 
 describe('결정론', () => {
@@ -47,13 +55,15 @@ describe('결정론', () => {
     for (const mode of ['attack', 'defense'] as const) {
       const a = createDrive(d, { mode, seed: 42 });
       const b = createDrive(d, { mode, seed: 42 });
+      const role = mode === 'attack' ? 'defense' : 'offense';
+      const aiA = createAi(role, 'normal', 9), aiB = createAi(role, 'normal', 9);
       for (let i = 0; i < 3000; i++) {
         const inputs: Input[] =
           mode === 'attack'
             ? a.phase === 'huddle' ? [{ type: 'callPlay', play: 'trick' }] : [{ type: 'sprint' }]
             : i % 90 === 0 ? [{ type: 'build', slot: (i / 90) % 8, tower: 'mage' }] : [];
-        step(d, a, inputs);
-        step(d, b, inputs);
+        step(d, a, [...inputs, ...aiInputs(d, a, aiA)]);
+        step(d, b, [...inputs, ...aiInputs(d, b, aiB)]);
         expect(hashState(a)).toBe(hashState(b));
       }
     }
@@ -108,7 +118,6 @@ describe('다운 규칙', () => {
     const s = emptyField();
     for (let k = 0; k < 4; k++) {
       while (s.phase !== 'huddle') step(d, s);
-      for (const sl of s.slots) sl.tower = null; // 다운마다 AI가 짓는 타워 제거
       snapUntilCarrier(s, 'run').hp = 0;
       runToDownEnd(s);
     }
@@ -128,8 +137,7 @@ describe('다운 규칙', () => {
 
   it('타워가 없으면 공격은 끝까지 전진해 터치다운', () => {
     const data = structuredClone(d);
-    data.rules.ai.startTowers = 0;
-    data.rules.ai.towersPerDown = 0;
+    data.rules.ai.freeBuilds.normal = { start: 0, perDown: 0 };
     expect(playAttack(1, ['blitz'], null, data).s.result).toBe('touchdown');
   });
 });
@@ -137,7 +145,7 @@ describe('다운 규칙', () => {
 describe('스프린트', () => {
   it('플레이별 사용 가능 시각 전에는 거부, 이후 1회만 사용', () => {
     const s = emptyField();
-    step(d, s, [{ type: 'callPlay', play: 'pass' }]);
+    snap(s, 'pass');
     const from = Math.round(sprintConfig(d, "pass").fromSec * s.hz);
     while (s.tick < from - 1) step(d, s);
     expect(step(d, s, [{ type: 'sprint' }]).some(e => e.type === 'denied')).toBe(true);
@@ -148,13 +156,13 @@ describe('스프린트', () => {
 
   it('플레이별 효과가 data를 따른다 (런=회피, 블리츠=피해 감소)', () => {
     const s = emptyField();
-    step(d, s, [{ type: 'callPlay', play: 'run' }]);
+    snap(s, 'run');
     while (s.tick < 2 * s.hz) step(d, s);
     step(d, s, [{ type: 'sprint' }]);
     expect(s.sprint).toMatchObject({ mult: 1, dodge: 0.1, guard: 1 });
 
     const b = emptyField();
-    step(d, b, [{ type: 'callPlay', play: 'blitz' }]);
+    snap(b, 'blitz');
     while (b.tick < 2.5 * b.hz) step(d, b);
     step(d, b, [{ type: 'sprint' }]);
     expect(b.sprint).toMatchObject({ mult: 1.2, guard: 0.7 });
@@ -175,15 +183,76 @@ describe('수비 모드 경제', () => {
     expect(s.elixir).toBeCloseTo(3 + 3 / (1.2 * s.hz));
   });
 
-  it('허들 5초 후 AI가 플레이를 호출한다', () => {
+});
+
+describe('수비 준비 시간 · 공짜 건설', () => {
+  it('첫 허들 5초(이후 3초) 전에는 플레이 호출을 거부', () => {
     const s = createDrive(d, { mode: 'defense', seed: 1 });
-    let snapTick = -1;
-    for (let i = 1; i <= 400 && snapTick < 0; i++) if (step(d, s).some(e => e.type === 'snap')) snapTick = i;
-    expect(snapTick).toBe(5 * s.hz);
+    expect(huddleMinTicks(d, s)).toBe(d.rules.huddleStartSec * s.hz);
+    for (let i = 0; i < huddleMinTicks(d, s); i++) {
+      expect(step(d, s, [{ type: 'callPlay', play: 'run' }])[0]).toMatchObject({ type: 'denied', reason: '수비 준비 시간' });
+    }
+    expect(step(d, s, [{ type: 'callPlay', play: 'run' }])[0]).toMatchObject({ type: 'snap', auto: false });
+    while (!s.units.some(u => u.carrier)) step(d, s);
+    s.units.find(u => u.carrier)!.hp = 0;
+    runToDownEnd(s);
+    while (s.phase !== 'huddle') step(d, s);
+    expect(huddleMinTicks(d, s)).toBe(d.rules.huddleSec * s.hz);
   });
 
-  it('공격 모드에서는 건설 입력을 거부', () => {
-    const s = createDrive(d, { mode: 'attack', seed: 1 });
-    expect(step(d, s, [{ type: 'build', slot: 0, tower: 'archer' }])[0]).toMatchObject({ type: 'denied' });
+  it('공짜 건설은 엘릭서를 쓰지 않고, 다운마다 다시 생긴다', () => {
+    const s = createDrive(d, { mode: 'attack', seed: 1, freeBuilds: { start: 1, perDown: 2 } });
+    const e = step(d, s, [{ type: 'build', slot: 6, tower: 'mage' }, { type: 'build', slot: 7, tower: 'mage' }]);
+    expect(e[0]).toMatchObject({ type: 'build', free: true });
+    expect(e[1]).toMatchObject({ type: 'build', free: false }); // 공짜가 떨어지면 엘릭서로
+    expect(s.elixir).toBe(d.rules.elixir.start - d.towers.mage.cost);
+    expect(s.freeBuilds).toBe(0);
+    snapUntilCarrier(s, 'run').hp = 0;
+    runToDownEnd(s);
+    while (s.phase !== 'huddle') step(d, s);
+    expect(s.freeBuilds).toBe(2);
+  });
+});
+
+describe('AI (입력만 만든다)', () => {
+  it('보통 공격 AI는 수비 준비 시간이 끝나는 틱에 호출', () => {
+    const s = createDrive(d, { mode: 'defense', seed: 1 });
+    const ai = createAi('offense', 'normal', 3);
+    let snapAt = -1;
+    for (let i = 0; i <= 400 && snapAt < 0; i++) if (step(d, s, aiInputs(d, s, ai)).some(e => e.type === 'snap')) snapAt = i;
+    expect(snapAt).toBe(d.rules.huddleStartSec * s.hz);
+  });
+
+  it('쉬움 공격 AI는 더 늦게 호출', () => {
+    const s = createDrive(d, { mode: 'defense', seed: 1 });
+    const ai = createAi('offense', 'easy', 3);
+    let snapAt = -1;
+    for (let i = 0; i <= 400 && snapAt < 0; i++) if (step(d, s, aiInputs(d, s, ai)).some(e => e.type === 'snap')) snapAt = i;
+    expect(snapAt).toBeGreaterThan(d.rules.huddleStartSec * s.hz);
+  });
+
+  it('수비 AI는 공짜 건설 횟수만큼만 짓는다', () => {
+    for (const level of ['easy', 'normal', 'hard'] as const) {
+      const fb = d.rules.ai.freeBuilds[level];
+      const s = createDrive(d, { mode: 'attack', seed: 1, freeBuilds: fb });
+      const ai = createAi('defense', level, 5);
+      step(d, s, aiInputs(d, s, ai));
+      expect(s.slots.filter(sl => sl.tower).length).toBe(fb.start);
+      expect(aiInputs(d, s, ai)).toEqual([]);
+    }
+  });
+
+  it('AI가 미리 굴려 봐도(어려움) 실제 상태는 바뀌지 않는다', () => {
+    const s = createDrive(d, { mode: 'attack', seed: 1, freeBuilds: { start: 2, perDown: 1 } });
+    const before = hashState(s);
+    const ai = createAi('defense', 'hard', 5);
+    const inputs = aiInputs(d, s, ai);
+    expect(hashState(s)).toBe(before);
+    expect(inputs).toHaveLength(2);
+    const off = createAi('offense', 'hard', 5);
+    while (!canCallPlay(d, s)) step(d, s);
+    const h = hashState(s);
+    expect(aiInputs(d, s, off)[0]).toMatchObject({ type: 'callPlay' });
+    expect(hashState(s)).toBe(h);
   });
 });

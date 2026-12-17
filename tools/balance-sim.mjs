@@ -2,6 +2,9 @@
 // docs/defense-rush-plan.html 의 프로토타입 코드를 그대로 추출해 DOM 없이 실행한다.
 // 사용법: node tools/balance-sim.mjs [드라이브 수=500] [시드=1]
 // 수치 실험: OVR='{"BAL":{"sprint":1.1},"UT":{"lineman":{"hp":130}}}' node tools/balance-sim.mjs
+// 플레이별 스프린트: OVR='{"PLAYS":{"run":{"spr":{"from":2,"dodge":0.1}}}}'
+// 스프린트 시각 격자: TS=0,1,1.4,1.7,2,2.5,3,4,6,8 / 일부만: ONLY=run,pass (랜덤은 ONLY=랜덤)
+// 스프린트 이득 = 상위 2개 시각 TD율 평균 - 미사용 TD율
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -31,7 +34,7 @@ Math.random = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.im
 
 new Function('$', 'protoActive', 'performance', src)($, true, { now: () => 0 });
 const P = globalThis.__P;
-const deep = (t, o) => { for (const k in o) (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) ? deep(t[k], o[k]) : (t[k] = o[k]); };
+const deep = (t, o) => { for (const k in o) (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) ? deep(t[k] ??= {}, o[k]) : (t[k] = o[k]); };
 if (process.env.OVR) deep(P, JSON.parse(process.env.OVR));
 const DT = 1 / 60, N = +(process.argv[2] ?? 500);
 const KEYS = ['run', 'pass', 'blitz', 'trick'];
@@ -69,17 +72,19 @@ function defDrive() {
 
 const rate = f => { let td = 0, plays = 0, sd = 0; for (let i = 0; i < N; i++) { const r = f(); td += r.td; plays += r.plays || 0; sd += r.shortDowns || 0; } return { td: td / N * 100, short: plays ? sd / plays * 100 : null }; };
 const rnd = () => KEYS[Math.floor(Math.random() * 4)];
-const TIMES = (process.env.TS ?? '0,1,2,3,4,6,8').split(',').map(Number);
+const TIMES = (process.env.TS ?? '0,1,1.4,1.7,2,2.5,3,4,6,8').split(',').map(Number);
 const pct = v => (v.toFixed(0) + '%').padStart(5);
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-console.log('상황'.padEnd(10), '스프린트X', TIMES.map(t => (t + 's').padStart(5)).join(''), '  최대', ' 3야드↓');
+console.log('상황'.padEnd(10), '스프린트X', TIMES.map(t => (t + 's').padStart(5)).join(''), '  최대', ' 3야드↓', ' 스프린트 이득');
 const best = {};
 for (const [name, pol] of [['랜덤', rnd], ...KEYS.map(k => [k, () => k])]) {
   if (only && !only.includes(name)) continue;
   const no = rate(() => atkDrive(pol, null));
   const ts = TIMES.map(t => rate(() => atkDrive(pol, t)).td);
   best[name] = Math.max(no.td, ...ts);
-  console.log(name.padEnd(10), pct(no.td).padStart(8), ts.map(pct).join(''), pct(best[name]), pct(no.short));
+  const top2 = [...ts].sort((x, y) => y - x).slice(0, 2);
+  const gain = (top2[0] + top2[1]) / 2 - no.td; // 상위 2개 시각 평균 - 미사용 (최대값 하나보다 잡음 편향이 작음)
+  console.log(name.padEnd(10), pct(no.td).padStart(8), ts.map(pct).join(''), pct(best[name]), pct(no.short), ((gain >= 0 ? '+' : '') + gain.toFixed(1) + '%p').padStart(8));
 }
 if (!only) {
   console.log('수비 모드(단순 봇) TD', pct(rate(defDrive).td));

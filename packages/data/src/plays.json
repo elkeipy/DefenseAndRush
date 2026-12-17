@@ -7,7 +7,7 @@
   "pass": {
     "name": "패스", "lineup": ["wr", "wr", "wr", "rb"], "gapSec": 0.55,
     "carrier": { "type": "randomAmongFirst", "count": 3 },
-    "sprint": { "fromSec": 1.4 }
+    "sprint": { "fromSec": 1.2 }
   },
   "blitz": {
     "name": "블리츠", "lineup": ["safety", "safety", "safety", "safety", "safety", "safety"], "gapSec": 0.25,

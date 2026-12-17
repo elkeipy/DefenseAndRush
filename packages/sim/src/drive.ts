@@ -10,7 +10,7 @@ import type { DriveState, Input, Mode, SimEvent, SprintState, Unit } from './typ
 export interface DriveOptions {
   mode: Mode;
   seed: number;
-  /** 틱 레이트. 기본 60 (프로토타입과 같은 조건). 목표는 20 (Phase 1 2단계). */
+  /** 틱 레이트. 기본 20 (게임 표준). 프로토타입과 비교할 때는 60. */
   hz?: number;
 }
 
@@ -33,7 +33,7 @@ function idleSprint(d: GameData): SprintState {
 }
 
 export function createDrive(d: GameData, opt: DriveOptions): DriveState {
-  const hz = opt.hz ?? 60;
+  const hz = opt.hz ?? 20;
   const f = d.field;
   const s: DriveState = {
     hz,

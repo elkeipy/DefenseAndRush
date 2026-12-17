@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gameData, type GameData, type PlayKey } from '@dr/data';
-import { createDrive, hashState, step, type DriveState, type Input, type SimEvent } from '@dr/sim';
+import { createDrive, hashState, sprintConfig, step, type DriveState, type Input, type SimEvent } from '@dr/sim';
 
 const d = gameData;
 const yx = (yd: number) => d.field.x0 + yd * d.field.pxPerYard;
@@ -64,9 +64,13 @@ describe('결정론', () => {
     expect(hashes.size).toBeGreaterThan(1);
   });
 
-  it('20Hz에서도 결정론적', () => {
-    const a = createDrive(d, { mode: 'attack', seed: 7, hz: 20 });
-    const b = createDrive(d, { mode: 'attack', seed: 7, hz: 20 });
+  it('기본 틱 레이트는 20Hz', () => {
+    expect(createDrive(d, { mode: 'attack', seed: 1 }).hz).toBe(20);
+  });
+
+  it('60Hz(프로토타입 비교용)에서도 결정론적', () => {
+    const a = createDrive(d, { mode: 'attack', seed: 7, hz: 60 });
+    const b = createDrive(d, { mode: 'attack', seed: 7, hz: 60 });
     for (let i = 0; i < 1000; i++) {
       const inputs: Input[] = a.phase === 'huddle' ? [{ type: 'callPlay', play: 'blitz' }] : [];
       step(d, a, inputs);
@@ -134,7 +138,7 @@ describe('스프린트', () => {
   it('플레이별 사용 가능 시각 전에는 거부, 이후 1회만 사용', () => {
     const s = emptyField();
     step(d, s, [{ type: 'callPlay', play: 'pass' }]);
-    const from = Math.round(1.4 * s.hz);
+    const from = Math.round(sprintConfig(d, "pass").fromSec * s.hz);
     while (s.tick < from - 1) step(d, s);
     expect(step(d, s, [{ type: 'sprint' }]).some(e => e.type === 'denied')).toBe(true);
     expect(step(d, s, [{ type: 'sprint' }]).some(e => e.type === 'sprint')).toBe(true);
@@ -163,19 +167,19 @@ describe('수비 모드 경제', () => {
   it('건설은 엘릭서를 쓰고, 부족하면 거부, 철거는 50% 환급', () => {
     const s = createDrive(d, { mode: 'defense', seed: 1 });
     expect(step(d, s, [{ type: 'build', slot: 0, tower: 'archer' }]).some(e => e.type === 'build')).toBe(true);
-    expect(s.elixir).toBeCloseTo(2 + 1 / (1.2 * 60));
+    expect(s.elixir).toBeCloseTo(2 + 1 / (1.2 * s.hz));
     expect(step(d, s, [{ type: 'build', slot: 1, tower: 'mage' }])[0]).toMatchObject({ type: 'denied' });
     step(d, s, [{ type: 'sell', slot: 0 }]);
     expect(s.slots[0].tower).toBeNull();
     // 5 - 3(궁수) + floor(3 × 0.5)=1 환급 + 3틱 충전
-    expect(s.elixir).toBeCloseTo(3 + 3 / (1.2 * 60));
+    expect(s.elixir).toBeCloseTo(3 + 3 / (1.2 * s.hz));
   });
 
   it('허들 5초 후 AI가 플레이를 호출한다', () => {
     const s = createDrive(d, { mode: 'defense', seed: 1 });
     let snapTick = -1;
     for (let i = 1; i <= 400 && snapTick < 0; i++) if (step(d, s).some(e => e.type === 'snap')) snapTick = i;
-    expect(snapTick).toBe(5 * 60);
+    expect(snapTick).toBe(5 * s.hz);
   });
 
   it('공격 모드에서는 건설 입력을 거부', () => {

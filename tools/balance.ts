@@ -1,6 +1,6 @@
 // 밸런스 시뮬레이터 (시뮬 코어 @dr/sim 기반). tools/balance-sim.mjs(HTML 프로토타입 기준)와 같은 표를 출력한다.
 // 사용법: npm run balance -- [드라이브 수=500] [시드=1]
-//   HZ=20            틱 레이트 (기본 60 = 프로토타입과 같은 조건)
+//   HZ=60            틱 레이트 (기본 20. 60 = 프로토타입과 같은 조건으로 비교할 때)
 //   ONLY=run,pass    일부만 (랜덤은 ONLY=랜덤, 수비 모드는 ONLY=수비)
 //   TS=0,1,1.4,...   스프린트 시도 시각 격자(초)
 //   OVR='{"rules":{"sackYards":2},"plays":{"run":{"sprint":{"dodge":0.2}}}}'  데이터 덮어쓰기
@@ -10,7 +10,7 @@ import { createDrive, random, step, type Input, type RngHolder } from '@dr/sim';
 
 const N = Number(process.argv[2] ?? 500);
 const seed0 = Number(process.argv[3] ?? 1);
-const HZ = Number(process.env.HZ ?? 60);
+const HZ = Number(process.env.HZ ?? 20);
 const TIMES = (process.env.TS ?? '0,1,1.4,1.7,2,2.5,3,4,6,8').split(',').map(Number);
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 

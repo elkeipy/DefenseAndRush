@@ -163,7 +163,7 @@ export class DriveController {
     if (!m) return '';
     const q = m.quarter > this.data.match.quarters ? '연장' : `Q${m.quarter}`;
     const role = m.phase === 'over' ? '경기 종료' : m.offense === 'home' ? '내 공격' : '내 수비';
-    const dbl = m.quarter >= this.data.match.doubleElixirQuarter && m.quarter <= this.data.match.quarters ? ' · 엘릭서 2배' : '';
+    const dbl = m.phase === 'drive' && m.drive.elixirRegenMult > 1 ? ' · 엘릭서 2배' : '';
     return `${q} · 나 ${m.score.home} : ${m.score.away} AI · ${role}${dbl}`;
   }
 

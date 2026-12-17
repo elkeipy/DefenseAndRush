@@ -1,4 +1,5 @@
-// 매치(사람 vs AI) 흐름: 4쿼터 × 쿼터당 1드라이브(기본, match.drivesPerQuarter), 하프타임, 4쿼터 엘릭서 2배, 동점 시 골든 드라이브.
+// 매치(사람 vs AI) 흐름: 4쿼터 × 쿼터당 1드라이브(기본, match.drivesPerQuarter), 하프타임, 동점 시 골든 드라이브.
+// - 엘릭서 2배: 양쪽 모두 자기 마지막 정규 수비 드라이브(공정성), 그리고 골든 드라이브.
 // - home = 사람, away = AI. 드라이브마다 타워·엘릭서는 새로 시작한다(밸런스가 드라이브 단위로 맞춰져 있음).
 // - 공격: 홀수 쿼터는 home, 짝수 쿼터는 away가 (먼저) 공격. 쿼터당 2드라이브면 이어서 상대도 공격.
 // - 득점: 터치다운만(+7). 필드골·세이프티는 Phase 1 범위 밖.
@@ -66,6 +67,14 @@ function slot(d: GameData, n: number): { quarter: number; offense: Side; overtim
   return { quarter, offense, overtime: false };
 }
 
+/** n번째 드라이브가 수비 측의 마지막 정규 수비 드라이브인가 */
+function isLastRegularDefense(d: GameData, n: number): boolean {
+  const regular = d.match.quarters * d.match.drivesPerQuarter;
+  const offense = slot(d, n).offense;
+  for (let k = n + 1; k < regular; k++) if (slot(d, k).offense === offense) return false;
+  return true;
+}
+
 export function createMatch(d: GameData, opt: MatchOptions): MatchState {
   const m = {
     hz: opt.hz ?? 20,
@@ -87,7 +96,7 @@ export function createMatch(d: GameData, opt: MatchOptions): MatchState {
 
 function startDrive(d: GameData, m: MatchState, ev: MatchEvent[]): void {
   const sl = slot(d, m.driveNo);
-  const doubleElixir = sl.quarter >= d.match.doubleElixirQuarter;
+  const doubleElixir = sl.overtime ? d.match.doubleElixirOvertime : d.match.doubleElixirLastDefense && isLastRegularDefense(d, m.driveNo);
   m.quarter = sl.quarter;
   m.offense = sl.offense;
   m.phase = 'drive';

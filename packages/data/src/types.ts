@@ -73,8 +73,10 @@ export interface MatchData {
   touchdownPoints: number;
   betweenDrivesSec: number;
   halftimeSec: number;
-  /** 이 쿼터부터 엘릭서 충전 2배 */
-  doubleElixirQuarter: number;
+  /** 양쪽 모두 자기 마지막 정규 수비 드라이브에서 엘릭서 충전 2배 (쿼터당 2드라이브면 둘 다 4쿼터) */
+  doubleElixirLastDefense: boolean;
+  /** 골든 드라이브에서 엘릭서 충전 2배 */
+  doubleElixirOvertime: boolean;
   /** 공격(사람) 허들 제한 시간. 지나면 무작위 플레이 자동 호출 */
   playClockSec: number;
   overtime: boolean;

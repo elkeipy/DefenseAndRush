@@ -119,7 +119,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => {
     if (mode === 'attack') log(`공격 시작: ${ctl.state.los}야드 라인에서 ${ctl.state.target - ctl.state.los}야드 필요`);
     if (mode === 'match') {
       const mt = ctl.data.match;
-      log(`경기 시작: ${mt.quarters}쿼터, ${mt.drivesPerQuarter === 1 ? '홀수 쿼터 내 공격 · 짝수 쿼터 AI 공격' : '쿼터마다 양쪽이 한 번씩 공격'}, ${mt.doubleElixirQuarter}쿼터 엘릭서 2배`);
+      log(`경기 시작: ${mt.quarters}쿼터, ${mt.drivesPerQuarter === 1 ? '홀수 쿼터 내 공격 · 짝수 쿼터 AI 공격' : '쿼터마다 양쪽이 한 번씩 공격'}, 각자 마지막 수비는 엘릭서 2배`);
     }
     setHelp();
     renderControls();

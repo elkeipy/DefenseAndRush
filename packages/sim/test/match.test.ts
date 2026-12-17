@@ -29,7 +29,7 @@ describe('매치 흐름', () => {
     const { m, events } = runMatch(d, 3);
     const starts = events.filter(e => e.type === 'driveStart');
     expect(starts.slice(0, 4).map(e => [e.quarter, e.offense, e.doubleElixir])).toEqual([
-      [1, 'home', false], [2, 'away', false], [3, 'home', false], [4, 'away', true],
+      [1, 'home', false], [2, 'away', false], [3, 'home', true], [4, 'away', true],
     ]);
     const order = events.filter(e => e.type === 'driveEnd' || e.type === 'halftime').map(e => e.type);
     expect(order.indexOf('halftime')).toBe(2);
@@ -69,6 +69,18 @@ describe('매치 흐름', () => {
     expect(m.drives).toHaveLength(regular + 2);
     expect(m.drives.slice(regular).map(r => r.offense)).toEqual(['home', 'away']);
     expect(m.winner).toBe('draw');
+  });
+
+  it('엘릭서 2배 수비 드라이브는 양쪽이 같은 수 (쿼터당 1·2드라이브 모두)', () => {
+    for (const data of [d, two]) {
+      const { events } = runMatch(data, 5);
+      const regular = events.filter(e => e.type === 'driveStart' && !e.overtime) as Extract<MatchEvent, { type: 'driveStart' }>[];
+      // 엘릭서를 쓰는 쪽은 수비 측 = 공격의 반대편
+      const homeDefends = regular.filter(e => e.offense === 'away' && e.doubleElixir).length;
+      const awayDefends = regular.filter(e => e.offense === 'home' && e.doubleElixir).length;
+      expect(homeDefends).toBe(1);
+      expect(awayDefends).toBe(1);
+    }
   });
 
   it('4쿼터 수비 드라이브는 엘릭서가 2배로 찬다', () => {

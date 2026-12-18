@@ -62,3 +62,28 @@ export function aimPreview(data: GameData, px: number, py: number, heldSec: numb
   const gauge = gaugeValue(heldSec, data.pass);
   return { landing: throwLanding(data, 0, angleTo(data, px, py), gauge), gauge };
 }
+
+type Pt = { x: number; y: number };
+
+/**
+ * 드래그로 모은 경로점을 정리한다.
+ * - 직전에 남긴 점과 minGapPx보다 가까운 점은 버리되, 놓은 지점(마지막 점)은 항상 남긴다.
+ * - maxPts보다 많으면 처음과 끝을 포함해 고르게 솎는다.
+ */
+export function thinRoute(pts: Pt[], minGapPx: number, maxPts: number): Pt[] {
+  if (pts.length === 0 || maxPts <= 0) return [];
+  const kept: Pt[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i], last = kept[kept.length - 1];
+    const far = Math.hypot(p.x - last.x, p.y - last.y) >= minGapPx;
+    if (far) kept.push(p);
+    else if (i === pts.length - 1) {
+      if (kept.length > 1) kept[kept.length - 1] = p; else kept.push(p);
+    }
+  }
+  if (kept.length <= maxPts) return kept;
+  if (maxPts === 1) return [kept[kept.length - 1]];
+  const out: Pt[] = [];
+  for (let i = 0; i < maxPts; i++) out.push(kept[Math.round((i * (kept.length - 1)) / (maxPts - 1))]);
+  return out;
+}

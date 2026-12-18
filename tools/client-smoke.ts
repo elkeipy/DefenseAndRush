@@ -32,14 +32,15 @@ const check = (name: string, cond: boolean, extra = '') => {
 };
 const shot = async (name: string) => { const p = join(out, `${name}.png`); await page.screenshot({ path: p }); console.log('screenshot', p); };
 
-type Unit = { id: number; side: number; card: string; x: number; y: number; mode: string };
+type Unit = { id: number; side: number; card: string; x: number; y: number; mode: string; route: { length: number } };
+type Bld = { side: number; kind: string; x: number; y: number };
 type Dr = {
   speed: number;
-  state: { units: Unit[]; pass: { windowTicks: number | null }[]; elixir: number[]; tick: number; over: boolean; balanceVersion: string };
+  state: { units: Unit[]; buildings: Bld[]; pass: { windowTicks: number | null }[]; elixir: number[]; tick: number; over: boolean; balanceVersion: string };
 };
 const st = () => page.evaluate(() => {
   const s = (globalThis as unknown as { __dr: Dr }).__dr.state;
-  return { units: s.units.map(u => ({ id: u.id, side: u.side, card: u.card, x: u.x, y: u.y, mode: u.mode })), win: s.pass[0].windowTicks, elixir: s.elixir[0], tick: s.tick, over: s.over, ver: s.balanceVersion };
+  return { units: s.units.map(u => ({ id: u.id, side: u.side, card: u.card, x: u.x, y: u.y, mode: u.mode, route: u.route.length })), turrets: s.buildings.filter(b => b.side === 0 && b.kind === 'card').map(b => [b.x, b.y]), win: s.pass[0].windowTicks, elixir: s.elixir[0], tick: s.tick, over: s.over, ver: s.balanceVersion };
 });
 /** 씬의 표시 오브젝트 수 (유령 그림·효과 누적 검사용) */
 const objCount = () => page.evaluate(() => (globalThis as unknown as { __game?: { scene: { scenes: { children: { length: number } }[] } } }).__game?.scene.scenes[0]?.children.length ?? -1);
@@ -90,12 +91,27 @@ if (guard) {
   check('switch to atk', !!atk, `mode=${(await st()).units.find(u => u.id === guard.id)?.mode}`);
 }
 
-// 4. receiver 배치
+// 4. receiver 배치: 단축키 2 → 누른 지점에서 위로 끌어 경로를 그리고 놓는다
 await waitElixir(3);
-await page.keyboard.press('2'); // 단축키 2 = 리시버
-await clickField(160, 620);
+await page.keyboard.press('2');
+{
+  const a = await toScreen(160, 620), b = await toScreen(160, 450), c2 = await toScreen(260, 400);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.move(c2.x, c2.y, { steps: 6 });
+  await shot('1b-route');
+  await page.mouse.up();
+}
 const recv = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'receiver') ?? null, 5000);
-check('deploy receiver (hotkey 2)', !!recv);
+check('deploy receiver with a route (hotkey 2 + drag)', !!recv && recv.route > 0, JSON.stringify(recv));
+
+// 4b. 방어탑: 단축키 4 → 칸 중심(100,420)에 맞춰 놓인다
+await waitElixir(4);
+await page.keyboard.press('4');
+await clickField(101, 437);
+const tur = await waitFor(async () => (await st()).turrets.find(t => t[0] === 100 && t[1] === 420) ?? null, 5000);
+check('turret snaps to the tile grid', !!tur, JSON.stringify((await st()).turrets));
 
 // 5. 패스 창이 열리고 엘릭서 ≥ 3 → 1배속으로 낮춰 조준
 const open = await waitFor(async () => { const s = await st(); return s.win !== null && s.elixir >= 3 && !s.over; }, 20000, 50);

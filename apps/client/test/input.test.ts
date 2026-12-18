@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { gameData as data } from '@dr/data';
 import { createMatch, qbPos, stepMatch, throwLanding, type MatchState } from '@dr/sim';
-import { aimInput, aimPreview, classifyTap, releaseInput } from '../src/input.ts';
+import { aimInput, aimPreview, classifyTap, releaseInput, thinRoute } from '../src/input.ts';
 
 const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: number, y: number): number => {
   const evs = stepMatch(s, data, [{ type: 'deploy', side, card, x, y }]);
@@ -97,5 +97,24 @@ describe('aim', () => {
     expect(releaseInput(data, qb.x, qb.y - qbPx, 1)).toBeNull();
     expect(releaseInput(data, qb.x + 3, qb.y, 0.4)).toBeNull();
     expect(releaseInput(data, qb.x, qb.y - qbPx - 1, 1)).toEqual(aimInput(data, qb.x, qb.y - qbPx - 1, 1));
+  });
+});
+
+describe('thinRoute', () => {
+  test('drops points closer than minGapPx but keeps the release point', () => {
+    expect(thinRoute([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 12, y: 0 }, { x: 20, y: 0 }], 10, 24))
+      .toEqual([{ x: 0, y: 0 }, { x: 20, y: 0 }]);
+    expect(thinRoute([{ x: 0, y: 0 }, { x: 15, y: 0 }, { x: 30, y: 0 }], 10, 24)).toHaveLength(3);
+  });
+  test('downsamples to maxPts keeping first and last', () => {
+    const pts = Array.from({ length: 100 }, (_, i) => ({ x: i * 15, y: 0 }));
+    const r = thinRoute(pts, 12, 24);
+    expect(r).toHaveLength(24);
+    expect(r[0]).toEqual({ x: 0, y: 0 });
+    expect(r[23]).toEqual({ x: 99 * 15, y: 0 });
+  });
+  test('empty input or maxPts 0 gives []', () => {
+    expect(thinRoute([], 12, 24)).toEqual([]);
+    expect(thinRoute([{ x: 1, y: 1 }], 12, 0)).toEqual([]);
   });
 });

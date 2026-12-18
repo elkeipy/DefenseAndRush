@@ -2,10 +2,10 @@
 // 그림이 없는(로딩 실패) 대상은 예전 도형으로 대신 그린다.
 import Phaser from 'phaser';
 import type { UnitCard } from '@dr/data';
-import { canThrow, mid, qbPos, type Building, type Side } from '@dr/sim';
+import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
-import { aimPreview, classifyTap, onQb, releaseInput } from './input.ts';
+import { aimPreview, classifyTap, onQb, releaseInput, thinRoute } from './input.ts';
 import { ASSETS, ASSET_BASE, LOOK } from './assets.ts';
 import { ballHeight } from './look.ts';
 import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
@@ -17,6 +17,10 @@ const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
 
 const PASS_HINT_DY = 24; // 수치 아님: 패스 모드 안내 문구 위치(가운데선 아래)
 const GRASS_TINT = 0xb8ccb8; // 수치 아님: 밝은 잔디를 눌러 오버레이가 잘 보이게 하는 색조
+const ROUTE_GAP_PX = 12; // 수치 아님: 경로를 그릴 때 점을 남기는 최소 간격
+const DASH_PX = 6; // 수치 아님: 점선 칸 길이
+const QB_RING_PX = 17; // 수치 아님: 패스 기회 QB 고리 반지름
+const QB_PULSE_MS = 150; // 수치 아님: QB 고리 깜빡임 속도
 const BADGE_PX = 10; // 수치 아님: 유닛 발밑 역할 배지 글자 크기
 const COLORS = {
   grass: 0x2f9e57, stripe: 0x000000,
@@ -37,6 +41,10 @@ export class FieldScene extends Phaser.Scene {
   private fx!: Fx;
   private grass: Phaser.GameObjects.TileSprite | null = null;
   private lastState: unknown = null;
+  /** 리시버 경로 그리기 중: 배치 지점과 지금까지 남긴 점 */
+  private routeDraw: { x: number; y: number; pts: { x: number; y: number }[] } | null = null;
+  /** 마지막 포인터 위치(방어탑 칸 미리보기) */
+  private hover: { x: number; y: number } | null = null;
   private pool: Phaser.GameObjects.Text[] = [];
   private readonly labelCache = new Map<Phaser.GameObjects.Text, { text: string; px: number; color: string }>();
   private used = 0;
@@ -59,14 +67,14 @@ export class FieldScene extends Phaser.Scene {
     this.shapes = this.add.graphics().setDepth(DEPTH.shapes);
     this.g = this.add.graphics().setDepth(DEPTH.over);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p.worldX, p.worldY));
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { const a = this.hud.aim; if (a) { a.x = p.worldX; a.y = p.worldY; } });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p.worldX, p.worldY));
     const up = (p: Phaser.Input.Pointer): void => {
       if ((p.event as Event | undefined)?.type === 'touchcancel') { this.hud.aim = null; return; } // 터치 취소는 조준 취소
       this.onUp(p.worldX, p.worldY);
     };
     this.input.on('pointerup', up);
     this.input.on('pointerupoutside', up);
-    const cancel = (): void => { this.hud.aim = null; };
+    const cancel = (): void => { this.hud.aim = null; this.routeDraw = null; };
     this.game.canvas.addEventListener('pointercancel', cancel);
     window.addEventListener('blur', cancel);
     this.controller.on(ev => this.fx.onEvent(ev, this.controller));
@@ -75,7 +83,10 @@ export class FieldScene extends Phaser.Scene {
   private onDown(x: number, y: number): void {
     const c = this.controller, hud = this.hud;
     const r = classifyTap(c.state, c.data, hud.selected, hud.passMode, x, y);
-    if (r.kind === 'deploy') {
+    const sel = hud.selected ? c.data.cards[hud.selected] : null;
+    if (r.kind === 'deploy' && sel?.kind === 'unit' && sel.routeMaxPts > 0) {
+      this.routeDraw = { x, y, pts: [] }; // 경로 카드: 놓을 때 배치한다
+    } else if (r.kind === 'deploy') {
       c.queue({ type: 'deploy', side: 0, card: hud.selected!, x, y });
       hud.selected = null; // 성공·거절과 무관하게 선택 해제
     } else if (r.kind === 'switch') {
@@ -87,7 +98,31 @@ export class FieldScene extends Phaser.Scene {
     }
   }
 
+  private onMove(x: number, y: number): void {
+    this.hover = { x, y };
+    const a = this.hud.aim;
+    if (a) { a.x = x; a.y = y; }
+    const rd = this.routeDraw;
+    if (rd) {
+      const last = rd.pts[rd.pts.length - 1] ?? rd;
+      if (Math.hypot(x - last.x, y - last.y) >= ROUTE_GAP_PX) rd.pts.push({ x, y });
+    }
+  }
+
+  private finishRoute(x: number, y: number): void {
+    const rd = this.routeDraw!, c = this.controller, hud = this.hud;
+    this.routeDraw = null;
+    const card = hud.selected;
+    hud.selected = null; // 성공·거절과 무관하게 선택 해제
+    if (!card) return; // 그리는 중 Esc로 취소
+    if (Math.hypot(x - rd.x, y - rd.y) >= ROUTE_GAP_PX) rd.pts.push({ x, y });
+    const max = (c.data.cards[card] as UnitCard).routeMaxPts;
+    const path = thinRoute(rd.pts, ROUTE_GAP_PX, max);
+    c.queue(path.length ? { type: 'deploy', side: 0, card, x: rd.x, y: rd.y, path } : { type: 'deploy', side: 0, card, x: rd.x, y: rd.y });
+  }
+
   private onUp(x: number, y: number): void {
+    if (this.routeDraw) { this.finishRoute(x, y); return; }
     const a = this.hud.aim;
     if (!a) return;
     this.hud.aim = null;
@@ -136,6 +171,53 @@ export class FieldScene extends Phaser.Scene {
     g.fillStyle(gauge > 0.85 ? 0xef4444 : gauge > 0.5 ? 0xfacc15 : 0x4ade80, 1).fillRect(gx, gy + gh * (1 - gauge), GAUGE_W, gh * gauge);
     g.lineStyle(1, 0xffffff, 1).strokeRect(gx, gy, GAUGE_W, gh);
     this.label('파워', gx + GAUGE_W / 2, gy - 10, 11);
+  }
+
+  private dashed(pts: { x: number; y: number }[], width: number, color: number, alpha: number): void {
+    const g = this.g;
+    g.lineStyle(width, color, alpha);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+      for (let d = 0; d < len; d += DASH_PX * 2) {
+        const t0 = d / len, t1 = Math.min(1, (d + DASH_PX) / len);
+        g.lineBetween(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0, a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1);
+      }
+    }
+  }
+
+  /** 내 유닛의 남은 경로(흰 점선)와 그리는 중인 경로(노란 점선). */
+  private drawRoutes(): void {
+    const c = this.controller;
+    for (const u of c.state.units) {
+      if (u.side !== 0 || u.route.length === 0) continue;
+      this.dashed([c.pos(u.id, u.x, u.y), ...u.route], 2, 0xffffff, 0.7);
+      const end = u.route[u.route.length - 1];
+      this.g.fillStyle(0xffffff, 0.8).fillCircle(end.x, end.y, 3);
+    }
+    const rd = this.routeDraw;
+    if (rd) {
+      const pts = [rd, ...rd.pts, ...(this.hover ? [this.hover] : [])];
+      this.dashed(pts, 3, 0xfde047, 1);
+      this.g.fillStyle(0xfde047, 1).fillCircle(rd.x, rd.y, 5);
+      this.label('놓으면 이 경로로 달립니다', rd.x, rd.y + 18, 11, '#fde047');
+    }
+  }
+
+  /** 방어탑 선택 중: 내 진영 격자와 포인터 칸(초록 = 놓을 수 있음, 빨강 = 막힘). */
+  private drawTurretGrid(): void {
+    const c = this.controller, { data } = c, f = data.field, t = f.tilePx, ug = this.under;
+    if (this.hud.selected !== 'turret') return;
+    const top = f.height / 2 + f.deploy.midMarginPx;
+    ug.lineStyle(1, 0xffffff, 0.18);
+    for (let x = 0; x <= f.width; x += t) ug.lineBetween(x, top, x, f.height);
+    for (let y = f.height; y >= top; y -= t) ug.lineBetween(0, y, f.width, y);
+    const h = this.hover;
+    if (!h) return;
+    const cell = turretCell(data, 0, h.x, h.y);
+    const sy = worldY(data, 0, cell.y);
+    const ok = sy >= top && !cellBlocked(c.state, data, 0, cell);
+    this.g.fillStyle(ok ? 0x4ade80 : 0xef4444, 0.35).fillRect(cell.x - t / 2, cell.y - t / 2, t, t);
+    this.g.lineStyle(2, ok ? 0x4ade80 : 0xef4444, 0.9).strokeRect(cell.x - t / 2, cell.y - t / 2, t, t);
   }
 
   private label(text: string, x: number, y: number, px: number, color = '#fff'): void {
@@ -189,7 +271,10 @@ export class FieldScene extends Phaser.Scene {
         this.label('QB', q.x, q.y, 10, '#000');
       } else if (on) {
         ug.fillStyle(0xfde047, 0.85).fillCircle(q.x, q.y, 13);
-        ug.lineStyle(2, 0xffffff, 1).strokeCircle(q.x, q.y, 13);
+        // 헬멧 위에 깜빡이는 굵은 고리
+        const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.time.now / QB_PULSE_MS)); // 수치 아님: 알파 0.55~1
+        g.lineStyle(4, 0xfde047, pulse).strokeCircle(q.x, q.y, QB_RING_PX);
+        g.lineStyle(1, 0xffffff, pulse).strokeCircle(q.x, q.y, QB_RING_PX + 3); // 수치 아님: 바깥 흰 테
       }
     }
 
@@ -243,6 +328,8 @@ export class FieldScene extends Phaser.Scene {
       if (!this.sprites.hasBall(b.id)) sg.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14 + h / 10, 8 + h / 20);
     }
 
+    this.drawTurretGrid();
+    this.drawRoutes();
     this.drawAim();
 
     for (let i = this.used; i < this.pool.length; i++) this.pool[i].setVisible(false); // 남은 풀 항목 숨김

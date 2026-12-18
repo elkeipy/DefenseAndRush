@@ -87,3 +87,22 @@ export function thinRoute(pts: Pt[], minGapPx: number, maxPts: number): Pt[] {
   for (let i = 0; i < maxPts; i++) out.push(kept[Math.round((i * (kept.length - 1)) / (maxPts - 1))]);
   return out;
 }
+
+/** 리시버 경로 그리기 상태: 누른 지점, 누를 때 고른 카드, 지금까지 남긴 점 */
+export interface RouteDraw { x: number; y: number; card: CardKey; pts: Pt[] }
+
+/**
+ * 경로 그리기를 놓았을 때 보낼 배치 입력. 그리는 도중 카드 선택이 바뀌거나 풀렸으면 null(배치 취소).
+ * 드래그가 없으면(남은 점 없음) 예전처럼 경로 없이 배치한다.
+ */
+export function routeDeploy(data: GameData, draw: RouteDraw, release: Pt, selected: CardKey | null, minGapPx: number): Input | null {
+  if (selected !== draw.card) return null;
+  const c = data.cards[draw.card];
+  const max = c.kind === 'unit' ? c.routeMaxPts : 0;
+  const pts = [...draw.pts];
+  const last = pts[pts.length - 1] ?? draw;
+  if (Math.hypot(release.x - last.x, release.y - last.y) >= minGapPx) pts.push({ x: release.x, y: release.y });
+  const path = thinRoute(pts, minGapPx, max);
+  const base = { type: 'deploy' as const, side: 0 as const, card: draw.card, x: draw.x, y: draw.y };
+  return path.length ? { ...base, path } : base;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
 import { gameData as data } from '@dr/data';
 import { createMatch, qbPos, stepMatch, throwLanding, type MatchState } from '@dr/sim';
-import { aimInput, aimPreview, classifyTap, releaseInput, thinRoute } from '../src/input.ts';
+import { aimInput, aimPreview, classifyTap, releaseInput, routeDeploy, thinRoute } from '../src/input.ts';
 
 const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: number, y: number): number => {
   const evs = stepMatch(s, data, [{ type: 'deploy', side, card, x, y }]);
@@ -116,5 +116,24 @@ describe('thinRoute', () => {
   test('empty input or maxPts 0 gives []', () => {
     expect(thinRoute([], 12, 24)).toEqual([]);
     expect(thinRoute([{ x: 1, y: 1 }], 12, 0)).toEqual([]);
+  });
+});
+
+describe('routeDeploy', () => {
+  const start = { x: 160, y: 620, card: 'receiver' as const, pts: [] as { x: number; y: number }[] };
+  test('a click without dragging deploys without a path', () => {
+    const inp = routeDeploy(data, start, { x: 162, y: 621 }, 'receiver', 12);
+    expect(inp).toEqual({ type: 'deploy', side: 0, card: 'receiver', x: 160, y: 620 });
+    expect(inp && 'path' in inp).toBe(false);
+  });
+  test('a drag deploys with the drawn path ending at the release point', () => {
+    const inp = routeDeploy(data, { ...start, pts: [{ x: 160, y: 590 }, { x: 160, y: 560 }] }, { x: 200, y: 500 }, 'receiver', 12);
+    expect(inp).toMatchObject({ type: 'deploy', card: 'receiver', x: 160, y: 620 });
+    expect((inp as { path: unknown[] }).path).toEqual([{ x: 160, y: 590 }, { x: 160, y: 560 }, { x: 200, y: 500 }]);
+  });
+  test('changing or clearing the card while drawing cancels the deploy', () => {
+    expect(routeDeploy(data, start, { x: 160, y: 500 }, 'turret', 12)).toBeNull();
+    expect(routeDeploy(data, start, { x: 160, y: 500 }, 'guard', 12)).toBeNull();
+    expect(routeDeploy(data, start, { x: 160, y: 500 }, null, 12)).toBeNull();
   });
 });

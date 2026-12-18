@@ -5,7 +5,7 @@ import type { UnitCard } from '@dr/data';
 import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
-import { aimPreview, classifyTap, onQb, releaseInput, thinRoute } from './input.ts';
+import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, type RouteDraw } from './input.ts';
 import { ASSETS, ASSET_BASE, LOOK } from './assets.ts';
 import { ballHeight } from './look.ts';
 import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
@@ -42,7 +42,7 @@ export class FieldScene extends Phaser.Scene {
   private grass: Phaser.GameObjects.TileSprite | null = null;
   private lastState: unknown = null;
   /** 리시버 경로 그리기 중: 배치 지점과 지금까지 남긴 점 */
-  private routeDraw: { x: number; y: number; pts: { x: number; y: number }[] } | null = null;
+  private routeDraw: RouteDraw | null = null;
   /** 마지막 포인터 위치(방어탑 칸 미리보기) */
   private hover: { x: number; y: number } | null = null;
   private pool: Phaser.GameObjects.Text[] = [];
@@ -85,7 +85,7 @@ export class FieldScene extends Phaser.Scene {
     const r = classifyTap(c.state, c.data, hud.selected, hud.passMode, x, y);
     const sel = hud.selected ? c.data.cards[hud.selected] : null;
     if (r.kind === 'deploy' && sel?.kind === 'unit' && sel.routeMaxPts > 0) {
-      this.routeDraw = { x, y, pts: [] }; // 경로 카드: 놓을 때 배치한다
+      this.routeDraw = { x, y, card: hud.selected!, pts: [] }; // 경로 카드: 놓을 때 배치한다
     } else if (r.kind === 'deploy') {
       c.queue({ type: 'deploy', side: 0, card: hud.selected!, x, y });
       hud.selected = null; // 성공·거절과 무관하게 선택 해제
@@ -110,15 +110,11 @@ export class FieldScene extends Phaser.Scene {
   }
 
   private finishRoute(x: number, y: number): void {
-    const rd = this.routeDraw!, c = this.controller, hud = this.hud;
+    const rd = this.routeDraw!, hud = this.hud;
     this.routeDraw = null;
-    const card = hud.selected;
-    hud.selected = null; // 성공·거절과 무관하게 선택 해제
-    if (!card) return; // 그리는 중 Esc로 취소
-    if (Math.hypot(x - rd.x, y - rd.y) >= ROUTE_GAP_PX) rd.pts.push({ x, y });
-    const max = (c.data.cards[card] as UnitCard).routeMaxPts;
-    const path = thinRoute(rd.pts, ROUTE_GAP_PX, max);
-    c.queue(path.length ? { type: 'deploy', side: 0, card, x: rd.x, y: rd.y, path } : { type: 'deploy', side: 0, card, x: rd.x, y: rd.y });
+    // 그리는 중 카드가 바뀌거나 Esc로 풀렸으면 배치하지 않는다
+    const input = routeDeploy(this.controller.data, rd, { x, y }, hud.selected, ROUTE_GAP_PX);
+    if (input) { this.controller.queue(input); hud.selected = null; } // 성공·거절과 무관하게 선택 해제
   }
 
   private onUp(x: number, y: number): void {

@@ -10,6 +10,8 @@ export interface Field {
   deploy: { midMarginPx: number; backPx: number };
   qb: { x: number; y: number };
   switchTapPx: number; qbTapPx: number; postSlackPx: number;
+  /** 방어탑 배치 격자 칸 크기(px) */
+  tilePx: number;
   bounceMargin: { x: number; y: number };
   king: FieldBuilding & { x: number; y: number };
   towers: FieldBuilding & { positions: { x: number; y: number }[] };
@@ -20,6 +22,10 @@ export interface UnitCard {
   hp: number; speed: number; dmg: number; rateSec: number; rangePx: number;
   aggroPx: number; leashPx: number; carrySpeedMult: number; startMode: StartMode; r: number;
   catchPx: number; catchRank: number; buildingDmgMult: number;
+  /** 수비 모드일 때 초당 체력 감소 */
+  defDecayPerSec: number;
+  /** 배치 때 받을 수 있는 경로점 최대 개수 (0 = 경로 없음) */
+  routeMaxPts: number;
 }
 export interface BuildingCard {
   name: string; icon: string; kind: 'building'; cost: number; hp: number; rangePx: number; dmg: number;

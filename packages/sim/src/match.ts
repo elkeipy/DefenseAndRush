@@ -1,0 +1,103 @@
+import type { CardKey, GameData } from '@dr/data';
+import { worldY } from './geom.ts';
+import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
+
+const SIDES: Side[] = [0, 1];
+
+export function ticksOf(data: GameData, sec: number): number {
+  return Math.max(1, Math.round(sec * data.match.hz));
+}
+
+export function createMatch(data: GameData, opts: { seed: number }): MatchState {
+  const s: MatchState = {
+    rng: opts.seed >>> 0,
+    tick: 0,
+    durationTicks: data.match.durationSec * data.match.hz,
+    elixir: [data.match.elixir.start, data.match.elixir.start],
+    score: [0, 0],
+    units: [], buildings: [], balls: [],
+    pass: [0, 1].map(() => ({ chargeTicks: 0, needTicks: data.pass.chargeSec * data.match.hz, windowTicks: null })) as MatchState['pass'],
+    scoreLog: [],
+    over: null,
+    nextId: 1,
+    balanceVersion: data.meta.balanceVersion,
+  };
+  const f = data.field;
+  for (const side of SIDES) {
+    const fixed = (kind: 'king' | 'tower', x: number, y: number, b: typeof f.king): void => {
+      s.buildings.push({
+        id: s.nextId++, side, kind, x, y: worldY(data, side, y), hp: b.hp, maxHp: b.hp,
+        rangePx: b.rangePx, dmg: b.dmg, rateTicks: ticksOf(data, b.rateSec), cdTicks: 0, r: b.r, decayPerSec: 0,
+      });
+    };
+    fixed('king', f.king.x, f.king.y, f.king);
+    for (const p of f.towers.positions) fixed('tower', p.x, p.y, { ...f.towers, x: p.x, y: p.y });
+  }
+  return s;
+}
+
+/** 비용 없이 만든다. 배치와 테스트에서 쓴다. x,y는 절대 좌표. */
+export function spawnUnit(s: MatchState, data: GameData, side: Side, card: CardKey, x: number, y: number): Unit | Building {
+  if (card === 'turret') {
+    const c = data.cards.turret;
+    const b: Building = {
+      id: s.nextId++, side, kind: 'card', x, y, hp: c.hp, maxHp: c.hp,
+      rangePx: c.rangePx, dmg: c.dmg, rateTicks: ticksOf(data, c.rateSec), cdTicks: 0, r: c.r, decayPerSec: c.decayPerSec,
+    };
+    s.buildings.push(b);
+    return b;
+  }
+  const c = data.cards[card];
+  const u: Unit = {
+    id: s.nextId++, side, card, x, y, hp: c.hp, maxHp: c.hp, mode: c.startMode, postX: x, postY: y,
+    cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0,
+  };
+  s.units.push(u);
+  return u;
+}
+
+function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]): void {
+  const deny = (reason: DenyReason): void => { ev.push({ type: 'denied', input, reason }); };
+  if (s.over) return deny('over');
+  const f = data.field;
+  if (input.type === 'deploy') {
+    const sideY = worldY(data, input.side, input.y); // 사이드 0 기준으로 환산
+    if (!(input.x >= 0 && input.x <= f.width && sideY >= f.height / 2 + f.deploy.midMarginPx && sideY <= f.height)) return deny('zone');
+    const card = data.cards[input.card];
+    if (s.elixir[input.side] < card.cost) return deny('elixir');
+    s.elixir[input.side] -= card.cost;
+    const y = worldY(data, input.side, Math.min(sideY, f.height - f.deploy.backPx));
+    const made = spawnUnit(s, data, input.side, input.card, input.x, y);
+    ev.push({ type: 'deployed', side: input.side, card: input.card, id: made.id });
+  } else if (input.type === 'switch') {
+    const u = s.units.find(v => v.id === input.unitId);
+    if (!u) return deny('no-unit');
+    if (u.side !== input.side) return deny('not-owner');
+    if (u.mode !== 'def') return deny('not-defender');
+    u.mode = 'atk';
+    ev.push({ type: 'switched', side: input.side, unitId: u.id });
+  } else {
+    deny('no-window'); // Task 6에서 구현
+  }
+}
+
+export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEvent[] {
+  const ev: SimEvent[] = [];
+  // 1. 입력
+  for (const input of inputs) handleInput(s, data, input, ev);
+  // 2. 엘릭서
+  if (!s.over) {
+    const per = 1 / (data.match.elixir.regenSec * data.match.hz);
+    for (const side of SIDES) s.elixir[side] = Math.min(data.match.elixir.max, s.elixir[side] + per);
+  }
+  // 3. 패스 타이머 (Task 6)
+  // 4. 공 비행·착지·캐치 (Task 7)
+  // 5. 볼 캐리어 이동·득점 (Task 7)
+  // 6. 일반 유닛 (Task 5)
+  // 7. 건물(감쇠 포함) (Task 5)
+  // 8. 죽은 것 제거 (Task 5)
+  // 9. 종료 판정 (Task 4)
+  // 10. tick++
+  s.tick++;
+  return ev;
+}

@@ -1,0 +1,50 @@
+import type { CardKey } from '@dr/data';
+import type { RngHolder } from './rng.ts';
+
+export type Side = 0 | 1;
+export type Input =
+  | { type: 'deploy'; side: Side; card: CardKey; x: number; y: number }
+  | { type: 'switch'; side: Side; unitId: number }
+  | { type: 'throw'; side: Side; angle: number; power: number };
+export type ScoreSource = 'pass' | 'run' | 'td' | 'tower';
+
+export interface Unit {
+  id: number; side: Side; card: CardKey; x: number; y: number; hp: number; maxHp: number;
+  mode: 'def' | 'atk'; postX: number; postY: number;
+  cdTicks: number; carrier: boolean; runStartYd: number; runPts: number;
+}
+export interface Building {
+  id: number; side: Side; kind: 'king' | 'tower' | 'card'; x: number; y: number; hp: number; maxHp: number;
+  rangePx: number; dmg: number; rateTicks: number; cdTicks: number; r: number; decayPerSec: number;
+}
+export interface Ball {
+  id: number; side: Side; x0: number; y0: number; x1: number; y1: number;
+  t: number; T: number; bounce: number; qbY: number;
+}
+export interface PassState { chargeTicks: number; needTicks: number; windowTicks: number | null }
+export interface ScoreEntry { tick: number; side: Side; pts: number; source: ScoreSource }
+
+export interface MatchState extends RngHolder {
+  tick: number; durationTicks: number; elixir: [number, number]; score: [number, number];
+  units: Unit[]; buildings: Building[]; balls: Ball[]; pass: [PassState, PassState];
+  scoreLog: ScoreEntry[];
+  over: { winner: Side | null; reason: 'time' | 'king' } | null;
+  nextId: number; balanceVersion: string;
+}
+
+export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight';
+export type SimEvent =
+  | { type: 'denied'; input: Input; reason: DenyReason }
+  | { type: 'deployed'; side: Side; card: CardKey; id: number }
+  | { type: 'switched'; side: Side; unitId: number }
+  | { type: 'passWindowOpen' | 'passWindowMissed'; side: Side }
+  | { type: 'thrown'; side: Side; x1: number; y1: number; power: number }
+  | { type: 'bounced'; side: Side; bounce: number }
+  | { type: 'caught'; side: Side; unitId: number; catcherSide: Side; yards: number; pts: number; intercepted: boolean; bounces: number }
+  | { type: 'passFailed'; side: Side; why: 'stopped' | 'out' }
+  | { type: 'score'; side: Side; pts: number; source: ScoreSource }
+  | { type: 'touchdown'; side: Side; unitId: number }
+  | { type: 'tackled'; side: Side; unitId: number; runPts: number }
+  | { type: 'hit'; side: Side; fromId: number; toId: number; dmg: number }
+  | { type: 'destroyed'; side: Side; kind: Building['kind']; by: Side | null }
+  | { type: 'over'; winner: Side | null; reason: 'time' | 'king' };

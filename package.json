@@ -12,7 +12,8 @@
     "dev": "npm run dev -w @dr/client --",
     "build": "npm run build -w @dr/client",
     "sim": "node tools/match-sim.ts",
-    "smoke": "node tools/client-smoke.ts"
+    "smoke": "node tools/client-smoke.ts",
+    "render:chars": "node tools/render-chars.ts"
   },
   "engines": {
     "node": ">=24"

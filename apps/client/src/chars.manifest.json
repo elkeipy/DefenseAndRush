@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "framePx": 72,
+  "cols": 15,
+  "foot": {
+    "x": 36,
+    "y": 55
+  },
+  "dirs": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N"
+  ],
+  "anims": {
+    "idle": {
+      "start": 0,
+      "frames": 4,
+      "fps": 3,
+      "loop": true
+    },
+    "run": {
+      "start": 4,
+      "frames": 8,
+      "fps": 16,
+      "loop": true
+    },
+    "attack": {
+      "start": 12,
+      "frames": 5,
+      "fps": 12,
+      "loop": false
+    },
+    "die": {
+      "start": 17,
+      "frames": 5,
+      "fps": 15,
+      "loop": false
+    },
+    "jump": {
+      "start": 22,
+      "frames": 5,
+      "fps": 10,
+      "loop": false
+    }
+  },
+  "roles": {
+    "guard": [
+      "male-c",
+      "male-b"
+    ],
+    "receiver": [
+      "female-b",
+      "male-a"
+    ],
+    "lineman": [
+      "male-g"
+    ],
+    "qb": [
+      "male-b"
+    ]
+  },
+  "sheets": {
+    "male-c": [
+      "chars/male-c_0.png",
+      "chars/male-c_1.png"
+    ],
+    "male-b": [
+      "chars/male-b_0.png",
+      "chars/male-b_1.png"
+    ],
+    "female-b": [
+      "chars/female-b_0.png",
+      "chars/female-b_1.png"
+    ],
+    "male-a": [
+      "chars/male-a_0.png",
+      "chars/male-a_1.png"
+    ],
+    "male-g": [
+      "chars/male-g_0.png",
+      "chars/male-g_1.png"
+    ]
+  },
+  "portraits": {
+    "guard": "chars/portrait_guard.png",
+    "receiver": "chars/portrait_receiver.png",
+    "lineman": "chars/portrait_lineman.png",
+    "qb": "chars/portrait_qb.png"
+  }
+}

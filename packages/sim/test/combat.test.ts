@@ -18,6 +18,39 @@ describe('combat', () => {
     expect(before - nearest()).toBeCloseTo(data.cards.receiver.speed / hz, 5);
   });
 
+  test('defender loses defDecayPerSec HP per second while in def mode', () => {
+    const s = newMatch();
+    const g = unit(spawnUnit(s, data, 0, 'guard', 220, 500));
+    stepN(s, hz);
+    expect(g.hp).toBeCloseTo(g.maxHp - data.cards.guard.defDecayPerSec, 5);
+  });
+
+  test('switching to attack stops the decay', () => {
+    const s = newMatch();
+    const g = unit(spawnUnit(s, data, 0, 'guard', 220, 500));
+    stepN(s, 1, [{ type: 'switch', side: 0, unitId: g.id }]);
+    const hp = g.hp;
+    stepN(s, hz);
+    expect(g.hp).toBe(hp);
+  });
+
+  test('cards with defDecayPerSec 0 do not decay', () => {
+    const s = newMatch();
+    const r = unit(spawnUnit(s, data, 0, 'receiver', 220, 500));
+    r.mode = 'def';
+    stepN(s, hz);
+    expect(r.hp).toBe(r.maxHp);
+  });
+
+  test('a defender that decays to 0 is removed without a killer', () => {
+    const s = newMatch();
+    const g = unit(spawnUnit(s, data, 0, 'guard', 220, 500));
+    g.hp = 0.1;
+    stepN(s, 1);
+    expect(s.units.includes(g)).toBe(false);
+    expect(g.killedBy).toBeUndefined();
+  });
+
   test('defender holds its post', () => {
     const s = newMatch();
     const g = unit(spawnUnit(s, data, 0, 'guard', 220, 500));
@@ -50,7 +83,7 @@ describe('combat', () => {
     stepN(s, 1);
     expect(tw.hp).toBe(tw.maxHp - 110);
     const s2 = newMatch();
-    const e = unit(spawnUnit(s2, data, 1, 'guard', 220, 500));
+    const e = unit(spawnUnit(s2, data, 1, 'receiver', 220, 500)); // 감소 없는 유닛
     spawnUnit(s2, data, 0, 'lineman', 220, 520);
     const hp = e.hp;
     stepN(s2, 1);

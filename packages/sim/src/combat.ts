@@ -40,6 +40,10 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     u.cdTicks = Math.max(0, u.cdTicks - 1);
     const c = data.cards[u.card];
     if (c.kind !== 'unit') continue;
+    if (u.mode === 'def' && c.defDecayPerSec > 0) { // 자리를 지키는 동안 체력이 준다
+      u.hp -= c.defDecayPerSec / data.match.hz;
+      if (u.hp <= 0) continue; // 감소로 죽으면 그 틱에 행동하지 않는다(killedBy 없음)
+    }
     const step = c.speed / data.match.hz;
     const enemies = s.units.filter(e => e.side !== u.side);
     let target: Target | null;

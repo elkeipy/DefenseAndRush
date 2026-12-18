@@ -118,7 +118,7 @@ describe('carrier', () => {
   });
   test('carrier ignores enemies', () => {
     const s = newMatch(); const u = mk(s, 0, 'receiver', 220, 500); u.carrier = true; u.mode = 'atk';
-    const e = mk(s, 1, 'guard', 230, 500); stepN(s, 3);
+    const e = mk(s, 1, 'lineman', 230, 500); stepN(s, 3); // 감소 없는 유닛으로 "맞지 않음"을 본다
     expect(u.x).toBe(220); expect(e.hp).toBe(e.maxHp);
   });
   test('tackled carrier ends the play', () => {

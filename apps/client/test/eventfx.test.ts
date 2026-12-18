@@ -1,0 +1,149 @@
+// 사건 연출: 캐치·태클·터치다운 글자, 쓰러짐 잔상, 색종이, 화면 흔들림, 상한, 정리.
+import { describe, expect, it } from 'vitest';
+import { gameData as data } from '@dr/data';
+import { Fx, MAX_LIVE } from '../src/fx.ts';
+import { MOTION, SpriteLayer } from '../src/sprites.ts';
+import type { MatchController } from '../src/controller.ts';
+import type { SimEvent } from '@dr/sim';
+
+type Call = [string, ...unknown[]];
+function stub(key: string) {
+  const calls: Call[] = [];
+  const o: Record<string, unknown> = new Proxy({} as Record<string, unknown>, {
+    get(_t, p: string) {
+      if (p === 'calls') return calls;
+      if (p === 'texture') return { key };
+      return (...a: unknown[]) => { calls.push([p, ...a]); return o; };
+    },
+  });
+  return o as { calls: Call[] } & Record<string, unknown>;
+}
+function fakeScene(finish = true) {
+  const images: ReturnType<typeof stub>[] = [], texts: { s: string; o: ReturnType<typeof stub> }[] = [], rects: ReturnType<typeof stub>[] = [];
+  const shakes: [number, number][] = [];
+  return {
+    images, texts, rects, shakes,
+    time: { now: 1000 },
+    textures: { exists: () => true },
+    add: {
+      image: (_x: number, _y: number, key: string) => { const s = stub(key); images.push(s); return s; },
+      text: (_x: number, _y: number, s: string) => { const o = stub('text'); texts.push({ s, o }); return o; },
+      rectangle: () => { const o = stub('rect'); rects.push(o); return o; },
+    },
+    tweens: { add: (cfg: { onComplete?: () => void }) => { if (finish) cfg.onComplete?.(); }, killTweensOf: () => {} },
+    cameras: { main: { shake: (ms: number, k: number) => { shakes.push([ms, k]); } } },
+  };
+}
+type U = { id: number; side: 0 | 1; card: string; x: number; y: number; hp: number; maxHp: number; carrier: boolean; mode: string; route: unknown[] };
+const mk = (id: number, side: 0 | 1 = 0, card = 'receiver', x = 100, y = 500): U => ({ id, side, card, x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
+function ctl(units: U[], buildings: unknown[] = [], over: unknown = null): MatchController {
+  return { data, alpha: 0, prev: new Map(), pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings, balls: [], over } } as unknown as MatchController;
+}
+function setup(units: U[], finish = true) {
+  const scene = fakeScene(finish), sprites = new SpriteLayer(scene as never), fx = new Fx(scene as never, sprites), c = ctl(units);
+  sprites.sync(c, 0); sprites.sync(c, MOTION.DROP_MS);
+  return { scene, sprites, fx, c };
+}
+const caught = (pts: number, intercepted = false): SimEvent => ({ type: 'caught', side: 0, unitId: 1, catcherSide: intercepted ? 1 : 0, yards: 10, pts, intercepted, bounces: 0 });
+
+describe('catch', () => {
+  it('shows CATCH +N and makes the catcher jump', () => {
+    const { scene, sprites, fx, c } = setup([mk(1)]);
+    const jumped: number[] = [];
+    sprites.jump = (id: number) => { jumped.push(id); };
+    fx.onEvent(caught(5), c);
+    expect(scene.texts.map(t => t.s)).toContain('CATCH +5');
+    expect(jumped).toEqual([1]);
+  });
+  it('interceptions read INT!', () => {
+    const { scene, fx, c } = setup([mk(1)]);
+    fx.onEvent(caught(5, true), c);
+    expect(scene.texts.map(t => t.s)).toContain('INT! +5');
+  });
+});
+
+describe('tackle', () => {
+  it('a tackled (already removed) carrier pops the ball and shows TACKLE +N', () => {
+    const { scene, sprites, fx } = setup([mk(1)]);
+    // 실제 순서: 시뮬 틱이 유닛을 지우고 사건을 낸 뒤, 다음 프레임 sync가 그림을 지운다
+    const c2 = ctl([]);
+    const before = scene.images.length;
+    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 3 }, c2);
+    fx.onSync(sprites.sync(c2, MOTION.DROP_MS + 16));
+    expect(scene.texts.map(t => t.s)).toContain('TACKLE +3');
+    const ball = scene.images.slice(before).find(i => i.texture === undefined || (i as unknown as { texture: { key: string } }).texture.key === 'ball');
+    expect(ball).toBeTruthy();
+    expect(ball!.calls.some(c => c[0] === 'destroy')).toBe(true);
+    expect(fx.count).toBe(0);
+  });
+});
+
+describe('touchdown', () => {
+  it('shows a banner, confetti and shakes the camera', () => {
+    const { scene, fx, c } = setup([mk(1)]);
+    fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, c);
+    expect(scene.texts.map(t => t.s)).toContain('TOUCHDOWN!');
+    expect(scene.rects).toHaveLength(24);
+    expect(scene.shakes).toHaveLength(1);
+  });
+});
+
+describe('death and buildings', () => {
+  it('a removed unit leaves a falling ghost with its picture, destroyed afterwards', () => {
+    const { scene, sprites, fx } = setup([mk(1)]);
+    const key = (scene.images[0] as unknown as { texture: { key: string } }).texture.key;
+    const before = scene.images.length;
+    fx.onSync(sprites.sync(ctl([]), MOTION.DROP_MS + 16));
+    const ghost = scene.images.slice(before).find(i => (i as unknown as { texture: { key: string } }).texture.key === key);
+    expect(ghost).toBeTruthy();
+    expect(ghost!.calls.some(c => c[0] === 'destroy')).toBe(true);
+    expect(fx.count).toBe(0);
+  });
+  it('a destroyed king shakes harder than a tower', () => {
+    const { scene, fx } = setup([]);
+    fx.onSync({ removedUnits: [], spawned: [], trail: [], landings: [], removedBuildings: [{ x: 1, y: 1, kind: 'tower' }] });
+    fx.onSync({ removedUnits: [], spawned: [], trail: [], landings: [], removedBuildings: [{ x: 1, y: 1, kind: 'king' }] });
+    expect(scene.shakes).toHaveLength(2);
+    expect(scene.shakes[1][1]).toBeGreaterThan(scene.shakes[0][1]);
+  });
+});
+
+describe('melee hit', () => {
+  it('the attacker lunges and the target is knocked back', () => {
+    const { sprites, fx, c } = setup([mk(1, 0, 'guard', 100, 500), mk(2, 1, 'guard', 110, 500)]);
+    const calls: string[] = [];
+    sprites.lunge = (id: number) => { calls.push(`lunge${id}`); };
+    sprites.knock = (id: number) => { calls.push(`knock${id}`); };
+    fx.onEvent({ type: 'hit', side: 0, fromId: 1, toId: 2, dmg: 5 }, c);
+    expect(calls).toEqual(['lunge1', 'knock2']);
+  });
+});
+
+describe('robustness', () => {
+  it('unknown ids are ignored', () => {
+    const { scene, fx, c } = setup([]);
+    expect(() => {
+      fx.onEvent(caught(5), c);
+      fx.onEvent({ type: 'tackled', side: 0, unitId: 77, runPts: 0 }, c);
+      fx.onEvent({ type: 'hit', side: 0, fromId: 77, toId: 78, dmg: 1 }, c);
+    }).not.toThrow();
+    expect(scene.texts).toHaveLength(0);
+  });
+  it('at the live cap new effects are skipped without errors', () => {
+    const { scene, fx, c } = setup([mk(1)], false);
+    for (let i = 0; i < MAX_LIVE + 5; i++) fx.onSync({ removedUnits: [], spawned: [{ x: 1, y: 1 }], trail: [], landings: [], removedBuildings: [] });
+    expect(fx.count).toBe(MAX_LIVE);
+    const n = scene.images.length + scene.texts.length + scene.rects.length;
+    fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, c);
+    expect(scene.images.length + scene.texts.length + scene.rects.length).toBe(n);
+  });
+  it('clear() destroys texts, rectangles and images', () => {
+    const { scene, fx, c } = setup([mk(1)], false);
+    fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, c);
+    fx.onEvent(caught(2), c);
+    expect(fx.count).toBeGreaterThan(0);
+    fx.clear();
+    expect(fx.count).toBe(0);
+    for (const o of [...scene.rects, ...scene.texts.map(t => t.o)]) expect(o.calls.some(k => k[0] === 'destroy')).toBe(true);
+  });
+});

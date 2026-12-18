@@ -1,10 +1,10 @@
 // 시뮬 상태 ↔ id별 그림 오브젝트 동기화. 그림이 없는 대상은 만들지 않고, 씬이 도형으로 대신 그린다.
 import type Phaser from 'phaser';
-import type { UnitCard } from '@dr/data';
+import type { CardKey, UnitCard } from '@dr/data';
 import { qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, playerKey } from './assets.ts';
-import { ballHeight, ballScale, diffIds, facing, resolveTexture, variantFor, walkBob } from './look.ts';
+import { ballHeight, ballScale, diffIds, facing, resolveTexture, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
 
 /** 그리기 층(depth). 아래에서 위로. */
 export const DEPTH = {
@@ -56,7 +56,13 @@ export class SpriteLayer {
     return m;
   }
 
-  unitKey(id: number, side: Side): string { return playerKey(side, variantFor(id, PLAYER_VARIANTS)); }
+  /** 역할별 고정 생김새(look.roleVariant). 유닛 역할이 아니면 id로 아무 그림. */
+  unitKey(id: number, side: Side, card: CardKey): string {
+    return playerKey(side, card in UNIT_SCALE ? roleVariant(card as RoleKind, id) : variantFor(id, PLAYER_VARIANTS));
+  }
+
+  /** 유닛이 지금 바라보는 각(위쪽 0, 시계 +). 그림이 없으면 undefined. */
+  angle(id: number): number | undefined { return this.units.get(id)?.ang; }
 
   private image(key: string, depth: number): Phaser.GameObjects.Image | null {
     if (this.missing(key)) return null;
@@ -82,7 +88,7 @@ export class SpriteLayer {
       this.last.set(u.id, p);
       let e = this.units.get(u.id);
       if (!e) {
-        const img = this.image(this.unitKey(u.id, u.side), DEPTH.unit);
+        const img = this.image(this.unitKey(u.id, u.side, u.card), DEPTH.unit);
         if (!img) continue; // 도형 대체
         e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false };
         this.units.set(u.id, e);

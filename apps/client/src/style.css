@@ -34,6 +34,8 @@ body {
 #cards .ic { font-size: 24px; }
 #cards .ic { height: 30px; display: flex; align-items: center; justify-content: center; }
 #cards .ic img { height: 26px; width: auto; pointer-events: none; }
+#cards .ic { position: relative; }
+#cards .mk { position: absolute; right: -10px; bottom: -2px; line-height: 0; pointer-events: none; }
 #cards .nm { font-size: 11px; color: #94a3b8; }
 #cards .cost { font-size: 12px; font-weight: 700; color: #d8b4fe; }
 #cards button.ready { border-color: #fde047; animation: pass-ready 0.9s ease-in-out infinite alternate; }

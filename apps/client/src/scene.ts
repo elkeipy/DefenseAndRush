@@ -7,7 +7,7 @@ import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, type RouteDraw } from './input.ts';
 import { ASSETS, ASSET_BASE, LOOK } from './assets.ts';
-import { ballHeight } from './look.ts';
+import { ballHeight, markerPoints, type RoleKind } from './look.ts';
 import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
 import { Fx } from './fx.ts';
 
@@ -21,7 +21,8 @@ const ROUTE_GAP_PX = 12; // 수치 아님: 경로를 그릴 때 점을 남기는
 const DASH_PX = 6; // 수치 아님: 점선 칸 길이
 const QB_RING_PX = 17; // 수치 아님: 패스 기회 QB 고리 반지름
 const QB_PULSE_MS = 150; // 수치 아님: QB 고리 깜빡임 속도
-const BADGE_PX = 10; // 수치 아님: 유닛 발밑 역할 배지 글자 크기
+const MARK_SCALE = 1.8; // 수치 아님: 발밑 역할 표식 반지름 = 유닛 반경 × 이 값
+const MARK_ALPHA = 0.7; // 수치 아님: 표식 채움 투명도
 const COLORS = {
   grass: 0x2f9e57, stripe: 0x000000,
   me: 0x3b82f6, foe: 0xef4444,
@@ -216,6 +217,16 @@ export class FieldScene extends Phaser.Scene {
     this.g.lineStyle(2, ok ? 0x4ade80 : 0xef4444, 0.9).strokeRect(cell.x - t / 2, cell.y - t / 2, t, t);
   }
 
+  /** 발밑 역할 표식(그림 아래 층). 공격 전환한 수비수는 노란 테두리가 깜빡인다. */
+  private roleMark(kind: RoleKind, side: Side, p: { x: number; y: number }, r: number, ang: number, rushing: boolean): void {
+    const pts = markerPoints(kind, r * MARK_SCALE, ang).map(q => ({ x: p.x + q.x, y: p.y + q.y }));
+    const ug = this.under;
+    ug.fillStyle(side === 0 ? COLORS.me : COLORS.foe, MARK_ALPHA).fillPoints(pts, true);
+    if (rushing) ug.lineStyle(3, COLORS.carrier, 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.time.now / QB_PULSE_MS))); // 수치 아님: 굵기 3, 알파 0.55~1
+    else ug.lineStyle(2, 0xffffff, 0.9); // 수치 아님: 흰 테두리
+    ug.strokePoints(pts, true);
+  }
+
   private label(text: string, x: number, y: number, px: number, color = '#fff'): void {
     let t = this.pool[this.used];
     if (!t) {
@@ -306,7 +317,7 @@ export class FieldScene extends Phaser.Scene {
         sg.lineStyle(1, 0x111111, 1).strokeCircle(p.x, p.y, card.r);
         this.label(u.carrier ? '🏈' : card.icon, p.x, p.y + 1, card.r + 2);
       } else {
-        this.label(card.icon, p.x, p.y + card.r + 5, BADGE_PX); // 수치 아님: 배지를 발밑에 둔다
+        this.roleMark(u.card as RoleKind, u.side, p, card.r, this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), u.card === 'guard' && u.mode === 'atk');
       }
       if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, card.r + 2);
       if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, card.r + 6);

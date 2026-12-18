@@ -4,6 +4,7 @@ import type { DenyReason, MatchSummary, Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { ASSET_BASE, LOOK, assetDef, playerKey } from './assets.ts';
+import { markerSvg, type RoleKind } from './look.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
 
@@ -22,9 +23,10 @@ export const DENY_TEXT: Record<DenyReason, string> = {
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
 const PASS_KEY = String(CARD_KEYS.length + 1); // '5'
 const TOAST_MS = 2200;
-/** 카드 버튼 그림(그림 목록 키). 선수 그림은 파랑 편. */
+const MARK_PX = 14; // 카드 버튼 역할 표식 크기
+/** 카드 버튼 그림(그림 목록 키). 선수 그림은 파랑 편, 리시버는 소매 없는 그림(look.roleVariant). */
 const CARD_ICON: Record<CardKey | 'pass', string> = {
-  guard: playerKey(0, 0), receiver: playerKey(0, 1), lineman: playerKey(0, 2), turret: LOOK.head.card[0], pass: LOOK.ball,
+  guard: playerKey(0, 0), receiver: playerKey(0, 5), lineman: playerKey(0, 2), turret: LOOK.head.card[0], pass: LOOK.ball,
 };
 
 /** 아이콘 칸: 그림을 넣고, 불러오지 못하면 이모지로 되돌린다. */
@@ -64,7 +66,8 @@ export class Hud {
       b.dataset.card = k;
       b.title = `${card.name} (단축키 ${i + 1})`;
       b.innerHTML = `<span class="key">${i + 1}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span>`;
-      b.insertBefore(iconSpan(CARD_ICON[k], card.icon), b.querySelector('.nm'));
+      const ic = b.insertBefore(iconSpan(CARD_ICON[k], card.icon), b.querySelector('.nm'));
+      if (card.kind === 'unit') ic.insertAdjacentHTML('beforeend', `<span class="mk">${markerSvg(k as RoleKind, MARK_PX, '#60a5fa')}</span>`); // 필드 발밑 표식과 같은 모양
       b.addEventListener('click', () => { this.select(k); b.blur(); }); // 포커스를 남기지 않아 키 입력이 버튼으로 가지 않게
       this.cardBar.appendChild(b);
     });

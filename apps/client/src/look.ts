@@ -83,3 +83,12 @@ export function markerPoints(kind: RoleKind, r: number, ang: number): { x: numbe
   }
   return out;
 }
+
+const SVG_INSET = 0.9; // 수치 아님: 카드 표식이 상자 가장자리에 닿지 않게 줄이는 비율
+
+/** 카드 버튼용 역할 표식 SVG(위쪽을 본다). */
+export function markerSvg(kind: RoleKind, sizePx: number, color: string): string {
+  const c = sizePx / 2;
+  const pts = markerPoints(kind, c * SVG_INSET, 0).map(p => `${(c + p.x).toFixed(1)},${(c + p.y).toFixed(1)}`).join(' ');
+  return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 ${sizePx} ${sizePx}" aria-hidden="true"><polygon points="${pts}" fill="${color}" stroke="#fff" stroke-width="1"/></svg>`;
+}

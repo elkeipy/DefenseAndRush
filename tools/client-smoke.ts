@@ -86,16 +86,22 @@ await page.click('[data-mode="match"]');
 await page.waitForTimeout(300);
 console.log('[매치] 시작 HUD:', await hud());
 const matchPhase = () => page.evaluate(() => (globalThis as any).__dr.match?.phase as string);
-for (let i = 0; i < 120 && (await matchPhase()) === 'drive'; i++) {
+const myDefense = () => page.evaluate(() => { const m = (globalThis as any).__dr.match; return m?.offense === 'away' && m?.phase === 'drive'; });
+// 내 공격 드라이브: 매 허들 패스 → 끝나면 휴식 → AI 공격(내 수비) 드라이브까지
+for (let i = 0; i < 600 && (await matchPhase()) === 'drive'; i++) {
   if (await page.locator('[data-play]:not([disabled])').count()) await page.click('[data-play="pass"]');
   await page.waitForTimeout(500);
 }
 console.log('[매치] 첫 드라이브 후 상태:', await matchPhase());
 await shot('4-match-break');
-for (let i = 0; i < 40 && !(await page.locator('#controls button', { hasText: '궁수' }).count()); i++) await page.waitForTimeout(500);
-await page.click('#controls button:nth-child(1)'); // 궁수
-for (const [yd, side] of [[28, 1], [40, -1], [54, 1]] as const) { await clickField(40 + yd * 8.8, 180 + side * 66); await page.waitForTimeout(1200); }
-await page.waitForTimeout(3000);
+for (let i = 0; i < 60 && !(await myDefense()); i++) await page.waitForTimeout(500);
+if (!(await myDefense())) throw new Error('매치에서 내 수비 드라이브에 도달하지 못함');
+console.log('[매치] 내 수비 손패:', (await drState()).hand?.join(', '));
+for (const [yd, side] of [[28, 1], [40, -1], [54, 1]] as const) {
+  await page.locator(TOWER_CARDS).first().click();
+  await clickField(40 + yd * 8.8, 180 + side * 66);
+  await page.waitForTimeout(2500);
+}
 console.log('[매치] 수비 HUD:', await hud());
 console.log('[매치] 로그:', await logText());
 await shot('5-match-defense');

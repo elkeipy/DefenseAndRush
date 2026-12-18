@@ -274,16 +274,14 @@ describe('카드 (덱 순환 · 스펠)', () => {
     const s = createDrive(d, { mode: 'defense', seed: 1 });
     expect(s.hand).toHaveLength(d.rules.cards.handSize);
     expect([...s.hand!, ...s.deck].sort()).toEqual([...d.rules.cards.deck].sort());
-    const tower = s.hand!.find(c => c === 'archer' || c === 'barracks') ?? null;
+    // 순서를 고정해 순환을 확인
+    s.hand = ['archer', 'intercept', 'mage', 'barracks'];
+    s.deck = ['cannon', 'blitzGuard'];
     s.elixir = 10;
-    const missing = d.rules.cards.deck.find(c => !s.hand!.includes(c) && c in d.towers);
-    if (missing) expect(step(d, s, [{ type: 'build', slot: 0, tower: missing as 'archer' }])[0]).toMatchObject({ type: 'denied', reason: '손패에 없는 카드' });
-    if (tower) {
-      const i = s.hand!.indexOf(tower), nextUp = s.deck[0];
-      expect(step(d, s, [{ type: 'build', slot: 0, tower }])[0]).toMatchObject({ type: 'build' });
-      expect(s.hand![i]).toBe(nextUp);
-      expect(s.deck[s.deck.length - 1]).toBe(tower);
-    }
+    expect(step(d, s, [{ type: 'build', slot: 0, tower: 'cannon' }])[0]).toMatchObject({ type: 'denied', reason: '손패에 없는 카드' });
+    expect(step(d, s, [{ type: 'build', slot: 0, tower: 'mage' }])[0]).toMatchObject({ type: 'build' });
+    expect(s.hand).toEqual(['archer', 'intercept', 'cannon', 'barracks']);
+    expect(s.deck).toEqual(['blitzGuard', 'mage']);
   });
 
   it('AI 수비(공짜 건설)는 손패 제한이 없다', () => {

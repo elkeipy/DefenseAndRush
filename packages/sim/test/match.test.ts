@@ -119,6 +119,23 @@ describe('매치 흐름', () => {
     }
   });
 
+  it('내 수비 드라이브는 손패 카드로 엘릭서를 써서 수비', () => {
+    const m = createMatch(d, { seed: 8 });
+    for (let i = 0; i < 2_000_000 && !(m.offense === 'away' && m.phase === 'drive'); i++) stepMatch(d, m);
+    const s = m.drive;
+    expect(s.hand).toHaveLength(d.rules.cards.handSize);
+    expect(s.defenseElixirRegen).toBe(true);
+    expect(s.freeBuilds).toBe(0);
+    const inHand = s.hand!.find(c => c in d.towers && d.towers[c as 'archer'].cost <= s.elixir) as 'archer' | undefined;
+    const notInHand = s.deck.find(c => c in d.towers) as 'archer' | undefined;
+    if (notInHand) expect(stepMatch(d, m, [{ type: 'build', slot: 7, tower: notInHand }])).toContainEqual(expect.objectContaining({ type: 'denied' }));
+    s.elixir = 10;
+    const card = inHand ?? (s.hand!.find(c => c in d.towers) as 'archer');
+    expect(card).toBeDefined();
+    expect(stepMatch(d, m, [{ type: 'build', slot: 7, tower: card }])).toContainEqual(expect.objectContaining({ type: 'build', tower: card, free: false }));
+    expect(s.hand).not.toContain(card);
+  });
+
   it('home도 AI면(미러) 사람 입력 없이 끝까지 진행', () => {
     const m = createMatch(d, { seed: 6, homeAi: 'normal' });
     for (let i = 0; i < 2_000_000 && m.phase !== 'over'; i++) stepMatch(d, m);

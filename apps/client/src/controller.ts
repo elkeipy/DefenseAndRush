@@ -33,7 +33,8 @@ export class DriveController {
   effects: Effect[] = [];
   message = '모드를 선택하고 시작하세요';
   started = false;
-  tool: Tool = 'archer';
+  /** 선택한 카드(또는 철거). 카드를 내면 선택이 풀린다 — 원치 않는 카드를 이어서 내지 않게 */
+  tool: Tool | null = null;
   aiLevel: AiLevel = 'normal';
   /** 단일 드라이브 모드의 상대 AI (매치는 매치가 직접 돌린다) */
   private ai: AiState | null = null;
@@ -90,7 +91,8 @@ export class DriveController {
     this.send({ type: 'sprint' });
   }
 
-  isSpell(card: Tool): card is SpellKey {
+  isSpell(card: Tool | null): card is SpellKey {
+    if (card === null) return false;
     return card in this.data.spells;
   }
 
@@ -111,6 +113,7 @@ export class DriveController {
   clickField(x: number, y: number) {
     if (!this.defending) return;
     const t = this.tool;
+    if (t === null) return;
     if (this.isSpell(t)) return this.send({ type: 'cast', spell: t, x, y });
     let best = -1, bd = Infinity;
     this.state.slots.forEach((s, i) => {

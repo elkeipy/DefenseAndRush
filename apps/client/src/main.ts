@@ -36,7 +36,7 @@ function renderControls() {
   if (s.mode === 'defense') {
     const hand = s.hand ?? [];
     shownHand = hand.join();
-    if (ctl.tool !== 'sell' && !hand.includes(ctl.tool) && hand.length) ctl.tool = hand[0];
+    if (ctl.tool !== 'sell' && ctl.tool !== null && !hand.includes(ctl.tool)) ctl.tool = null;
     ([...hand, 'sell'] as Tool[]).forEach(t => {
       const b = document.createElement('button');
       b.className = 'btn' + (ctl.tool === t ? ' on' : '');

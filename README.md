@@ -1,9 +1,11 @@
 # DEFENSE & RUSH (가칭)
 
-미식축구식 다운/야드 공격 × 타워 디펜스 수비를 합친 웹 게임.
+두 플레이어가 같은 시간에 공격과 수비를 동시에 하는 웹 디펜스 게임입니다. 세로 필드의 내 진영에 엘릭서로 유닛과 방어탑을 배치해 본진을 지키고, 수비 유닛을 탭해 공격으로 돌리며, 쿼터백 패스를 던져 역전을 노립니다. 패스는 어렵지만(누르고 있다 놓아 거리 조절, 가로채기 가능) 성공하면 점수가 큽니다. 3분 안에 점수가 높거나 상대 본진을 먼저 부수면 승리합니다.
 
-- 기획 보고서 + 플레이 가능한 프로토타입: [`docs/defense-rush-plan.html`](docs/defense-rush-plan.html) (브라우저로 열기, 9번 탭)
-- 개발 계획: [`docs/development-plan.md`](docs/development-plan.md)
+- 개발 계획: [`docs/development-plan.md`](docs/development-plan.md) · 설계 스펙: [`docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md`](docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md)
+- 기획 보고서: [`docs/defense-rush-plan.html`](docs/defense-rush-plan.html)
+- 밸런스 수치와 조정 절차: [`packages/data/README.md`](packages/data/README.md)
+- 이전 설계(v1 교대 방식)는 git 태그 `v1-drive`와 `docs/archive/`에 보관되어 있습니다.
 
 ## 개발
 
@@ -11,20 +13,32 @@ Node 24 이상. 빌드 단계 없이 Node가 TypeScript를 바로 실행합니�
 
 ```bash
 npm install
-npm test            # 시뮬 코어 단위 테스트 (vitest)
-npm run typecheck   # 타입 검사
-npm run balance -- 1000 1   # 밸런스 표 (드라이브 수, 시드). 옵션은 tools/balance.ts 머리말
-npm run dev         # 게임 클라이언트 개발 서버 (http://localhost:5173)
-npm run build       # 클라이언트 빌드 → apps/client/dist
-npm run smoke       # 헤드리스 Edge/Chrome으로 클라이언트 스모크 테스트 (dev 서버를 5179 포트로 띄운 상태에서)
+npm test
 ```
+
+| 명령 | 내용 |
+|---|---|
+| `npm test` | 단위 테스트 (vitest) |
+| `npm run typecheck` | 타입 검사 |
+| `npm run dev` | 클라이언트 개발 서버 (http://localhost:5173) |
+| `npm run build` | 클라이언트 빌드 → `apps/client/dist` |
+| `npm run sim -- --games 200 --seed 1` | 봇 대결 측정 (승률, 패스 통계, 역전 비율). `--balance <파일 \| JSON>` |
+| `npm run smoke` | 헤드리스 Edge/Chrome 스모크 테스트 (dev 서버를 띄운 상태에서) |
+
+### 개발용 주소 인자 (dev 서버에서만, 배포 빌드에서는 무시됨)
+
+- `?speed=20` — 틱 진행을 20배로 (스모크 테스트가 사용)
+- `?balance=<JSON 파일 경로>` — 파일의 값으로 수치를 부분 덮어쓰기. 적용되면 `balanceVersion`에 `+override`가 붙습니다. 자세한 규칙은 `packages/data/README.md`.
+
+예: `http://localhost:5173/?speed=5&balance=/my-balance.json`
+
+## 경로
 
 | 경로 | 내용 |
 |---|---|
-| `packages/data` | 게임 수치 JSON (유닛·타워·플레이·규칙·필드) |
+| `packages/data` | 게임 수치 JSON (카드·패스·득점·필드·AI·매치) |
 | `packages/sim` | 결정론적 시뮬 코어 (엔진/DOM 의존 없음) |
 | `apps/client` | 게임 클라이언트 (Phaser 3 + Vite) |
-| `tools/balance.ts` | 시뮬 코어 기반 밸런스 하네스 |
-| `tools/match-sim.ts` | 매치 길이·승률 시뮬 (`node tools/match-sim.ts 300`) |
-| `tools/ai-timing.ts` | 어려움 AI 계산 시간(호출 1회당 ms, 맵별) (`node tools/ai-timing.ts`) |
-| `tools/balance-sim.mjs` | HTML 프로토타입 기반 밸런스 하네스 (비교 기준) |
+| `tools/match-sim.ts` | 봇 대결 측정 도구 |
+| `tools/client-smoke.ts` | 클라이언트 스모크 테스트 |
+| `prototypes/spike-simultaneous.html` | v2 시제품 (수치의 출발점) |

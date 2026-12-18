@@ -2,7 +2,14 @@
 import Phaser from 'phaser';
 import type { UnitCard } from '@dr/data';
 import { mid, qbPos, type Building, type Side } from '@dr/sim';
+import { canThrow } from '@dr/sim';
 import type { MatchController } from './controller.ts';
+import type { Hud } from './hud.ts';
+import { aimInput, aimPreview, classifyTap } from './input.ts';
+
+const ARROW_PX = 70; // 수치 아님: 방향 화살표 표시 길이
+const GUIDE_STEPS = 24; // 수치 아님: 가이드 포물선 분할 수
+const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
 
 const TRACER_MS = 120;
 const COLORS = {
@@ -22,11 +29,20 @@ export class FieldScene extends Phaser.Scene {
   private tracers: Tracer[] = [];
 
   private readonly controller: MatchController;
+  private readonly hud: Hud;
 
-  constructor(controller: MatchController) { super('field'); this.controller = controller; }
+  constructor(controller: MatchController, hud: Hud) { super('field'); this.controller = controller; this.hud = hud; }
 
   create(): void {
     this.g = this.add.graphics();
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p.worldX, p.worldY));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { const a = this.hud.aim; if (a) { a.x = p.worldX; a.y = p.worldY; } });
+    const up = (p: Phaser.Input.Pointer): void => this.onUp(p.worldX, p.worldY);
+    this.input.on('pointerup', up);
+    this.input.on('pointerupoutside', up);
+    const cancel = (): void => { this.hud.aim = null; };
+    this.game.canvas.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
     this.controller.on(ev => {
       if (ev.type !== 'hit') return;
       const from = this.controller.state.buildings.find(b => b.id === ev.fromId);
@@ -35,6 +51,65 @@ export class FieldScene extends Phaser.Scene {
         ?? this.controller.state.buildings.find(b => b.id === ev.toId);
       if (to) this.tracers.push({ x1: from.x, y1: from.y, x2: to.x, y2: to.y, side: ev.side, ttl: TRACER_MS });
     });
+  }
+
+  private onDown(x: number, y: number): void {
+    const c = this.controller, hud = this.hud;
+    const r = classifyTap(c.state, c.data, hud.selected, x, y);
+    if (r.kind === 'deploy') {
+      c.queue({ type: 'deploy', side: 0, card: hud.selected!, x, y });
+      hud.selected = null; // 성공·거절과 무관하게 선택 해제
+    } else if (r.kind === 'switch') {
+      c.queue({ type: 'switch', side: 0, unitId: r.unitId });
+    } else if (r.kind === 'aim') {
+      hud.aim = { x, y, startMs: performance.now() };
+    } else if (r.why === 'charging') {
+      hud.toast('패스 충전 중');
+    } else if (r.why === 'elixir') {
+      hud.toast(`패스에 엘릭서 ${c.data.pass.cost} 필요`);
+    }
+  }
+
+  private onUp(x: number, y: number): void {
+    const a = this.hud.aim;
+    if (!a) return;
+    this.hud.aim = null;
+    const c = this.controller;
+    if (canThrow(c.state, c.data, 0) !== null) return;
+    c.queue(aimInput(c.data, x, y, (performance.now() - a.startMs) / 1000));
+  }
+
+  private drawAim(): void {
+    const c = this.controller, a = this.hud.aim;
+    if (!a) return;
+    if (canThrow(c.state, c.data, 0) !== null) { this.hud.aim = null; return; } // 창이 닫히면 취소
+    const { data } = c, g = this.g, q = qbPos(data, 0), M = mid(data), H = data.field.height, W = data.field.width;
+    const held = (performance.now() - a.startMs) / 1000;
+    const { landing, gauge } = aimPreview(data, a.x, a.y, held);
+    const ang = Math.atan2(a.y - q.y, a.x - q.x);
+    // 점선 포물선
+    g.lineStyle(2, 0xffffff, 0.8);
+    for (let i = 0; i < GUIDE_STEPS; i += 2) {
+      const pt = (k: number): { x: number; y: number } => {
+        const f = k / GUIDE_STEPS;
+        return { x: q.x + (landing.x - q.x) * f, y: q.y + (landing.y - q.y) * f - Math.sin(f * Math.PI) * data.pass.arcPx };
+      };
+      const p0 = pt(i), p1 = pt(i + 1);
+      g.lineBetween(p0.x, p0.y, p1.x, p1.y);
+    }
+    // 도착 원
+    g.fillStyle(0xfde047, 0.33).fillCircle(landing.x, landing.y, data.pass.fallPx);
+    g.lineStyle(2, 0xffffff, 0.8).strokeCircle(landing.x, landing.y, data.pass.fallPx);
+    // 방향 화살표
+    const ex = q.x + Math.cos(ang) * ARROW_PX, ey = q.y + Math.sin(ang) * ARROW_PX;
+    g.lineStyle(3, 0xfde047, 1).lineBetween(q.x, q.y, ex, ey);
+    g.fillStyle(0xfde047, 1).fillCircle(ex, ey, 5);
+    // 파워 게이지
+    const gx = W - GAUGE_W - 10, gy = M + 40, gh = H - M - 90;
+    g.fillStyle(0x000000, 0.65).fillRect(gx, gy, GAUGE_W, gh);
+    g.fillStyle(gauge > 0.85 ? 0xef4444 : gauge > 0.5 ? 0xfacc15 : 0x4ade80, 1).fillRect(gx, gy + gh * (1 - gauge), GAUGE_W, gh * gauge);
+    g.lineStyle(1, 0xffffff, 1).strokeRect(gx, gy, GAUGE_W, gh);
+    this.label('파워', gx + GAUGE_W / 2, gy - 10, 11);
   }
 
   private label(text: string, x: number, y: number, px: number, color = '#fff'): void {
@@ -129,7 +204,9 @@ export class FieldScene extends Phaser.Scene {
       g.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14 + h / 10, 8 + h / 20);
     }
 
+    this.drawAim();
+
     for (let i = this.used; i < this.pool.length; i++) this.pool[i].setVisible(false); // 남은 풀 항목 숨김
-    // 종료 표시는 Task 11의 종료 화면이 맡는다.
+    // 종료 표시는 hud.ts의 끝 화면이 맡는다.
   }
 }

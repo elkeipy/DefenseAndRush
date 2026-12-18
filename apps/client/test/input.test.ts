@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { gameData as data } from '@dr/data';
+import { createMatch, qbPos, stepMatch, throwLanding, type MatchState } from '@dr/sim';
+import { aimInput, aimPreview, classifyTap } from '../src/input.ts';
+
+const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: number, y: number): number => {
+  const evs = stepMatch(s, data, [{ type: 'deploy', side, card, x, y }]);
+  expect(evs.some(e => e.type === 'deployed')).toBe(true);
+  return s.units[s.units.length - 1].id;
+};
+const fresh = (): MatchState => { const s = createMatch(data, { seed: 3 }); s.elixir[0] = 10; return s; };
+const open = (s: MatchState): void => { s.pass[0].windowTicks = 100; };
+const tapPx = data.field.switchTapPx;
+
+describe('classifyTap', () => {
+  it('card selected → deploy even on top of own defender', () => {
+    const s = fresh();
+    deploy(s, 0, 'guard', 200, 500);
+    const u = s.units[0];
+    expect(u.mode).toBe('def');
+    expect(classifyTap(s, data, 'receiver', u.x, u.y)).toEqual({ kind: 'deploy' });
+  });
+  it('own defender within switchTapPx → switch (nearest)', () => {
+    const s = fresh();
+    const a = deploy(s, 0, 'guard', 200, 500);
+    const b = deploy(s, 0, 'guard', 200, 520);
+    const ua = s.units.find(u => u.id === a)!, ub = s.units.find(u => u.id === b)!;
+    expect(classifyTap(s, data, null, ua.x + tapPx - 1, ua.y)).toEqual({ kind: 'switch', unitId: a });
+    expect(classifyTap(s, data, null, ub.x, ub.y + 3)).toEqual({ kind: 'switch', unitId: b });
+  });
+  it('just beyond switchTapPx → not switch', () => {
+    const s = fresh();
+    const a = deploy(s, 0, 'guard', 200, 500);
+    const u = s.units.find(v => v.id === a)!;
+    expect(classifyTap(s, data, null, u.x + tapPx + 1, u.y).kind).not.toBe('switch');
+  });
+  it('enemy defender or own attacker nearby → not switch', () => {
+    const s = fresh();
+    const foe = deploy(s, 1, 'guard', 100, 150);
+    const me = deploy(s, 0, 'receiver', 300, 500);
+    const f = s.units.find(u => u.id === foe)!, m = s.units.find(u => u.id === me)!;
+    expect(m.mode).toBe('atk');
+    expect(classifyTap(s, data, null, f.x, f.y).kind).not.toBe('switch');
+    expect(classifyTap(s, data, null, m.x, m.y).kind).not.toBe('switch');
+  });
+  it('no window → none/charging', () => {
+    expect(classifyTap(fresh(), data, null, 50, 300)).toEqual({ kind: 'none', why: 'charging' });
+  });
+  it('window but elixir 2 → none/elixir', () => {
+    const s = fresh(); open(s); s.elixir[0] = 2;
+    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'none', why: 'elixir' });
+  });
+  it('window + elixir → aim', () => {
+    const s = fresh(); open(s);
+    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'aim' });
+  });
+  it('over → none/over', () => {
+    const s = fresh(); s.over = { winner: 0, reason: 'time' };
+    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'none', why: 'over' });
+  });
+});
+
+describe('aim', () => {
+  const q = qbPos(data, 0);
+  it('straight up after 1s → angle -π/2, power 1', () => {
+    const i = aimInput(data, q.x, q.y - 200, 1);
+    expect(i).toMatchObject({ type: 'throw', side: 0 });
+    if (i.type !== 'throw') throw new Error();
+    expect(i.angle).toBeCloseTo(-Math.PI / 2);
+    expect(i.power).toBeCloseTo(1);
+  });
+  it('0.5s → power 0.5', () => {
+    const i = aimInput(data, q.x, q.y - 200, 0.5);
+    if (i.type !== 'throw') throw new Error();
+    expect(i.power).toBeCloseTo(0.5);
+  });
+  it('aimPreview landing equals throwLanding', () => {
+    const pv = aimPreview(data, 100, 300, 0.7);
+    const i = aimInput(data, 100, 300, 0.7);
+    if (i.type !== 'throw') throw new Error();
+    expect(pv.landing).toEqual(throwLanding(data, 0, i.angle, i.power));
+    expect(pv.gauge).toBeCloseTo(i.power);
+  });
+});

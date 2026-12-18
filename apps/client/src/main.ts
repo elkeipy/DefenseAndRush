@@ -1,70 +1,48 @@
 import Phaser from 'phaser';
-import { gameData, type CardKey } from '@dr/data';
+import { applyOverride, gameData, type GameData } from '@dr/data';
 import { MatchController } from './controller.ts';
 import { FieldScene } from './scene.ts';
+import { Hud } from './hud.ts';
 
 declare global { interface Window { __dr: MatchController } }
 
-const controller = new MatchController(gameData, { seed: (Date.now() & 0x7fffffff) || 1 });
-window.__dr = controller;
+let data: GameData = gameData;
+let speed = 1;
 
-const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const cardKeys: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
-
-// 하단 카드 버튼 (표시 전용 — 탭 배치는 Task 11)
-const cardBar = el('cards');
-for (const k of cardKeys) {
-  const c = gameData.cards[k];
-  const b = document.createElement('button');
-  b.dataset.card = k;
-  b.innerHTML = `<span class="ic">${c.icon}</span><span class="nm">${c.name}</span><span class="cost">${c.cost}</span>`;
-  cardBar.appendChild(b);
-}
-
-const mmss = (sec: number): string => `${Math.floor(Math.ceil(sec) / 60)}:${String(Math.ceil(sec) % 60).padStart(2, '0')}`;
-
-function updatePassBand(side: 0 | 1): void {
-  const hz = gameData.match.hz;
-  const p = controller.state.pass[side];
-  const band = el(side === 0 ? 'pass-me' : 'pass-foe');
-  const open = p.windowTicks !== null;
-  const frac = open ? p.windowTicks! / (gameData.pass.windowSec * hz) : p.chargeTicks / p.needTicks;
-  band.classList.toggle('open', open);
-  (band.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
-  const who = side === 0 ? '내 패스' : '상대 패스';
-  const secs = Math.ceil((open ? p.windowTicks! : p.needTicks - p.chargeTicks) / hz);
-  (band.lastElementChild as HTMLElement).textContent = open ? `${who} · ${side === 0 ? '던지세요!' : '던지는 중'} ${secs}초` : `${who} · 충전 ${secs}초`;
-}
-
-function updateHud(): void {
-  const s = controller.state;
-  const hz = gameData.match.hz;
-  const left = Math.max(0, (s.durationTicks - s.tick) / hz);
-  el('score-foe').textContent = String(s.score[1]);
-  el('score-me').textContent = String(s.score[0]);
-  el('time').textContent = mmss(left);
-  el('final').hidden = !(left <= gameData.scoring.finalSec && !s.over);
-  updatePassBand(0);
-  updatePassBand(1);
-  const e = s.elixir[0];
-  (el('elixir').firstElementChild as HTMLElement).style.width = `${(e / gameData.match.elixir.max) * 100}%`;
-  el('elixir-n').textContent = e.toFixed(1);
-  for (const b of cardBar.querySelectorAll<HTMLButtonElement>('button[data-card]')) {
-    const cost = gameData.cards[b.dataset.card as CardKey].cost;
-    b.classList.toggle('poor', e < cost);
+if (import.meta.env.DEV) {
+  // 개발 전용: ?speed=<n>, ?balance=<경로>. 배포 빌드에서는 통째로 제거된다.
+  const q = new URLSearchParams(location.search);
+  const sp = Number(q.get('speed'));
+  if (q.has('speed') && Number.isFinite(sp) && sp > 0) speed = sp;
+  const path = q.get('balance');
+  if (path) {
+    try {
+      const res = await fetch(path);
+      if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+      data = applyOverride(gameData, await res.json());
+    } catch (e) {
+      const box = document.createElement('div');
+      box.id = 'DR_DEV_ONLY_BALANCE';
+      box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;background:#b91c1c;color:#fff;padding:8px 12px;white-space:pre-wrap;font:12px monospace';
+      box.textContent = `수치 덮어쓰기 실패: ${e instanceof Error ? e.message : String(e)}`;
+      document.body.appendChild(box);
+    }
   }
 }
 
-const game = new Phaser.Game({
+const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) || 1, speed });
+window.__dr = controller;
+const hud = new Hud(controller);
+
+new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: gameData.field.width,
-  height: gameData.field.height,
+  width: data.field.width,
+  height: data.field.height,
   backgroundColor: '#0f172a',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [new FieldScene(controller)],
-});
-game.events.on(Phaser.Core.Events.POST_STEP, (_t: number, delta: number) => {
+  scene: [new FieldScene(controller, hud)],
+}).events.on(Phaser.Core.Events.POST_STEP, (_t: number, delta: number) => {
   controller.advance(Math.min(delta, 100)); // 탭 전환 후 한꺼번에 몰아 진행하지 않게
-  updateHud();
+  hud.update();
 });

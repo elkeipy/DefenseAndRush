@@ -1,0 +1,6 @@
+{
+  "chargeSec": 30, "windowSec": 10, "rechargeSec": 25, "cost": 3, "gaugeSec": 1, "pingPong": true,
+  "minThrowPx": 60, "maxThrowPx": 620, "flightBaseSec": 0.45, "flightPxPerSec": 480, "fallPx": 14, "arcPx": 40,
+  "bounces": { "distPx": [55, 38, 24], "timeSec": [0.38, 0.3, 0.22], "arcPx": [16, 9, 5] },
+  "tdResetPx": 30
+}

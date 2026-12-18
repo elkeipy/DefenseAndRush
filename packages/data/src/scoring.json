@@ -1,0 +1,4 @@
+{
+  "passPtsPerYard": 0.5, "runPtsPerYard": 1, "touchdown": 20, "tower": 15, "longPassYards": 40, "longPassMult": 1.3,
+  "finalSec": 30, "finalMult": 2, "comebackCheckSec": 30
+}

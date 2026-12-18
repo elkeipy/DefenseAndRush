@@ -1,0 +1,10 @@
+{
+  "thinkSec": 0.6, "deployChance": 0.5, "switchChance": 0.08, "switchMinDefenders": 2,
+  "threatPx": 60, "threatMinAttackers": 2,
+  "pools": {
+    "threatened": ["guard", "turret", "guard", "lineman"],
+    "normal": ["receiver", "lineman", "guard", "receiver", "turret"]
+  },
+  "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
+  "throwDelaySec": [1, 9], "retryDelaySec": 1, "angleErrRad": 0.04, "distErrFrac": 0.11, "leadFrac": 0.8
+}

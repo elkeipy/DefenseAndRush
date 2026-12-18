@@ -1,0 +1,126 @@
+import type { GameData } from './types.ts';
+
+// 값 종류: pos = 0보다 큼, unit = 0~1, num = 유한한 수, str = 비어 있지 않은 문자열, bool = 참/거짓
+type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'unitMode' | 'unitKind' | 'buildingKind';
+interface Schema { [key: string]: Leaf | Schema | { each: Schema } }
+
+const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'pos' } as const;
+const unitCard: Schema = {
+  name: 'str', icon: 'str', cost: 'pos', kind: 'unitKind', hp: 'pos', speed: 'pos', dmg: 'pos', rateSec: 'pos',
+  rangePx: 'pos', aggroPx: 'pos', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
+  catchPx: 'pos', catchRank: 'pos', buildingDmgMult: 'pos',
+};
+const buildingCard: Schema = {
+  name: 'str', icon: 'str', kind: 'buildingKind', cost: 'pos', hp: 'pos', rangePx: 'pos', dmg: 'pos',
+  rateSec: 'pos', decayPerSec: 'pos', r: 'pos',
+};
+const xy: Schema = { x: 'num', y: 'num' };
+
+const schema: Schema = {
+  meta: { balanceVersion: 'str' },
+  field: {
+    width: 'pos', height: 'pos', pxPerYard: 'pos', endzonePx: 'pos',
+    deploy: { midMarginPx: 'pos', backPx: 'pos' },
+    qb: xy, switchTapPx: 'pos', postSlackPx: 'pos',
+    bounceMargin: { x: 'pos', y: 'pos' },
+    king: { ...xy, ...building },
+    towers: { positions: 'posList', ...building },
+  },
+  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, turret: buildingCard },
+  pass: {
+    chargeSec: 'pos', windowSec: 'pos', rechargeSec: 'pos', cost: 'pos', gaugeSec: 'pos', pingPong: 'bool',
+    minThrowPx: 'pos', maxThrowPx: 'pos', flightBaseSec: 'pos', flightPxPerSec: 'pos', fallPx: 'pos', arcPx: 'pos',
+    bounces: { distPx: 'posList', timeSec: 'posList', arcPx: 'posList' },
+    tdResetPx: 'pos',
+  },
+  scoring: {
+    passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', longPassYards: 'pos',
+    longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
+  },
+  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'pos', regenSec: 'pos', max: 'pos' } },
+  ai: {
+    thinkSec: 'pos', deployChance: 'unit', switchChance: 'unit', switchMinDefenders: 'pos',
+    threatPx: 'pos', threatMinAttackers: 'pos',
+    pools: { threatened: 'cardList', normal: 'cardList' },
+    deployXMarginPx: 'pos', attackDeployY: 'range', defenseDeployY: 'range',
+    throwDelaySec: 'range', retryDelaySec: 'pos', angleErrRad: 'pos', distErrFrac: 'unit', leadFrac: 'unit',
+  },
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function checkLeaf(kind: Leaf, v: unknown, path: string, root: Record<string, unknown>, errs: string[]): void {
+  const num = (x: unknown, p: string, mode: 'pos' | 'unit' | 'num'): void => {
+    if (!isNum(x)) errs.push(`${p}: 유한한 숫자여야 함`);
+    else if (mode === 'pos' && !(x > 0)) errs.push(`${p}: 0보다 커야 함`);
+    else if (mode === 'unit' && !(x >= 0 && x <= 1)) errs.push(`${p}: 0~1 사이여야 함`);
+  };
+  switch (kind) {
+    case 'pos': case 'unit': case 'num': num(v, path, kind); break;
+    case 'str': if (typeof v !== 'string' || v === '') errs.push(`${path}: 비어 있지 않은 문자열이어야 함`); break;
+    case 'bool': if (typeof v !== 'boolean') errs.push(`${path}: true/false여야 함`); break;
+    case 'unitMode': if (v !== 'def' && v !== 'atk') errs.push(`${path}: 'def' 또는 'atk'여야 함`); break;
+    case 'unitKind': if (v !== 'unit') errs.push(`${path}: 'unit'이어야 함`); break;
+    case 'buildingKind': if (v !== 'building') errs.push(`${path}: 'building'이어야 함`); break;
+    case 'range':
+      if (!Array.isArray(v) || v.length !== 2) errs.push(`${path}: [a, b] 두 수여야 함`);
+      else if (!isNum(v[0]) || !isNum(v[1])) errs.push(`${path}: 유한한 숫자여야 함`);
+      else if (v[0] > v[1]) errs.push(`${path}: a ≤ b여야 함`);
+      break;
+    case 'posList':
+      if (!Array.isArray(v) || v.length === 0) errs.push(`${path}: 비어 있지 않은 목록이어야 함`);
+      else if (path.endsWith('positions')) v.forEach((p, i) => {
+        if (!isObj(p)) errs.push(`${path}[${i}]: 객체여야 함`);
+        else for (const k of ['x', 'y']) num(p[k], `${path}[${i}].${k}`, 'num');
+      });
+      else v.forEach((x, i) => num(x, `${path}[${i}]`, 'pos'));
+      break;
+    case 'cardList': {
+      if (!Array.isArray(v) || v.length === 0) { errs.push(`${path}: 비어 있지 않은 목록이어야 함`); break; }
+      const cards = isObj(root.cards) ? root.cards : {};
+      v.forEach((k, i) => {
+        if (typeof k !== 'string' || !Object.hasOwn(cards, k)) errs.push(`${path}[${i}]: cards에 없는 카드 '${String(k)}'`);
+      });
+      break;
+    }
+  }
+}
+
+function walk(sch: Schema, v: unknown, path: string, root: Record<string, unknown>, errs: string[]): void {
+  if (!isObj(v)) { errs.push(`${path || '(root)'}: 없음`); return; }
+  for (const [k, s] of Object.entries(sch)) {
+    const p = path ? `${path}.${k}` : k;
+    if (!Object.hasOwn(v, k) || v[k] === undefined) { errs.push(`${p}: 없음`); continue; }
+    if (typeof s === 'string') checkLeaf(s, v[k], p, root, errs);
+    else walk(s as Schema, v[k], p, root, errs);
+  }
+}
+
+export function validateGameData(d: unknown): asserts d is GameData {
+  const errs: string[] = [];
+  if (!isObj(d)) throw new Error('(root): 객체여야 함');
+  walk(schema, d, '', d, errs);
+
+  const num = (path: string): number | undefined => {
+    let cur: unknown = d;
+    for (const k of path.split('.')) { if (!isObj(cur)) return undefined; cur = cur[k]; }
+    return isNum(cur) ? cur : undefined;
+  };
+  const lt = (a: string, b: string, why: string, strict: boolean): void => {
+    const x = num(a), y = num(b);
+    if (x !== undefined && y !== undefined && (strict ? !(x < y) : !(x <= y))) errs.push(`${a}: ${why}`);
+  };
+  lt('pass.minThrowPx', 'pass.maxThrowPx', 'pass.maxThrowPx보다 작아야 함', true);
+  lt('match.elixir.start', 'match.elixir.max', 'match.elixir.max 이하여야 함', false);
+  lt('scoring.finalSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
+  lt('scoring.comebackCheckSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
+
+  const b = isObj(d.pass) && isObj(d.pass.bounces) ? d.pass.bounces : undefined;
+  if (b && Array.isArray(b.distPx) && Array.isArray(b.timeSec) && Array.isArray(b.arcPx)
+    && !(b.distPx.length === b.timeSec.length && b.timeSec.length === b.arcPx.length)) {
+    errs.push('pass.bounces: distPx, timeSec, arcPx 길이가 같아야 함');
+  }
+
+  if (errs.length > 0) throw new Error(`게임 데이터 검사 실패:\n${errs.join('\n')}`);
+}

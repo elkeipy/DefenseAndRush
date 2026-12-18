@@ -84,6 +84,7 @@ export class Fx {
   clear(): void {
     for (const o of this.live) { this.scene.tweens.killTweensOf(o); o.destroy(); }
     this.live.clear();
+    this.scene.cameras.main.resetFX(); // 다시 하기 직전에 시작된 흔들림(왕 타워 파괴)도 멈춘다
   }
 
   private onHit(ev: Extract<SimEvent, { type: 'hit' }>, c: MatchController): void {

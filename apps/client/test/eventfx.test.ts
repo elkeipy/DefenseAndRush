@@ -21,8 +21,9 @@ function stub(key: string) {
 function fakeScene(finish = true) {
   const images: ReturnType<typeof stub>[] = [], texts: { s: string; o: ReturnType<typeof stub> }[] = [], rects: ReturnType<typeof stub>[] = [];
   const shakes: [number, number][] = [];
+  const resets = { n: 0 };
   return {
-    images, texts, rects, shakes,
+    images, texts, rects, shakes, resets,
     time: { now: 1000 },
     textures: { exists: () => true },
     add: {
@@ -31,7 +32,7 @@ function fakeScene(finish = true) {
       rectangle: () => { const o = stub('rect'); rects.push(o); return o; },
     },
     tweens: { add: (cfg: { onComplete?: () => void }) => { if (finish) cfg.onComplete?.(); }, killTweensOf: () => {} },
-    cameras: { main: { shake: (ms: number, k: number) => { shakes.push([ms, k]); } } },
+    cameras: { main: { shake: (ms: number, k: number) => { shakes.push([ms, k]); }, resetFX: () => { resets.n++; } } },
   };
 }
 type U = { id: number; side: 0 | 1; card: string; x: number; y: number; hp: number; maxHp: number; carrier: boolean; mode: string; route: unknown[] };
@@ -136,6 +137,12 @@ describe('robustness', () => {
     const n = scene.images.length + scene.texts.length + scene.rects.length;
     fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, c);
     expect(scene.images.length + scene.texts.length + scene.rects.length).toBe(n);
+  });
+  it('clear() stops a running camera shake (restart right after a king kill)', () => {
+    const { scene, fx } = setup([]);
+    fx.onSync({ removedUnits: [], spawned: [], trail: [], landings: [], removedBuildings: [{ x: 1, y: 1, kind: 'king' }] });
+    fx.clear();
+    expect(scene.resets.n).toBe(1);
   });
   it('clear() destroys texts, rectangles and images', () => {
     const { scene, fx, c } = setup([mk(1)], false);

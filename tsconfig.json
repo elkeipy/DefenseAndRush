@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": false
   },
-  "include": ["packages/*/src", "packages/*/test", "tools/*.ts"]
+  "include": ["packages/*/src", "packages/*/test", "tools/**/*.ts"]
 }

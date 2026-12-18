@@ -75,6 +75,6 @@ export const UNIT_SCALE: Record<'guard' | 'receiver' | 'lineman', number> = {
 };
 
 /** 선수 그림(어깨 폭 31px)을 시뮬 반경(9~14px)에 맞추는 공통 배율. */
-export const UNIT_SPRITE_BASE = 0.75;
+export const UNIT_SPRITE_BASE = 0.8;
 
 export const assetDef = (key: string): AssetDef | undefined => ASSETS.find(a => a.key === key);

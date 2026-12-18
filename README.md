@@ -42,3 +42,7 @@ npm test
 | `tools/match-sim.ts` | 봇 대결 측정 도구 |
 | `tools/client-smoke.ts` | 클라이언트 스모크 테스트 |
 | `prototypes/spike-simultaneous.html` | v2 시제품 (수치의 출발점) |
+
+## 그림 출처
+
+그림: Kenney (kenney.nl), CC0 — 자세한 목록은 `apps/client/public/assets/kenney/README.md`.

@@ -43,13 +43,13 @@ describe('pass', () => {
     const l = throwLanding(gameData, 1, Math.PI / 2, 1);
     expect(l.x).toBeCloseTo(220, 9); expect(l.y).toBeCloseTo(14 + 620, 9);
   });
-  test('second throw is denied while a ball is in flight; landing removes it (placeholder)', () => {
+  test('second throw is denied while a ball is in flight; landing with no catcher bounces then ends it', () => {
     const s = newMatch(); stepN(s, 600); s.elixir[0] = 10;
     stepN(s, 1, [{ type: 'throw', side: 0, angle: -Math.PI / 2, power: 1 }]);
     s.pass[0].windowTicks = 5; s.pass[0].chargeTicks = s.pass[0].needTicks;
     const ev = stepN(s, 1, [{ type: 'throw', side: 0, angle: 0, power: 1 }]);
     expect(ev).toContainEqual(expect.objectContaining({ reason: 'ball-in-flight' }));
-    const ev2 = stepN(s, 40);
+    const ev2 = stepN(s, 80);
     expect(ev2).toContainEqual({ type: 'passFailed', side: 0, why: 'stopped' });
     expect(s.balls).toHaveLength(0);
   });

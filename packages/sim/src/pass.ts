@@ -1,6 +1,8 @@
-import type { GameData } from '@dr/data';
-import { clamp, dist, qbPos, ticksOf } from './geom.ts';
-import type { Ball, DenyReason, MatchState, Side, SimEvent } from './types.ts';
+import type { GameData, UnitCard } from '@dr/data';
+import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf } from './geom.ts';
+import { random } from './rng.ts';
+import { addScore } from './scoring.ts';
+import type { Ball, DenyReason, MatchState, Side, SimEvent, Unit } from './types.ts';
 
 const SIDES: Side[] = [0, 1];
 
@@ -55,10 +57,75 @@ export function throwBall(s: MatchState, data: GameData, side: Side, angle: numb
   events.push({ type: 'thrown', side, x1: land.x, y1: land.y, power: clamp(power, 0, 1) });
 }
 
-/** Task 7이 본문을 교체한다. 지금은 공을 없애고 실패로 처리한다. */
-export function resolveLanding(s: MatchState, _data: GameData, ball: Ball, events: SimEvent[]): void {
+const unitCard = (data: GameData, u: Unit): UnitCard => data.cards[u.card] as UnitCard; // 유닛은 항상 유닛 카드
+
+function passFailed(s: MatchState, ball: Ball, why: 'stopped' | 'out', events: SimEvent[]): void {
   s.balls = s.balls.filter(b => b !== ball);
-  events.push({ type: 'passFailed', side: ball.side, why: 'stopped' });
+  events.push({ type: 'passFailed', side: ball.side, why });
+}
+
+/** 착지 처리: 캐치(우선순위) → 튀김 → 실패. */
+export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events: SimEvent[]): void {
+  const pp = data.pass;
+  const land = { x: ball.x1, y: ball.y1 };
+  if (!inField(data, land.x, land.y)) return passFailed(s, ball, 'out', events);
+  const cands = s.units
+    .filter(u => u.hp > 0 && !u.carrier && dist(u, land) <= pp.fallPx + unitCard(data, u).catchPx)
+    .sort((a, b) => unitCard(data, b).catchRank - unitCard(data, a).catchRank || dist(a, land) - dist(b, land));
+  const u = cands[0];
+  if (u) {
+    s.balls = s.balls.filter(b => b !== ball);
+    u.carrier = true;
+    u.mode = 'atk';
+    u.runStartYd = Math.max(0, pastMidYd(data, u.side, u.y));
+    u.runPts = 0;
+    const intercepted = u.side !== ball.side;
+    let yards = 0, pts = 0;
+    if (!intercepted) { // 인터셉트는 야드·점수 없음(0으로 보고)
+      yards = Math.max(0, (ball.qbY - u.y) * forward(ball.side) * -1) / data.field.pxPerYard;
+      const base = yards * data.scoring.passPtsPerYard * (yards >= data.scoring.longPassYards ? data.scoring.longPassMult : 1);
+      pts = addScore(s, data, ball.side, base, 'pass', events);
+    }
+    events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce });
+    return;
+  }
+  if (ball.bounce < pp.bounces.distPx.length) {
+    const m = data.field.bounceMargin;
+    const ang = random(s) * 2 * Math.PI;
+    const d = pp.bounces.distPx[ball.bounce];
+    s.balls = s.balls.filter(b => b !== ball);
+    s.balls.push({
+      id: s.nextId++, side: ball.side, x0: land.x, y0: land.y,
+      x1: clamp(land.x + Math.cos(ang) * d, m.x, data.field.width - m.x),
+      y1: clamp(land.y + Math.sin(ang) * d, m.y, data.field.height - m.y),
+      t: 0, T: ticksOf(data, pp.bounces.timeSec[ball.bounce]), bounce: ball.bounce + 1, qbY: ball.qbY,
+    });
+    events.push({ type: 'bounced', side: ball.side, bounce: ball.bounce + 1 });
+    return;
+  }
+  passFailed(s, ball, 'stopped', events);
+}
+
+/** 공을 든 유닛: 정면으로 달리며 런 점수·터치다운을 처리한다. */
+export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]): void {
+  const f = data.field;
+  for (const u of s.units) {
+    if (!u.carrier || u.hp <= 0) continue;
+    const c = unitCard(data, u);
+    u.y += forward(u.side) * c.speed * c.carrySpeedMult / data.match.hz;
+    const run = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd)) * data.scoring.runPtsPerYard;
+    if (run > u.runPts) {
+      addScore(s, data, u.side, run - u.runPts, 'run', events);
+      u.runPts = run;
+    }
+    const inEnd = u.side === 0 ? u.y <= f.endzonePx : u.y >= f.height - f.endzonePx;
+    if (inEnd) {
+      addScore(s, data, u.side, data.scoring.touchdown, 'td', events);
+      events.push({ type: 'touchdown', side: u.side, unitId: u.id });
+      u.carrier = false;
+      u.y = u.side === 0 ? f.endzonePx + data.pass.tdResetPx : f.height - f.endzonePx - data.pass.tdResetPx;
+    }
+  }
 }
 
 export function stepBalls(s: MatchState, data: GameData, events: SimEvent[]): void {

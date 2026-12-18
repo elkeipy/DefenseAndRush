@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { gameData as data } from '@dr/data';
 import { Fx, MAX_LIVE } from '../src/fx.ts';
 import { MOTION, SpriteLayer } from '../src/sprites.ts';
+import { CHAR } from '../src/chars.ts';
 import type { MatchController } from '../src/controller.ts';
 import type { SimEvent } from '@dr/sim';
 
@@ -152,5 +153,44 @@ describe('robustness', () => {
     fx.clear();
     expect(fx.count).toBe(0);
     for (const o of [...scene.rects, ...scene.texts.map(t => t.o)]) expect(o.calls.some(k => k[0] === 'destroy')).toBe(true);
+  });
+});
+
+describe('character animations in effects', () => {
+  const dieSpan = (dir: number) => [dir * CHAR.perDir + CHAR.anims.die.start, dir * CHAR.perDir + CHAR.anims.die.start + CHAR.anims.die.frames];
+  it('a removed character leaves a ghost playing the die frames, destroyed afterwards', () => {
+    const { scene, sprites, fx } = setup([mk(1)]);
+    const before = scene.images.length;
+    fx.onSync(sprites.sync(ctl([]), MOTION.DROP_MS + 16));
+    const ghost = scene.images.slice(before).find(i => (i as unknown as { texture: { key: string } }).texture.key.startsWith('ch_'))!;
+    expect(ghost).toBeTruthy();
+    const frames = ghost.calls.filter(c => c[0] === 'setFrame').map(c => c[1] as number);
+    expect(frames.length).toBeGreaterThan(0);
+    const [a, b] = dieSpan(4);
+    for (const f of frames) { expect(f).toBeGreaterThanOrEqual(a); expect(f).toBeLessThan(b); }
+    expect(ghost.calls.some(c => c[0] === 'destroy')).toBe(true);
+    expect(fx.count).toBe(0);
+  });
+  it('a melee hit plays the attacker attack animation', () => {
+    const { sprites, fx, c } = setup([mk(1, 0, 'guard', 100, 500), mk(2, 1, 'guard', 110, 500)]);
+    const shots: string[] = [];
+    sprites.playOnce = (id: number, anim: string) => { shots.push(`${id}:${anim}`); };
+    fx.onEvent({ type: 'hit', side: 0, fromId: 1, toId: 2, dmg: 5 }, c);
+    expect(shots).toEqual(['1:attack']);
+  });
+  it('a throw plays the QB throw animation', () => {
+    const { sprites, fx, c } = setup([]);
+    const sides: number[] = [];
+    sprites.throwAnim = (side: 0 | 1) => { sides.push(side); };
+    fx.onEvent({ type: 'thrown', side: 1, x1: 0, y1: 0, power: 1 }, c);
+    expect(sides).toEqual([1]);
+  });
+  it('clear() destroys a running character ghost', () => {
+    const { scene, sprites, fx } = setup([mk(1)], false);
+    const before = scene.images.length;
+    fx.onSync(sprites.sync(ctl([]), MOTION.DROP_MS + 16));
+    const ghost = scene.images.slice(before).find(i => (i as unknown as { texture: { key: string } }).texture.key.startsWith('ch_'))!;
+    fx.clear();
+    expect(ghost.calls.some(c => c[0] === 'destroy')).toBe(true);
   });
 });

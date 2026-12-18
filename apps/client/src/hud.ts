@@ -3,8 +3,9 @@ import type { CardKey, GameData } from '@dr/data';
 import type { DenyReason, MatchSummary, Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
-import { ASSET_BASE, LOOK, assetDef, playerKey } from './assets.ts';
+import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
 import { markerSvg, type RoleKind } from './look.ts';
+import { CHAR } from './chars.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
 
@@ -23,23 +24,24 @@ export const DENY_TEXT: Record<DenyReason, string> = {
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
 const PASS_KEY = String(CARD_KEYS.length + 1); // '5'
 const TOAST_MS = 2200;
-const MARK_PX = 14; // 카드 버튼 역할 표식 크기
-/** 카드 버튼 그림(그림 목록 키). 선수 그림은 파랑 편, 리시버는 소매 없는 그림(look.roleVariant). */
-const CARD_ICON: Record<CardKey | 'pass', string> = {
-  guard: playerKey(0, 0), receiver: playerKey(0, 5), lineman: playerKey(0, 2), turret: LOOK.head.card[0], pass: LOOK.ball,
+const MARK_PX = 14; // 수치 아님: 카드 버튼 역할 표식 크기
+/** 카드 버튼 그림: 유닛은 캐릭터 초상화(파랑, 정면), 나머지는 그림 목록 키. 초상화가 없으면 탑다운 그림 키. */
+const CARD_ICON: Record<CardKey | 'pass', { src: string } | string> = {
+  guard: { src: 'assets/' + CHAR.portraits.guard }, receiver: { src: 'assets/' + CHAR.portraits.receiver }, lineman: { src: 'assets/' + CHAR.portraits.lineman },
+  turret: LOOK.head.card[0], pass: LOOK.ball,
 };
 
 /** 아이콘 칸: 그림을 넣고, 불러오지 못하면 이모지로 되돌린다. */
-function iconSpan(key: string, emoji: string): HTMLSpanElement {
+function iconSpan(icon: { src: string } | string, emoji: string): HTMLSpanElement {
   const span = document.createElement('span');
   span.className = 'ic';
-  const def = assetDef(key);
-  if (!def) { span.textContent = emoji; return span; }
+  const def = typeof icon === 'string' ? assetDef(icon) : undefined;
+  if (typeof icon === 'string' && !def) { span.textContent = emoji; return span; }
   const img = document.createElement('img');
-  img.src = ASSET_BASE + def.file;
+  img.src = typeof icon === 'string' ? ASSET_BASE + def!.file : icon.src;
   img.alt = '';
   img.draggable = false;
-  if (def.rotOffset) img.style.transform = `rotate(${def.rotOffset}rad)`; // 위쪽을 보게
+  if (def?.rotOffset) img.style.transform = `rotate(${def.rotOffset}rad)`; // 위쪽을 보게
   img.addEventListener('error', () => { span.textContent = emoji; });
   span.appendChild(img);
   return span;

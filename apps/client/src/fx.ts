@@ -6,6 +6,7 @@ import type { SimEvent } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { LOOK, SIDE_TINT } from './assets.ts';
 import { fallOut } from './anim.ts';
+import { CHAR } from './chars.ts';
 import { DEPTH, type SpriteLayer, type SyncResult } from './sprites.ts';
 
 const BULLET_MS = 120; // 수치 아님: 총알 비행 표시 시간
@@ -44,6 +45,7 @@ export class Fx {
 
   onEvent(ev: SimEvent, c: MatchController): void {
     if (ev.type === 'hit') this.onHit(ev, c);
+    else if (ev.type === 'thrown') this.sprites.throwAnim(ev.side, this.scene.time.now);
     else if (ev.type === 'caught') {
       const p = this.unitPos(c, ev.unitId);
       if (!p) return;
@@ -104,6 +106,7 @@ export class Fx {
     if (fromU) {
       const now = this.scene.time.now;
       this.sprites.lunge(ev.fromId, to, now);
+      this.sprites.playOnce(ev.fromId, 'attack', now);
       if (tu) this.sprites.knock(ev.toId, c.pos(fromU.id, fromU.x, fromU.y), now);
     }
   }
@@ -153,12 +156,26 @@ export class Fx {
 
   /** 사라진 유닛 그림이 돌며 줄고 흐려진다(anim.fallOut의 끝값까지). */
   private ghost(p: SyncResult['removedUnits'][number]): void {
+    if (p.char) { this.charGhost(p, p.char); return; }
     const o = this.make(p.key, p);
     if (!o) return;
     o.setDepth(DEPTH.unit).setRotation(p.ang).setScale(p.scale);
     const end = fallOut(1);
     this.scene.tweens.add({
       targets: o, rotation: p.ang + end.rot, scale: p.scale * end.scale, alpha: end.alpha, duration: FALL_MS,
+      onComplete: () => this.done(o),
+    });
+  }
+
+  /** 캐릭터 잔상: die 동작을 재생하며 흐려진다(회전 없음). */
+  private charGhost(p: SyncResult['removedUnits'][number], key: string): void {
+    const o = this.make(key, p);
+    if (!o) return;
+    const die = CHAR.anims.die, base = p.dir * CHAR.perDir + die.start;
+    o.setDepth(DEPTH.unit).setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx).setScale(p.scale).setFlipX(p.flip).setFrame(base);
+    this.scene.tweens.add({
+      targets: o, alpha: 0, duration: FALL_MS, ease: 'Cubic.easeIn',
+      onUpdate: (tw: Phaser.Tweens.Tween) => { o.setFrame(base + Math.min(die.frames - 1, Math.floor(tw.progress * die.frames))); },
       onComplete: () => this.done(o),
     });
   }

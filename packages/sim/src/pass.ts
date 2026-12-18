@@ -77,7 +77,6 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     s.balls = s.balls.filter(b => b !== ball);
     u.carrier = true;
     u.mode = 'atk';
-    u.route = []; // 공을 잡으면 경로는 끝
     u.runStartYd = Math.max(0, pastMidYd(data, u.side, u.y));
     u.runPts = 0; u.runYd = 0; u.runRaw = 0;
     const intercepted = u.side !== ball.side;
@@ -113,7 +112,14 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
   for (const u of s.units) {
     if (!u.carrier || u.hp <= 0) continue;
     const c = unitCard(data, u);
-    u.y += forward(u.side) * c.speed * c.carrySpeedMult / data.match.hz;
+    const step = c.speed * c.carrySpeedMult / data.match.hz;
+    if (u.route.length > 0) { // 공을 들어도 남은 경로를 먼저 따라간다(운반 속도)
+      const p = u.route[0], d = dist(u, p);
+      if (d <= step) { u.x = p.x; u.y = p.y; u.route.shift(); }
+      else { u.x += (p.x - u.x) * step / d; u.y += (p.y - u.y) * step / d; }
+    } else {
+      u.y += forward(u.side) * step;
+    }
     // 야드마다 그 시점의 배율로 소수 점수를 누적하고, 반올림한 누적값과 이미 준 점수의 차이만 준다.
     const yd = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd));
     if (yd > u.runYd) {
@@ -130,6 +136,7 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
       addScore(s, data, u.side, data.scoring.touchdown, 'td', events);
       events.push({ type: 'touchdown', side: u.side, unitId: u.id });
       u.carrier = false;
+      u.route = []; // 터치다운 후 리셋 위치에서는 남은 경로를 버린다
       u.y = u.side === 0 ? f.endzonePx + data.pass.tdResetPx : f.height - f.endzonePx - data.pass.tdResetPx;
     }
   }

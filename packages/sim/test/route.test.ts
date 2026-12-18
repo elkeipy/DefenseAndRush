@@ -56,7 +56,7 @@ describe('receiver route', () => {
     expect(u.y).toBeLessThan(y0);
   });
 
-  test('catching the ball clears the route', () => {
+  test('catching the ball keeps the route', () => {
     const s = newMatch();
     const u = spawnUnit(s, data, 0, 'receiver', 200, 300, [{ x: 200, y: 100 }]) as Unit;
     const q = qbPos(data, 0);
@@ -65,6 +65,31 @@ describe('receiver route', () => {
     const ev: SimEvent[] = [];
     resolveLanding(s, data, ball, ev);
     expect(u.carrier).toBe(true);
+    expect(u.route).toEqual([{ x: 200, y: 100 }]);
+  });
+
+  test('a carrier follows its route at carry speed, then runs straight forward', () => {
+    const s = newMatch();
+    const u = spawnUnit(s, data, 0, 'receiver', 200, 300, [{ x: 300, y: 300 }]) as Unit;
+    u.carrier = true;
+    const c = data.cards.receiver, step = c.speed * c.carrySpeedMult / data.match.hz;
+    stepN(s, 1);
+    expect(u.x).toBeCloseTo(200 + step, 5); // 옆으로 경로를 따라감
+    expect(u.y).toBe(300);
+    for (let i = 0; i < 200 && u.route.length; i++) stepN(s, 1);
+    expect(u.route).toEqual([]);
+    const x = u.x, y = u.y;
+    stepN(s, 1);
+    expect(u.x).toBe(x); // 경로가 끝나면 직진
+    expect(u.y).toBeCloseTo(y - step, 5);
+  });
+
+  test('a touchdown clears the remaining route', () => {
+    const s = newMatch();
+    const u = spawnUnit(s, data, 0, 'receiver', 200, data.field.endzonePx + 1, [{ x: 200, y: 0 }, { x: 300, y: 0 }]) as Unit;
+    u.carrier = true;
+    const ev = stepN(s, 1);
+    expect(ev.some(e => e.type === 'touchdown')).toBe(true);
     expect(u.route).toEqual([]);
   });
 

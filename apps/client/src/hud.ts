@@ -2,6 +2,7 @@
 import type { CardKey, GameData } from '@dr/data';
 import type { DenyReason, MatchSummary, Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
+import { passBlock, type PassBlock } from './input.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
 
@@ -17,6 +18,7 @@ export const DENY_TEXT: Record<DenyReason, string> = {
 };
 
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
+const PASS_KEY = String(CARD_KEYS.length + 1); // '5'
 const TOAST_MS = 2200;
 const mmss = (sec: number): string => `${Math.floor(Math.ceil(sec) / 60)}:${String(Math.ceil(sec) % 60).padStart(2, '0')}`;
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -24,6 +26,9 @@ const el = <T extends HTMLElement>(id: string): T => document.getElementById(id)
 export class Hud {
   selected: CardKey | null = null;
   aim: AimState | null = null;
+  /** 패스 모드 (5키·패스 버튼). 켜져 있을 때만 필드를 눌러 조준한다. */
+  passMode = false;
+  private readonly passBtn: HTMLButtonElement;
   private readonly c: MatchController;
   private readonly cardBar = el('cards');
   private toastTimer = 0;
@@ -40,10 +45,17 @@ export class Hud {
       b.addEventListener('click', () => { this.select(k); b.blur(); }); // 포커스를 남기지 않아 키 입력이 버튼으로 가지 않게
       this.cardBar.appendChild(b);
     });
+    this.passBtn = document.createElement('button');
+    this.passBtn.dataset.action = 'pass';
+    this.passBtn.title = `패스 모드 (단축키 ${PASS_KEY})`;
+    this.passBtn.innerHTML = `<span class="key">${PASS_KEY}</span><span class="ic">🏈</span><span class="nm">패스</span><span class="cost">${data.pass.cost}</span>`;
+    this.passBtn.addEventListener('click', () => { this.togglePass(); this.passBtn.blur(); });
+    this.cardBar.appendChild(this.passBtn);
     // 단축키: 1~4 = 카드 선택(같은 키 다시 누르면 해제), Esc = 선택·조준 취소
     window.addEventListener('keydown', e => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'Escape') { this.selected = null; this.aim = null; return; }
+      if (e.key === 'Escape') { this.selected = null; this.aim = null; this.passMode = false; return; }
+      if (e.key === PASS_KEY) { this.togglePass(); return; }
       const i = Number(e.key) - 1;
       const k = CARD_KEYS[i];
       if (!Number.isInteger(i) || !k) return;
@@ -65,6 +77,23 @@ export class Hud {
     if (this.c.state.over) return;
     this.selected = this.selected === k ? null : k;
     this.aim = null;
+    this.passMode = false;
+  }
+
+  /** 패스 모드 토글. 던질 수 없으면 켜지 않고 이유를 알려 준다. */
+  togglePass(): void {
+    if (this.passMode) { this.passMode = false; this.aim = null; return; }
+    const why = passBlock(this.c.state, this.c.data);
+    if (why !== null) { this.toast(this.passBlockText(why)); return; }
+    this.passMode = true;
+    this.selected = null;
+  }
+
+  passBlockText(why: PassBlock): string {
+    const c = this.c, p = c.state.pass[0];
+    if (why === 'elixir') return `패스에 엘릭서 ${c.data.pass.cost} 필요`;
+    if (why === 'over') return DENY_TEXT.over;
+    return `패스 충전 중 (${Math.ceil((p.needTicks - p.chargeTicks) / c.data.match.hz)}초 남음)`;
   }
 
   toast(text: string): void {
@@ -79,6 +108,7 @@ export class Hud {
     this.c.restart((Date.now() & 0x7fffffff) || 1);
     this.selected = null;
     this.aim = null;
+    this.passMode = false;
     el('end').hidden = true;
   }
 
@@ -110,6 +140,12 @@ export class Hud {
       b.classList.toggle('poor', poor);
       b.classList.toggle('sel', this.selected === k);
     }
+    const block = passBlock(s, data);
+    if (block !== null && this.passMode) { this.passMode = false; this.aim = null; } // 창이 닫히거나 엘릭서가 모자라면 해제
+    this.passBtn.disabled = block !== null;
+    this.passBtn.classList.toggle('poor', block !== null);
+    this.passBtn.classList.toggle('sel', this.passMode);
+    this.passBtn.classList.toggle('ready', block === null && !this.passMode);
   }
 
   private passBand(side: Side): void {

@@ -11,7 +11,7 @@ const GUIDE_STEPS = 24; // 수치 아님: 가이드 포물선 분할 수
 const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
 
 const TRACER_MS = 120;
-const QB_PULSE_MS = 180; // 수치 아님: 내 QB 버튼 깜빡임 주기 표시값
+const PASS_HINT_DY = 24; // 수치 아님: 패스 모드 안내 문구 위치(가운데선 아래)
 const COLORS = {
   grass: 0x166534, stripe: 0x15803d,
   me: 0x3b82f6, foe: 0xef4444,
@@ -59,7 +59,7 @@ export class FieldScene extends Phaser.Scene {
 
   private onDown(x: number, y: number): void {
     const c = this.controller, hud = this.hud;
-    const r = classifyTap(c.state, c.data, hud.selected, x, y);
+    const r = classifyTap(c.state, c.data, hud.selected, hud.passMode, x, y);
     if (r.kind === 'deploy') {
       c.queue({ type: 'deploy', side: 0, card: hud.selected!, x, y });
       hud.selected = null; // 성공·거절과 무관하게 선택 해제
@@ -67,10 +67,8 @@ export class FieldScene extends Phaser.Scene {
       c.queue({ type: 'switch', side: 0, unitId: r.unitId });
     } else if (r.kind === 'aim') {
       hud.aim = { x, y, startMs: performance.now() };
-    } else if (r.why === 'charging') {
-      hud.toast('패스 충전 중');
-    } else if (r.why === 'elixir') {
-      hud.toast(`패스에 엘릭서 ${c.data.pass.cost} 필요`);
+    } else if (r.why !== 'field') {
+      hud.toast(hud.passBlockText(r.why));
     }
   }
 
@@ -81,20 +79,23 @@ export class FieldScene extends Phaser.Scene {
     const c = this.controller;
     if (canThrow(c.state, c.data, 0) !== null) return;
     const input = releaseInput(c.data, x, y, (performance.now() - a.startMs) / 1000);
-    if (input) c.queue(input);
-    else this.hud.toast('패스 취소 — QB에서 끌어내 방향을 정한 뒤 놓으세요');
+    if (input) { c.queue(input); this.hud.passMode = false; }
+    else this.hud.toast('패스 취소 — QB 위에서 놓았습니다');
   }
 
   private drawAim(): void {
     const c = this.controller, a = this.hud.aim;
-    if (!a) return;
+    if (!a) {
+      if (this.hud.passMode) this.label('🏈 패스 모드 — 필드를 눌러 방향을 정하고 놓으세요 (Esc 취소)', c.data.field.width / 2, mid(c.data) + PASS_HINT_DY, 13, '#fde047');
+      return;
+    }
     if (canThrow(c.state, c.data, 0) !== null) { this.hud.aim = null; return; } // 창이 닫히면 취소
     const { data } = c, g = this.g, q = qbPos(data, 0), M = mid(data), H = data.field.height, W = data.field.width;
     const held = (performance.now() - a.startMs) / 1000;
     const { landing, gauge } = aimPreview(data, a.x, a.y, held);
     const ang = Math.atan2(a.y - q.y, a.x - q.x);
     const inQb = onQb(data, a.x, a.y);
-    if (inQb) this.label('끌어서 방향 지정 · 여기서 놓으면 취소', q.x, q.y - data.field.qbTapPx - 14, 12, '#fde047');
+    if (inQb) this.label('여기서 놓으면 취소', q.x, q.y - data.field.qbTapPx - 14, 12, '#fde047');
     else {
       // 점선 포물선
       g.lineStyle(2, 0xffffff, 0.8);
@@ -166,11 +167,6 @@ export class FieldScene extends Phaser.Scene {
     for (const side of [0, 1] as Side[]) {
       const q = qbPos(data, side);
       const on = s.pass[side].windowTicks !== null;
-      if (side === 0 && on) {
-        const pulse = (Math.sin(performance.now() / QB_PULSE_MS) + 1) / 2;
-        g.fillStyle(0xfde047, 0.18 + 0.22 * pulse).fillCircle(q.x, q.y, data.field.qbTapPx);
-        g.lineStyle(2, 0xfde047, 1).strokeCircle(q.x, q.y, data.field.qbTapPx);
-      }
       g.fillStyle(on ? 0xfde047 : 0x9ca3af, 1).fillCircle(q.x, q.y, 9);
       this.label('QB', q.x, q.y, 10, '#000');
     }

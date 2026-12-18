@@ -93,8 +93,9 @@ check('pass window open', !!open);
 await setSpeed(1);
 const before = await thrownBy0();
 {
-  // 내 QB를 눌러 위쪽으로 끌어냄: 방향만 정하고 파워는 누른 시간이 결정
-  const down = await toScreen(220, 706);
+  // 5키로 패스 모드 → 필드를 눌러 위쪽으로 끌어냄: 방향만 정하고 파워는 누른 시간이 결정
+  await page.keyboard.press('5');
+  const down = await toScreen(220, 600);
   const up = await toScreen(220, 200);
   await page.mouse.move(down.x, down.y);
   await page.mouse.down();

@@ -8,10 +8,23 @@ export type TapResult =
   | { kind: 'aim' }
   | { kind: 'none'; why: 'field' | 'charging' | 'elixir' | 'over' };
 
-/** 탭 우선순위: 카드 선택 → 수비 유닛 전환 → 내 QB를 눌렀으면 패스 조준 → 없음 (빈 필드 탭은 아무 일 없음) */
-export function classifyTap(s: MatchState, data: GameData, selected: CardKey | null, x: number, y: number): TapResult {
+export type PassBlock = 'charging' | 'elixir' | 'over';
+
+/** 지금 패스를 던질 수 없는 이유 (던질 수 있으면 null). 5키·패스 버튼과 조준 시작이 같이 쓴다. */
+export function passBlock(s: MatchState, data: GameData): PassBlock | null {
+  const why = canThrow(s, data, 0);
+  if (why === null) return null;
+  return why === 'elixir' ? 'elixir' : why === 'over' ? 'over' : 'charging';
+}
+
+/** 탭 우선순위: 카드 선택 → 패스 모드면 조준 → 수비 유닛 전환 → 없음 (빈 필드 탭은 아무 일 없음) */
+export function classifyTap(s: MatchState, data: GameData, selected: CardKey | null, passMode: boolean, x: number, y: number): TapResult {
   if (s.over) return { kind: 'none', why: 'over' };
   if (selected !== null) return { kind: 'deploy' };
+  if (passMode) {
+    const why = passBlock(s, data);
+    return why === null ? { kind: 'aim' } : { kind: 'none', why };
+  }
   let best: number | null = null;
   let bd = data.field.switchTapPx;
   for (const u of s.units) {
@@ -20,10 +33,7 @@ export function classifyTap(s: MatchState, data: GameData, selected: CardKey | n
     if (d <= bd) { bd = d; best = u.id; }
   }
   if (best !== null) return { kind: 'switch', unitId: best };
-  if (!onQb(data, x, y)) return { kind: 'none', why: 'field' };
-  const why = canThrow(s, data, 0);
-  if (why === null) return { kind: 'aim' };
-  return { kind: 'none', why: why === 'elixir' ? 'elixir' : why === 'over' ? 'over' : 'charging' };
+  return { kind: 'none', why: 'field' };
 }
 
 /** 내 QB 표식(반경 qbTapPx) 안인지 */

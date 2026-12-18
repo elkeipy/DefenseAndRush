@@ -20,21 +20,21 @@ describe('classifyTap', () => {
     deploy(s, 0, 'guard', 200, 500);
     const u = s.units[0];
     expect(u.mode).toBe('def');
-    expect(classifyTap(s, data, 'receiver', u.x, u.y)).toEqual({ kind: 'deploy' });
+    expect(classifyTap(s, data, 'receiver', false, u.x, u.y)).toEqual({ kind: 'deploy' });
   });
   it('own defender within switchTapPx → switch (nearest)', () => {
     const s = fresh();
     const a = deploy(s, 0, 'guard', 200, 500);
     const b = deploy(s, 0, 'guard', 200, 520);
     const ua = s.units.find(u => u.id === a)!, ub = s.units.find(u => u.id === b)!;
-    expect(classifyTap(s, data, null, ua.x + tapPx - 1, ua.y)).toEqual({ kind: 'switch', unitId: a });
-    expect(classifyTap(s, data, null, ub.x, ub.y + 3)).toEqual({ kind: 'switch', unitId: b });
+    expect(classifyTap(s, data, null, false, ua.x + tapPx - 1, ua.y)).toEqual({ kind: 'switch', unitId: a });
+    expect(classifyTap(s, data, null, false, ub.x, ub.y + 3)).toEqual({ kind: 'switch', unitId: b });
   });
   it('just beyond switchTapPx → not switch', () => {
     const s = fresh();
     const a = deploy(s, 0, 'guard', 200, 500);
     const u = s.units.find(v => v.id === a)!;
-    expect(classifyTap(s, data, null, u.x + tapPx + 1, u.y).kind).not.toBe('switch');
+    expect(classifyTap(s, data, null, false, u.x + tapPx + 1, u.y).kind).not.toBe('switch');
   });
   it('enemy defender or own attacker nearby → not switch', () => {
     const s = fresh();
@@ -42,30 +42,33 @@ describe('classifyTap', () => {
     const me = deploy(s, 0, 'receiver', 300, 500);
     const f = s.units.find(u => u.id === foe)!, m = s.units.find(u => u.id === me)!;
     expect(m.mode).toBe('atk');
-    expect(classifyTap(s, data, null, f.x, f.y).kind).not.toBe('switch');
-    expect(classifyTap(s, data, null, m.x, m.y).kind).not.toBe('switch');
+    expect(classifyTap(s, data, null, false, f.x, f.y).kind).not.toBe('switch');
+    expect(classifyTap(s, data, null, false, m.x, m.y).kind).not.toBe('switch');
   });
-  it('no window → none/charging', () => {
-    expect(classifyTap(fresh(), data, null, qb.x, qb.y)).toEqual({ kind: 'none', why: 'charging' });
+  it('pass mode off: field and QB taps do nothing', () => {
+    const s = fresh(); open(s);
+    expect(classifyTap(s, data, null, false, qb.x, qb.y)).toEqual({ kind: 'none', why: 'field' });
+    expect(classifyTap(s, data, null, false, 50, 300)).toEqual({ kind: 'none', why: 'field' });
   });
-  it('window but elixir 2 → none/elixir', () => {
+  it('pass mode on: any field point starts aim when throwable', () => {
+    const s = fresh(); open(s);
+    expect(classifyTap(s, data, null, true, 50, 300)).toEqual({ kind: 'aim' });
+    expect(classifyTap(s, data, null, true, qb.x, qb.y)).toEqual({ kind: 'aim' });
+  });
+  it('pass mode on but not throwable → none with reason', () => {
+    expect(classifyTap(fresh(), data, null, true, 50, 300)).toEqual({ kind: 'none', why: 'charging' });
     const s = fresh(); open(s); s.elixir[0] = 2;
-    expect(classifyTap(s, data, null, qb.x, qb.y)).toEqual({ kind: 'none', why: 'elixir' });
+    expect(classifyTap(s, data, null, true, 50, 300)).toEqual({ kind: 'none', why: 'elixir' });
   });
-  it('window + elixir → aim', () => {
+  it('pass mode beats switch (tap on own defender aims)', () => {
     const s = fresh(); open(s);
-    expect(classifyTap(s, data, null, qb.x, qb.y)).toEqual({ kind: 'aim' });
-  });
-  it('aim starts only within qbTapPx of own QB', () => {
-    const s = fresh(); open(s);
-    expect(classifyTap(s, data, null, qb.x + qbPx, qb.y)).toEqual({ kind: 'aim' });
-    expect(classifyTap(s, data, null, qb.x + qbPx + 1, qb.y)).toEqual({ kind: 'none', why: 'field' });
-    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'none', why: 'field' });
-    expect(classifyTap(fresh(), data, null, 50, 300)).toEqual({ kind: 'none', why: 'field' });
+    deploy(s, 0, 'guard', 200, 500);
+    const u = s.units[0];
+    expect(classifyTap(s, data, null, true, u.x, u.y)).toEqual({ kind: 'aim' });
   });
   it('over → none/over', () => {
     const s = fresh(); s.over = { winner: 0, reason: 'time' };
-    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'none', why: 'over' });
+    expect(classifyTap(s, data, null, false, 50, 300)).toEqual({ kind: 'none', why: 'over' });
   });
 });
 

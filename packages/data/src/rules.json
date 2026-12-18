@@ -14,6 +14,8 @@
   "cards": { "deck": ["archer", "barracks", "mage", "cannon", "intercept", "blitzGuard"], "handSize": 4 },
   "ai": {
     "towers": ["archer", "barracks", "mage"],
+    "easyExtraHuddleSec": 3,
+    "hard": { "offenseRollouts": 1, "offenseBestProb": 0.35, "offenseSprint": true, "defenseRollouts": 1 },
     "freeBuilds": {
       "easy": { "start": 4, "perDown": 1 },
       "normal": { "start": 5, "perDown": 1 },

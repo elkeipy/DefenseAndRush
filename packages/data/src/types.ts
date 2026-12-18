@@ -85,7 +85,13 @@ export interface RulesData {
   /** 사람 수비의 덱(순환)과 손패 크기 */
   cards: { deck: CardKey[]; handSize: number };
   /** AI 수비 규칙: 엘릭서 대신 공짜 건설 (난이도별). towers = AI가 고르는 타워 (카드를 늘려도 AI 밸런스가 바뀌지 않게 고정) */
-  ai: { towers: TowerKey[]; freeBuilds: Record<'easy' | 'normal' | 'hard', { start: number; perDown: number }> };
+  ai: {
+    towers: TowerKey[];
+    /** 쉬움 공격이 수비 준비 시간 뒤 더 기다리는 시간(초) */
+    easyExtraHuddleSec: number;
+    /** 어려움: 플레이마다 굴려 보는 횟수, 최선 플레이를 고를 확률(나머지는 무작위), 스프린트 사용, 수비 배치 후보당 굴리는 횟수 */
+    hard: { offenseRollouts: number; offenseBestProb: number; offenseSprint: boolean; defenseRollouts: number };
+    freeBuilds: Record<'easy' | 'normal' | 'hard', { start: number; perDown: number }> };
   sprint: SprintData;
 }
 

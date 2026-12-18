@@ -12,7 +12,7 @@
 
 import type { GameData, PlayKey, TowerKey } from '@dr/data';
 import { canCallPlay, canSprint, huddleMinTicks, step } from './drive.ts';
-import { randomInt } from './rng.ts';
+import { random, randomInt } from './rng.ts';
 import type { DriveState, Input, Role } from './types.ts';
 
 export type AiLevel = 'easy' | 'normal' | 'hard';
@@ -23,12 +23,7 @@ export interface AiState {
   rng: number;
 }
 
-/** 쉬움 공격이 수비 준비 시간 뒤에 더 기다리는 시간(초) */
-const EASY_EXTRA_HUDDLE_SEC = 3;
-/** 어려움 공격: 플레이당 굴려 보는 횟수 */
-const OFFENSE_ROLLOUTS = 4;
-/** 어려움 수비: 후보 배치마다 플레이당 굴려 보는 횟수 */
-const DEFENSE_ROLLOUTS = 1;
+// 난이도 조정값은 rules.ai (easyExtraHuddleSec, hard.*)
 
 export function createAi(role: Role, level: AiLevel, seed: number): AiState {
   return { role, level, rng: seed | 0 };
@@ -46,12 +41,14 @@ const towerKeys = (d: GameData): TowerKey[] => d.rules.ai.towers;
 
 function offense(d: GameData, s: DriveState, ai: AiState): Input[] {
   if (s.phase === 'huddle' && canCallPlay(d, s)) {
-    if (ai.level === 'easy' && s.huddleElapsed < huddleMinTicks(d, s) + Math.round(EASY_EXTRA_HUDDLE_SEC * s.hz)) return [];
+    if (ai.level === 'easy' && s.huddleElapsed < huddleMinTicks(d, s) + Math.round(d.rules.ai.easyExtraHuddleSec * s.hz)) return [];
     const plays = playKeys(d);
-    const play = ai.level === 'hard' ? bestPlay(d, s, ai) : plays[randomInt(ai, plays.length)];
+    const h = d.rules.ai.hard;
+    const smart = ai.level === 'hard' && (h.offenseBestProb >= 1 || random(ai) < h.offenseBestProb);
+    const play = smart ? bestPlay(d, s, ai) : plays[randomInt(ai, plays.length)];
     return [{ type: 'callPlay', play }];
   }
-  if (ai.level === 'hard' && canSprint(d, s)) return [{ type: 'sprint' }];
+  if (ai.level === 'hard' && d.rules.ai.hard.offenseSprint && canSprint(d, s)) return [{ type: 'sprint' }];
   return [];
 }
 
@@ -93,7 +90,7 @@ function bestPlay(d: GameData, s: DriveState, ai: AiState): PlayKey {
   let best = playKeys(d)[0], bestV = -Infinity;
   for (const p of playKeys(d)) {
     let v = 0;
-    for (let k = 0; k < OFFENSE_ROLLOUTS; k++) v += rolloutDown(d, s, p, ai, true);
+    for (let k = 0; k < d.rules.ai.hard.offenseRollouts; k++) v += rolloutDown(d, s, p, ai, d.rules.ai.hard.offenseSprint);
     if (v > bestV) { bestV = v; best = p; }
   }
   return best;
@@ -110,7 +107,7 @@ function bestPlacement(d: GameData, s: DriveState, ai: AiState, taken: Map<numbe
       for (const [t, kind] of taken) trial.slots[t].tower = { kind, cd: 0, soldiers: [] };
       trial.slots[slot].tower = { kind: tower, cd: 0, soldiers: [] };
       let v = 0;
-      for (const p of playKeys(d)) for (let k = 0; k < DEFENSE_ROLLOUTS; k++) v += rolloutDown(d, trial, p, ai, true);
+      for (const p of playKeys(d)) for (let k = 0; k < d.rules.ai.hard.defenseRollouts; k++) v += rolloutDown(d, trial, p, ai, true);
       if (v < bestV) { bestV = v; best = { slot, tower }; }
     }
   }

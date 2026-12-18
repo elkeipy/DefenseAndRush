@@ -15,7 +15,7 @@
   "ai": {
     "towers": ["archer", "barracks", "mage"],
     "easy": { "offenseWorstProb": 0.35, "offenseRollouts": 1 },
-    "hard": { "offenseRollouts": 1, "offenseBestProb": 0.35, "offenseSprint": true, "defenseRollouts": 1 },
+    "hard": { "offenseRollouts": 1, "offenseBestProb": 0.35, "offenseSprint": true, "defenseRollouts": 1, "rolloutsPerTick": 12 },
     "freeBuilds": {
       "easy": { "start": 3, "perDown": 1 },
       "normal": { "start": 5, "perDown": 1 },

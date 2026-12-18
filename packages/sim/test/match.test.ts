@@ -113,7 +113,7 @@ describe('매치 흐름', () => {
   it('AI 수비는 난이도별 공짜 건설, 사람 수비는 엘릭서', () => {
     for (const level of ['easy', 'hard'] as const) {
       const m = createMatch(d, { seed: 4, aiLevel: level });
-      stepMatch(d, m);
+      for (let i = 0; i < d.rules.huddleStartSec * m.hz; i++) stepMatch(d, m); // 어려움은 여러 틱에 나눠 지음
       expect(m.drive.slots.filter(s => s.tower).length).toBe(d.rules.ai.freeBuilds[level].start);
       expect(m.drive.defenseElixirRegen).toBe(false);
     }

@@ -90,7 +90,7 @@ export interface RulesData {
     /** 쉬움: 굴려 보고 가장 안 통하는 플레이를 고를 확률(나머지는 무작위), 플레이당 굴리는 횟수 */
     easy: { offenseWorstProb: number; offenseRollouts: number };
     /** 어려움: 플레이마다 굴려 보는 횟수, 최선 플레이를 고를 확률(나머지는 무작위), 스프린트 사용, 수비 배치 후보당 굴리는 횟수 */
-    hard: { offenseRollouts: number; offenseBestProb: number; offenseSprint: boolean; defenseRollouts: number };
+    hard: { offenseRollouts: number; offenseBestProb: number; offenseSprint: boolean; defenseRollouts: number; rolloutsPerTick: number };
     freeBuilds: Record<'easy' | 'normal' | 'hard', { start: number; perDown: number }> };
   sprint: SprintData;
 }

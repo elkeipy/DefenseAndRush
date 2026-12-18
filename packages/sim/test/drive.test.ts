@@ -258,19 +258,38 @@ describe('AI (입력만 만든다)', () => {
       const fb = d.rules.ai.freeBuilds[level];
       const s = createDrive(d, { mode: 'attack', seed: 1, freeBuilds: fb });
       const ai = createAi('defense', level, 5);
-      step(d, s, aiInputs(d, s, ai));
+      // 어려움은 계산을 여러 틱에 나누므로 몇 틱 진행 (수비 준비 시간 안에 끝나야 함)
+      for (let i = 0; i < huddleMinTicks(d, s); i++) step(d, s, aiInputs(d, s, ai));
       expect(s.slots.filter(sl => sl.tower).length).toBe(fb.start);
+      expect(s.freeBuilds).toBe(0);
       expect(aiInputs(d, s, ai)).toEqual([]);
     }
+  });
+
+  it('어려움 수비 계산은 여러 틱에 나뉘어도 한 번에 한 것과 같은 배치 (탐색 상태가 AI에 저장됨)', () => {
+    const s = createDrive(d, { mode: 'attack', seed: 2, freeBuilds: { start: 1, perDown: 0 } });
+    const sliced = createAi('defense', 'hard', 8);
+    let a: unknown = null;
+    for (let i = 0; i < 200 && !a; i++) a = aiInputs(d, s, sliced)[0] ?? null;
+    const big = structuredClone(d);
+    big.rules.ai.hard.rolloutsPerTick = 10_000;
+    const whole = createAi('defense', 'hard', 8);
+    expect(aiInputs(big, s, whole)[0]).toEqual(a);
   });
 
   it('AI가 미리 굴려 봐도(어려움) 실제 상태는 바뀌지 않는다', () => {
     const s = createDrive(d, { mode: 'attack', seed: 1, freeBuilds: { start: 2, perDown: 1 } });
     const before = hashState(s);
     const ai = createAi('defense', 'hard', 5);
-    const inputs = aiInputs(d, s, ai);
+    expect(aiInputs(d, s, ai)).toEqual([]); // 첫 틱은 후보 일부만 굴림
     expect(hashState(s)).toBe(before);
-    expect(inputs).toHaveLength(2);
+    let built = 0;
+    for (let i = 0; i < huddleMinTicks(d, s) && built < 2; i++) {
+      const inputs = aiInputs(d, s, ai);
+      expect(inputs.length).toBeLessThanOrEqual(1); // 한 틱에 배치 하나까지
+      built += step(d, s, inputs).filter(e => e.type === 'build').length;
+    }
+    expect(built).toBe(2);
     const off = createAi('offense', 'hard', 5);
     while (!canCallPlay(d, s)) step(d, s);
     const h = hashState(s);

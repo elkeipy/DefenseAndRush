@@ -10,6 +10,7 @@
 //   수비  공짜 건설 횟수는 규칙(rules.ai.freeBuilds[난이도], 드라이브 옵션)이고, AI는 배치만 정한다
 //         쉬움·보통: 빈 슬롯 무작위 + 타워 종류 무작위 (프로토타입 AI와 같음)
 //         어려움: LOS 앞 빈 슬롯 × 타워 종류 후보를 굴려 보고 기대 전진이 가장 작은 배치
+//                 (허들에서 여러 틱에 나눠 계산: 한 틱에 rules.ai.hard.rolloutsPerTick번까지 굴림)
 
 import type { GameData, PlayKey, TowerKey } from '@dr/data';
 import { canCallPlay, canSprint, huddleMinTicks, step } from './drive.ts';
@@ -22,6 +23,8 @@ export interface AiState {
   role: Role;
   level: AiLevel;
   rng: number;
+  /** 어려움 수비: 여러 틱에 걸친 배치 탐색 진행 상황 */
+  search?: { key: string; cands: { slot: number; tower: TowerKey }[]; next: number; best: number; bestV: number } | null;
 }
 
 // 난이도 조정값은 rules.ai (easy.*, hard.*)
@@ -55,23 +58,59 @@ function offense(d: GameData, s: DriveState, ai: AiState): Input[] {
 }
 
 function defense(d: GameData, s: DriveState, ai: AiState): Input[] {
+  if (ai.level === 'hard' && s.phase === 'huddle') return hardPlacementStep(d, s, ai);
+  ai.search = null;
   const out: Input[] = [];
-  /** 이번 틱에 이미 고른 배치 (같은 틱에 여러 개 지을 때) */
-  const taken = new Map<number, TowerKey>();
+  /** 이번 틱에 이미 고른 슬롯 (같은 틱에 여러 개 지을 때) */
+  const taken = new Set<number>();
   for (let n = 0; n < s.freeBuilds; n++) {
     const free = s.slots.map((sl, i) => (sl.tower || taken.has(i) ? -1 : i)).filter(i => i >= 0);
     if (!free.length) break;
-    let slot: number, tower: TowerKey;
-    if (ai.level === 'hard' && s.phase === 'huddle') ({ slot, tower } = bestPlacement(d, s, ai, taken));
-    else {
-      slot = free[randomInt(ai, free.length)];
-      const keys = towerKeys(d);
-      tower = keys[randomInt(ai, keys.length)];
-    }
-    taken.set(slot, tower);
+    const slot = free[randomInt(ai, free.length)];
+    const keys = towerKeys(d);
+    const tower = keys[randomInt(ai, keys.length)];
+    taken.add(slot);
     out.push({ type: 'build', slot, tower });
   }
   return out;
+}
+
+/** 탐색을 시작한 상태 표시. 바뀌면(다운 진행, 다른 건설) 처음부터 다시 */
+const searchKey = (s: DriveState) => `${s.los}:${s.down}:${s.slots.map(sl => (sl.tower ? 1 : 0)).join('')}`;
+
+/**
+ * 어려움 수비 배치를 여러 틱에 나눠 계산한다. 후보(LOS 앞 빈 슬롯 × 타워 종류)마다 플레이별로 한 다운을 굴려 보고
+ * 기대 전진이 가장 작은 배치를 고른다. 한 틱에 rules.ai.hard.rolloutsPerTick번까지만 굴리고, 진행은 ai.search에 저장.
+ */
+function hardPlacementStep(d: GameData, s: DriveState, ai: AiState): Input[] {
+  if (s.freeBuilds <= 0) { ai.search = null; return []; }
+  const free = s.slots.map((sl, i) => (sl.tower ? -1 : i)).filter(i => i >= 0);
+  if (!free.length) { ai.search = null; return []; }
+  const key = searchKey(s);
+  let sr = ai.search;
+  if (!sr || sr.key !== key) {
+    const ahead = free.filter(i => s.slots[i].yd > s.los);
+    const slots = ahead.length ? ahead : free;
+    const cands = slots.flatMap(slot => towerKeys(d).map(tower => ({ slot, tower })));
+    sr = ai.search = { key, cands, next: 0, best: 0, bestV: Infinity };
+  }
+  const h = d.rules.ai.hard;
+  const per = playKeys(d).length * h.defenseRollouts;
+  let budget = Math.max(per, h.rolloutsPerTick);
+  while (sr.next < sr.cands.length && budget >= per) {
+    const c = sr.cands[sr.next];
+    const trial = structuredClone(s);
+    trial.slots[c.slot].tower = { kind: c.tower, cd: 0, soldiers: [] };
+    let v = 0;
+    for (const p of playKeys(d)) for (let k = 0; k < h.defenseRollouts; k++) v += rolloutDown(d, trial, p, ai, true);
+    if (v < sr.bestV) { sr.bestV = v; sr.best = sr.next; }
+    sr.next++;
+    budget -= per;
+  }
+  if (sr.next < sr.cands.length) return [];
+  const { slot, tower } = sr.cands[sr.best];
+  ai.search = null;
+  return [{ type: 'build', slot, tower }];
 }
 
 /** 한 다운을 끝까지 굴려 본 가치 (공격 관점: 클수록 좋음) */
@@ -99,23 +138,6 @@ function rankPlay(d: GameData, s: DriveState, ai: AiState, rollouts: number, spr
   return best;
 }
 
-function bestPlacement(d: GameData, s: DriveState, ai: AiState, taken: Map<number, TowerKey>): { slot: number; tower: TowerKey } {
-  const free = s.slots.map((sl, i) => (sl.tower || taken.has(i) ? -1 : i)).filter(i => i >= 0);
-  const ahead = free.filter(i => s.slots[i].yd > s.los);
-  const cands = ahead.length ? ahead : free;
-  let best = { slot: cands[0], tower: towerKeys(d)[0] }, bestV = Infinity;
-  for (const slot of cands) {
-    for (const tower of towerKeys(d)) {
-      const trial = structuredClone(s);
-      for (const [t, kind] of taken) trial.slots[t].tower = { kind, cd: 0, soldiers: [] };
-      trial.slots[slot].tower = { kind: tower, cd: 0, soldiers: [] };
-      let v = 0;
-      for (const p of playKeys(d)) for (let k = 0; k < d.rules.ai.hard.defenseRollouts; k++) v += rolloutDown(d, trial, p, ai, true);
-      if (v < bestV) { bestV = v; best = { slot, tower }; }
-    }
-  }
-  return best;
-}
 
 /** 수비 측 AI 난이도에 맞는 공짜 건설 규칙 */
 export function aiFreeBuilds(d: GameData, level: AiLevel) {

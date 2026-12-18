@@ -26,4 +26,5 @@ npm run smoke       # 헤드리스 Edge/Chrome으로 클라이언트 스모크 �
 | `apps/client` | 게임 클라이언트 (Phaser 3 + Vite) |
 | `tools/balance.ts` | 시뮬 코어 기반 밸런스 하네스 |
 | `tools/match-sim.ts` | 매치 길이·승률 시뮬 (`node tools/match-sim.ts 300`) |
+| `tools/ai-timing.ts` | 어려움 AI 계산 시간(호출 1회당 ms, 맵별) (`node tools/ai-timing.ts`) |
 | `tools/balance-sim.mjs` | HTML 프로토타입 기반 밸런스 하네스 (비교 기준) |

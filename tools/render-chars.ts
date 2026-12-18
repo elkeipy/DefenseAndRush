@@ -2,11 +2,12 @@
 // assets-src/kenney-mini-characters의 GLB를 헤드리스 Chrome + three.js로 쿼터뷰 렌더링해
 // apps/client/public/assets/chars/*.png 와 apps/client/src/chars.manifest.json 을 만든다.
 import http from 'node:http';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize, sep } from 'node:path';
+import { extname, join } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { chromium } from 'playwright-core';
+import { servePath, staleOutputs } from './render-chars/serve.ts';
 import { ANIMS, COLS, DIRS, ELEVATION_DEG, FRAME_PX, LOOK_Y, ROLES, SHIRT, TEAMS, VIEW_H, type Role } from './render-chars/config.ts';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -14,11 +15,11 @@ const OUT_DIR = join(ROOT, 'apps', 'client', 'public', 'assets', 'chars');
 const MANIFEST = join(ROOT, 'apps', 'client', 'src', 'chars.manifest.json');
 const PREVIEW = join(tmpdir(), 'chars-preview.png');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.ts': 'text/javascript', '.glb': 'model/gltf-binary', '.png': 'image/png' };
-const ALLOWED = ['assets-src', 'node_modules', 'tools'].map(d => join(ROOT, d) + sep);
+const ALLOWED = ['assets-src', 'node_modules', 'tools'];
 
 const server = http.createServer((req, res) => {
-  const file = normalize(join(ROOT, decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)));
-  if (!ALLOWED.some(d => file.startsWith(d))) { res.writeHead(403); res.end(); return; }
+  const file = servePath(ROOT, ALLOWED, new URL(req.url ?? '/', 'http://x').pathname);
+  if (!file) { res.writeHead(404); res.end(); return; }
   try {
     let body: Buffer | string = readFileSync(file);
     if (file.endsWith('.ts')) body = stripTypeScriptTypes(body.toString('utf8')); // 브라우저용: 타입만 지운다
@@ -26,7 +27,7 @@ const server = http.createServer((req, res) => {
     res.end(body);
   } catch { res.writeHead(404); res.end(); }
 });
-await new Promise<void>(r => server.listen(0, r));
+await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
 const port = (server.address() as { port: number }).port;
 
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
@@ -34,7 +35,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args 
 const page = await browser.newPage();
 page.on('pageerror', e => console.error('페이지 오류:', e.message));
 page.on('console', m => { if (m.text().includes('후보')) console.log(m.text()); });
-await page.goto(`http://localhost:${port}/tools/render-chars/page.html`);
+await page.goto(`http://127.0.0.1:${port}/tools/render-chars/page.html`);
 await page.waitForFunction(() => (window as unknown as { ready?: boolean }).ready === true, null, { timeout: 30000 });
 
 const chars = [...new Set(Object.values(ROLES).flatMap(r => r.chars))];
@@ -48,8 +49,8 @@ let failed = false;
 if (res.error) { console.error(res.error); failed = true; }
 else {
   const png = (url: string): Buffer => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
-  rmSync(OUT_DIR, { recursive: true, force: true });
   mkdirSync(OUT_DIR, { recursive: true });
+  for (const f of staleOutputs(readdirSync(OUT_DIR))) rmSync(join(OUT_DIR, f)); // README는 남긴다
   const sheets: Record<string, string[]> = {};
   for (const ch of chars) {
     sheets[ch] = res.sheets[ch].map((url, team) => {

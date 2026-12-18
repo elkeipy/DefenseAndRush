@@ -3,9 +3,10 @@
 // - 어려움 난이도는 상태를 복제해 미리 굴려 보고 고른다. 복제본의 RNG는 AI가 새로 뽑으므로 실제 결과를 알 수 없다.
 //
 // 난이도
-//   공격  쉬움: 무작위 플레이를 늦게 호출(수비가 엘릭서를 더 모음), 스프린트 안 씀
-//         보통: 수비 준비 시간이 끝나자마자 무작위 플레이, 스프린트 안 씀 (프로토타입 AI와 같음)
-//         어려움: 플레이마다 몇 번 굴려 보고 기대 전진이 가장 큰 플레이, 가능해지자마자 스프린트
+//   공격  (모두 수비 준비 시간이 끝나자마자 호출)
+//         쉬움: 일정 확률로 굴려 보고 가장 안 통하는 플레이, 나머지는 무작위. 스프린트 안 씀
+//         보통: 무작위 플레이, 스프린트 안 씀 (프로토타입 AI와 같음)
+//         어려움: 일정 확률로 굴려 보고 가장 잘 통하는 플레이, 나머지는 무작위. 가능해지자마자 스프린트
 //   수비  공짜 건설 횟수는 규칙(rules.ai.freeBuilds[난이도], 드라이브 옵션)이고, AI는 배치만 정한다
 //         쉬움·보통: 빈 슬롯 무작위 + 타워 종류 무작위 (프로토타입 AI와 같음)
 //         어려움: LOS 앞 빈 슬롯 × 타워 종류 후보를 굴려 보고 기대 전진이 가장 작은 배치
@@ -23,7 +24,7 @@ export interface AiState {
   rng: number;
 }
 
-// 난이도 조정값은 rules.ai (easyExtraHuddleSec, hard.*)
+// 난이도 조정값은 rules.ai (easy.*, hard.*)
 
 export function createAi(role: Role, level: AiLevel, seed: number): AiState {
   return { role, level, rng: seed | 0 };
@@ -41,11 +42,12 @@ const towerKeys = (d: GameData): TowerKey[] => d.rules.ai.towers;
 
 function offense(d: GameData, s: DriveState, ai: AiState): Input[] {
   if (s.phase === 'huddle' && canCallPlay(d, s)) {
-    if (ai.level === 'easy' && s.huddleElapsed < huddleMinTicks(d, s) + Math.round(d.rules.ai.easyExtraHuddleSec * s.hz)) return [];
     const plays = playKeys(d);
-    const h = d.rules.ai.hard;
-    const smart = ai.level === 'hard' && (h.offenseBestProb >= 1 || random(ai) < h.offenseBestProb);
-    const play = smart ? bestPlay(d, s, ai) : plays[randomInt(ai, plays.length)];
+    const { hard: h, easy: e } = d.rules.ai;
+    let play: PlayKey;
+    if (ai.level === 'hard' && (h.offenseBestProb >= 1 || random(ai) < h.offenseBestProb)) play = rankPlay(d, s, ai, h.offenseRollouts, h.offenseSprint, 1);
+    else if (ai.level === 'easy' && e.offenseWorstProb > 0 && random(ai) < e.offenseWorstProb) play = rankPlay(d, s, ai, e.offenseRollouts, false, -1);
+    else play = plays[randomInt(ai, plays.length)];
     return [{ type: 'callPlay', play }];
   }
   if (ai.level === 'hard' && d.rules.ai.hard.offenseSprint && canSprint(d, s)) return [{ type: 'sprint' }];
@@ -86,12 +88,13 @@ function rolloutDown(d: GameData, base: DriveState, play: PlayKey, ai: AiState, 
   return gain + (c.down === 1 ? 10 : 0);
 }
 
-function bestPlay(d: GameData, s: DriveState, ai: AiState): PlayKey {
+/** 플레이마다 굴려 보고 sign=1이면 가장 잘 통하는, -1이면 가장 안 통하는 플레이 */
+function rankPlay(d: GameData, s: DriveState, ai: AiState, rollouts: number, sprint: boolean, sign: 1 | -1): PlayKey {
   let best = playKeys(d)[0], bestV = -Infinity;
   for (const p of playKeys(d)) {
     let v = 0;
-    for (let k = 0; k < d.rules.ai.hard.offenseRollouts; k++) v += rolloutDown(d, s, p, ai, d.rules.ai.hard.offenseSprint);
-    if (v > bestV) { bestV = v; best = p; }
+    for (let k = 0; k < rollouts; k++) v += rolloutDown(d, s, p, ai, sprint);
+    if (sign * v > bestV) { bestV = sign * v; best = p; }
   }
   return best;
 }

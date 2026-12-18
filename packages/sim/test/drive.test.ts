@@ -240,12 +240,17 @@ describe('AI (입력만 만든다)', () => {
     expect(snapAt).toBe(d.rules.huddleStartSec * s.hz);
   });
 
-  it('쉬움 공격 AI는 더 늦게 호출', () => {
+  it('쉬움 공격 AI도 수비 준비 시간이 끝나는 틱에 호출하고, 미리 굴려 봐도 실제 상태는 그대로', () => {
     const s = createDrive(d, { mode: 'defense', seed: 1 });
     const ai = createAi('offense', 'easy', 3);
     let snapAt = -1;
-    for (let i = 0; i <= 400 && snapAt < 0; i++) if (step(d, s, aiInputs(d, s, ai)).some(e => e.type === 'snap')) snapAt = i;
-    expect(snapAt).toBeGreaterThan(d.rules.huddleStartSec * s.hz);
+    for (let i = 0; i <= 400 && snapAt < 0; i++) {
+      const before = hashState(s);
+      const inputs = aiInputs(d, s, ai);
+      expect(hashState(s)).toBe(before);
+      if (step(d, s, inputs).some(e => e.type === 'snap')) snapAt = i;
+    }
+    expect(snapAt).toBe(d.rules.huddleStartSec * s.hz);
   });
 
   it('수비 AI는 공짜 건설 횟수만큼만 짓는다', () => {

@@ -87,8 +87,8 @@ export interface RulesData {
   /** AI 수비 규칙: 엘릭서 대신 공짜 건설 (난이도별). towers = AI가 고르는 타워 (카드를 늘려도 AI 밸런스가 바뀌지 않게 고정) */
   ai: {
     towers: TowerKey[];
-    /** 쉬움 공격이 수비 준비 시간 뒤 더 기다리는 시간(초) */
-    easyExtraHuddleSec: number;
+    /** 쉬움: 굴려 보고 가장 안 통하는 플레이를 고를 확률(나머지는 무작위), 플레이당 굴리는 횟수 */
+    easy: { offenseWorstProb: number; offenseRollouts: number };
     /** 어려움: 플레이마다 굴려 보는 횟수, 최선 플레이를 고를 확률(나머지는 무작위), 스프린트 사용, 수비 배치 후보당 굴리는 횟수 */
     hard: { offenseRollouts: number; offenseBestProb: number; offenseSprint: boolean; defenseRollouts: number };
     freeBuilds: Record<'easy' | 'normal' | 'hard', { start: number; perDown: number }> };

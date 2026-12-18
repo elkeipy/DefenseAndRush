@@ -37,7 +37,7 @@ export class MatchController {
 
   advance(ms: number): void {
     this.events = [];
-    if (this.state.over) { this.alpha = 0; return; }
+    if (this.state.over) { this.alpha = 1; return; }
     this.acc += ms * this.speed;
     const step = this.tickMs;
     while (this.acc >= step && !this.state.over) {

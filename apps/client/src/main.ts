@@ -21,16 +21,19 @@ for (const k of cardKeys) {
   cardBar.appendChild(b);
 }
 
-const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const mmss = (sec: number): string => `${Math.floor(Math.ceil(sec) / 60)}:${String(Math.ceil(sec) % 60).padStart(2, '0')}`;
 
-function passBand(side: 0 | 1): string {
+function updatePassBand(side: 0 | 1): void {
+  const hz = gameData.match.hz;
   const p = controller.state.pass[side];
   const band = el(side === 0 ? 'pass-me' : 'pass-foe');
   const open = p.windowTicks !== null;
-  const frac = open ? p.windowTicks! / (gameData.pass.windowSec * gameData.match.hz) : p.chargeTicks / p.needTicks;
+  const frac = open ? p.windowTicks! / (gameData.pass.windowSec * hz) : p.chargeTicks / p.needTicks;
   band.classList.toggle('open', open);
   (band.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
-  return open ? '패스!' : '충전';
+  const who = side === 0 ? '내 패스' : '상대 패스';
+  const secs = Math.ceil((open ? p.windowTicks! : p.needTicks - p.chargeTicks) / hz);
+  (band.lastElementChild as HTMLElement).textContent = open ? `${who} · ${side === 0 ? '던지세요!' : '던지는 중'} ${secs}초` : `${who} · 충전 ${secs}초`;
 }
 
 function updateHud(): void {
@@ -41,8 +44,8 @@ function updateHud(): void {
   el('score-me').textContent = String(s.score[0]);
   el('time').textContent = mmss(left);
   el('final').hidden = !(left <= gameData.scoring.finalSec && !s.over);
-  el('pass-me').dataset.label = passBand(0);
-  el('pass-foe').dataset.label = passBand(1);
+  updatePassBand(0);
+  updatePassBand(1);
   const e = s.elixir[0];
   (el('elixir').firstElementChild as HTMLElement).style.width = `${(e / gameData.match.elixir.max) * 100}%`;
   el('elixir-n').textContent = e.toFixed(1);

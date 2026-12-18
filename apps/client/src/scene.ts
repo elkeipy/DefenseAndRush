@@ -90,7 +90,6 @@ export class FieldScene extends Phaser.Scene {
     // 공 비행 중: 모든 유닛의 캐치 영역
     if (s.balls.length) {
       for (const u of s.units) {
-        if (u.carrier) continue;
         const p = c.pos(u.id, u.x, u.y);
         const cr = (data.cards[u.card] as UnitCard).catchPx;
         g.fillStyle(u.side === 0 ? 0x93c5fd : 0xfca5a5, 0.2).fillCircle(p.x, p.y, cr);
@@ -130,6 +129,7 @@ export class FieldScene extends Phaser.Scene {
       g.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14 + h / 10, 8 + h / 20);
     }
 
+    for (let i = this.used; i < this.pool.length; i++) this.pool[i].setVisible(false); // 남은 풀 항목 숨김
     // 종료 표시는 Task 11의 종료 화면이 맡는다.
   }
 }

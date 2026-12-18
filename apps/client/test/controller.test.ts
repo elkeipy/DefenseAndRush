@@ -64,3 +64,18 @@ describe('MatchController', () => {
     expect(c.state.tick).toBe(0);
   });
 });
+
+describe('match end interpolation', () => {
+  it('keeps alpha 1 after over so pos() returns the final position', () => {
+    const c = mk(20);
+    c.queue({ type: 'deploy', side: 0, card: 'receiver', x: 200, y: 500 });
+    for (let i = 0; i < 40 && !c.state.over; i++) c.advance(1000);
+    c.advance(1000);
+    expect(c.alpha).toBe(1);
+    for (const u of c.state.units) {
+      const p = c.pos(u.id, u.x, u.y);
+      expect(p.x).toBeCloseTo(u.x);
+      expect(p.y).toBeCloseTo(u.y);
+    }
+  });
+});

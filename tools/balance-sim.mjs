@@ -1,5 +1,5 @@
 // 헤드리스 밸런스 시뮬레이터
-// docs/defense-rush-plan.html 의 프로토타입 코드를 그대로 추출해 DOM 없이 실행한다.
+// docs/archive/defense-rush-plan-v1-drive.html (교대 드라이브 기획서 보관본) 의 프로토타입 코드를 그대로 추출해 DOM 없이 실행한다.
 // 사용법: node tools/balance-sim.mjs [드라이브 수=500] [시드=1]
 // 수치 실험: OVR='{"BAL":{"sprint":1.1},"UT":{"lineman":{"hp":130}}}' node tools/balance-sim.mjs
 // 플레이별 스프린트: OVR='{"PLAYS":{"run":{"spr":{"from":2,"dodge":0.1}}}}'
@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const html = readFileSync(fileURLToPath(new URL('../docs/defense-rush-plan.html', import.meta.url)), 'utf8');
+const html = readFileSync(fileURLToPath(new URL('../docs/archive/defense-rush-plan-v1-drive.html', import.meta.url)), 'utf8');
 const startMark = '/* ================= 9. 프로토타입 ================= */';
 const a = html.indexOf(startMark);
 const b = html.indexOf('</script>', a);

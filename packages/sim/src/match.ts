@@ -1,14 +1,11 @@
 import type { CardKey, GameData } from '@dr/data';
-import { worldY } from './geom.ts';
+import { ticksOf, worldY } from './geom.ts';
+import { canThrow, stepBalls, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepUnits } from './combat.ts';
 import { checkEnd } from './scoring.ts';
 import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
 
 const SIDES: Side[] = [0, 1];
-
-export function ticksOf(data: GameData, sec: number): number {
-  return Math.max(1, Math.round(sec * data.match.hz));
-}
 
 export function createMatch(data: GameData, opts: { seed: number }): MatchState {
   const durationTicks = ticksOf(data, data.match.durationSec);
@@ -80,7 +77,9 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     u.mode = 'atk';
     ev.push({ type: 'switched', side: input.side, unitId: u.id });
   } else {
-    deny('no-window'); // Task 6에서 구현
+    const why = canThrow(s, data, input.side);
+    if (why) return deny(why);
+    throwBall(s, data, input.side, input.angle, input.power, ev);
   }
 }
 
@@ -97,8 +96,8 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
     const per = 1 / (data.match.elixir.regenSec * data.match.hz);
     for (const side of SIDES) s.elixir[side] = Math.min(data.match.elixir.max, s.elixir[side] + per);
   }
-  // 3. 패스 타이머 (Task 6)
-  // 4. 공 비행·착지·캐치 (Task 7)
+  stepPassTimers(s, data, ev); // 3. 패스 타이머
+  stepBalls(s, data, ev); // 4. 공 비행·착지·캐치
   // 5. 볼 캐리어 이동·득점 (Task 7)
   stepUnits(s, data, ev); // 6. 일반 유닛
   stepBuildings(s, data, ev); // 7. 건물(감쇠 포함)

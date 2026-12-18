@@ -22,3 +22,7 @@ export function clamp(v: number, lo: number, hi: number): number { return Math.m
 export function inField(data: GameData, x: number, y: number): boolean {
   return x >= 0 && x <= data.field.width && y >= 0 && y <= data.field.height;
 }
+
+export function ticksOf(data: GameData, sec: number): number {
+  return Math.max(1, Math.round(sec * data.match.hz));
+}

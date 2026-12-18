@@ -1,6 +1,5 @@
 import type { GameData } from '@dr/data';
-import { clamp, dist } from './geom.ts';
-import { ticksOf } from './match.ts';
+import { clamp, dist, ticksOf } from './geom.ts';
 import { addScore } from './scoring.ts';
 import type { Building, MatchState, SimEvent, Unit } from './types.ts';
 

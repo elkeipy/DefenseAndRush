@@ -58,3 +58,28 @@ export function walkBob(ms: number, moving: boolean, amp: number, periodMs: numb
 export function resolveTexture(key: string, exists: (k: string) => boolean): string | null {
   return exists(key) ? key : null;
 }
+
+export type RoleKind = 'guard' | 'receiver' | 'lineman';
+
+const JERSEY_N = 5; // 수치 아님: 유니폼 그림 수(변형 0~4), 리시버는 소매 없는 그림(5~9)
+const SQUARE_HALF = 0.8; // 수치 아님: 사각 표식 반폭 = r × 이 값(꼭짓점이 원보다 덜 튀어나오게)
+
+/** 역할별 고정 생김새: 리시버는 소매 없는 그림, 나머지는 유니폼 그림. 안에서는 id로 고른다. */
+export function roleVariant(kind: RoleKind, id: number): number {
+  return (kind === 'receiver' ? JERSEY_N : 0) + variantFor(id, JERSEY_N);
+}
+
+/** 발밑 역할 표식의 꼭짓점(원점 중심). guard 육각형, receiver 바라보는 쪽 삼각형, lineman 정사각형. */
+export function markerPoints(kind: RoleKind, r: number, ang: number): { x: number; y: number }[] {
+  if (kind === 'lineman') {
+    const h = r * SQUARE_HALF;
+    return [{ x: -h, y: -h }, { x: h, y: -h }, { x: h, y: h }, { x: -h, y: h }];
+  }
+  const n = kind === 'guard' ? 6 : 3; // 수치 아님: 꼭짓점 수
+  const out: { x: number; y: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (kind === 'guard' ? 0 : ang) + (2 * Math.PI * i) / n; // 위쪽 0, 시계 방향 +
+    out.push({ x: Math.sin(a) * r, y: -Math.cos(a) * r });
+  }
+  return out;
+}

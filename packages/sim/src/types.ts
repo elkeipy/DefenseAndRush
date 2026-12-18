@@ -12,10 +12,12 @@ export interface Unit {
   id: number; side: Side; card: CardKey; x: number; y: number; hp: number; maxHp: number;
   mode: 'def' | 'atk'; postX: number; postY: number;
   cdTicks: number; carrier: boolean; runStartYd: number; runPts: number;
+  killedBy?: Side; // 마지막 일격을 가한 쪽
 }
 export interface Building {
   id: number; side: Side; kind: 'king' | 'tower' | 'card'; x: number; y: number; hp: number; maxHp: number;
   rangePx: number; dmg: number; rateTicks: number; cdTicks: number; r: number; decayPerSec: number;
+  killedBy?: Side; // 마지막 일격을 가한 쪽(감쇠 사망이면 없음)
 }
 export interface Ball {
   id: number; side: Side; x0: number; y0: number; x1: number; y1: number;

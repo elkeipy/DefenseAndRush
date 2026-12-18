@@ -1,6 +1,6 @@
 // 짧은 효과: 총알, 폭발, 피격 번쩍임, 사망 연기, 착지 먼지, 포탑 회전.
 // 효과 오브젝트는 Tween이 끝나면 파괴한다. clear()는 남은 효과를 모두 파괴한다(다시 하기).
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import type { SimEvent } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { LOOK, SIDE_TINT } from './assets.ts';
@@ -35,7 +35,7 @@ export class Fx {
     if (!to) return; // 대상 위치를 모르면 건너뜀
     if (fromB) {
       this.sprites.aimTurret(ev.fromId, to.x, to.y);
-      this.bullet(fromB, to, ev.side);
+      this.bullet(fromB, to, ev.side, ev.toId);
     } else {
       this.sprites.flash(ev.toId);
     }
@@ -69,13 +69,13 @@ export class Fx {
     o.destroy();
   }
 
-  private bullet(from: Pt, to: Pt, side: 0 | 1): void {
+  private bullet(from: Pt, to: Pt, side: 0 | 1, toId: number): void {
     const o = this.make(LOOK.bullet[side], from);
-    if (!o) return;
+    if (!o) { this.sprites.flash(toId); return; }
     o.setScale(0.6).setTint(SIDE_TINT[side]); // 수치 아님: 총알 크기
     this.scene.tweens.add({
       targets: o, x: to.x, y: to.y, duration: BULLET_MS,
-      onComplete: () => { this.done(o); this.puff(LOOK.explosion, to, 0.2, 0.5, POP_MS, BOOM_TINT); }, // 수치 아님: 작은 폭발 크기
+      onComplete: () => { this.done(o); this.sprites.flash(toId); this.puff(LOOK.explosion, to, 0.2, 0.5, POP_MS, BOOM_TINT); }, // 수치 아님: 작은 폭발 크기
     });
   }
 

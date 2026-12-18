@@ -1,5 +1,5 @@
 // 시뮬 상태 ↔ id별 그림 오브젝트 동기화. 그림이 없는 대상은 만들지 않고, 씬이 도형으로 대신 그린다.
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import type { UnitCard } from '@dr/data';
 import { qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
@@ -25,7 +25,7 @@ type Pt = { x: number; y: number };
 type UnitKind = keyof typeof UNIT_SCALE;
 
 interface UnitSpr { img: Phaser.GameObjects.Image; carry: Phaser.GameObjects.Image | null; ang: number; flashUntil: number; flashing: boolean }
-interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number }
+interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean }
 interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: number; y1: number; spin: number }
 
 /** 이번 프레임에 사라진 대상과 공 착지점. Fx가 효과를 낸다. */
@@ -123,12 +123,18 @@ export class SpriteLayer {
         const base = this.image(LOOK.base[b.kind], DEPTH.base);
         const head = this.image(LOOK.head[b.kind][b.side], DEPTH.head);
         head?.setTint(SIDE_TINT[b.side]);
-        e = { base, head, ang: b.side === 0 ? 0 : Math.PI };
+        e = { base, head, ang: b.side === 0 ? 0 : Math.PI, side: b.side, flashUntil: 0, flashing: false };
         this.blds.set(b.id, e);
       }
       const sc = (b.r * 2 * BLD_FILL) / TILE_PX;
       e.base?.setPosition(b.x, b.y).setScale(sc);
       e.head?.setPosition(b.x, b.y).setScale(sc).setRotation(e.ang);
+      const fl = nowMs < e.flashUntil;
+      if (fl !== e.flashing) {
+        e.flashing = fl;
+        if (fl) { e.base?.setTintFill(0xffffff); e.head?.setTintFill(0xffffff); }
+        else { e.base?.clearTint(); e.head?.setTint(SIDE_TINT[e.side]); } // 머리는 편 색조로 복원
+      }
     }
 
     // 공
@@ -168,8 +174,9 @@ export class SpriteLayer {
     return out;
   }
 
+  /** 피격 번쩍임(유닛·건물). */
   flash(id: number): void {
-    const e = this.units.get(id);
+    const e = this.units.get(id) ?? this.blds.get(id);
     if (e) e.flashUntil = this.scene.time.now + FLASH_MS;
   }
 

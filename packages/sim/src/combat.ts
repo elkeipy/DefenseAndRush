@@ -45,6 +45,12 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
       if (u.hp <= 0) continue; // 감소로 죽으면 그 틱에 행동하지 않는다(killedBy 없음)
     }
     const step = c.speed / data.match.hz;
+    if (u.mode === 'atk' && u.route.length > 0) { // 경로 우선: 다 뛸 때까지 적을 무시한다
+      const p = u.route[0];
+      if (dist(u, p) <= step) { u.x = p.x; u.y = p.y; u.route.shift(); }
+      else moveToward(u, p, step);
+      continue;
+    }
     const enemies = s.units.filter(e => e.side !== u.side);
     let target: Target | null;
     if (u.mode === 'def') {

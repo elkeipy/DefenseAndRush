@@ -3,7 +3,7 @@ import type { RngHolder } from './rng.ts';
 
 export type Side = 0 | 1;
 export type Input =
-  | { type: 'deploy'; side: Side; card: CardKey; x: number; y: number }
+  | { type: 'deploy'; side: Side; card: CardKey; x: number; y: number; path?: { x: number; y: number }[] }
   | { type: 'switch'; side: Side; unitId: number }
   | { type: 'throw'; side: Side; angle: number; power: number };
 export type ScoreSource = 'pass' | 'run' | 'td' | 'tower';
@@ -13,6 +13,8 @@ export interface Unit {
   mode: 'def' | 'atk'; postX: number; postY: number;
   cdTicks: number; carrier: boolean; runStartYd: number; runPts: number; runYd: number; runRaw: number;
   killedBy?: Side; // 마지막 일격을 가한 쪽
+  /** 남은 경로점(절대 좌표). 공격 모드에서 다 뛸 때까지 적을 무시하고 따라간다. */
+  route: { x: number; y: number }[];
 }
 export interface Building {
   id: number; side: Side; kind: 'king' | 'tower' | 'card'; x: number; y: number; hp: number; maxHp: number;

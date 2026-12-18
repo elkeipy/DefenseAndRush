@@ -77,6 +77,7 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     s.balls = s.balls.filter(b => b !== ball);
     u.carrier = true;
     u.mode = 'atk';
+    u.route = []; // 공을 잡으면 경로는 끝
     u.runStartYd = Math.max(0, pastMidYd(data, u.side, u.y));
     u.runPts = 0; u.runYd = 0; u.runRaw = 0;
     const intercepted = u.side !== ball.side;

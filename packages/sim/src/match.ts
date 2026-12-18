@@ -1,5 +1,5 @@
 import type { CardKey, GameData } from '@dr/data';
-import { ticksOf, worldY } from './geom.ts';
+import { clamp, ticksOf, worldY } from './geom.ts';
 import { canThrow, stepBalls, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
@@ -37,8 +37,25 @@ export function createMatch(data: GameData, opts: { seed: number }): MatchState 
   return s;
 }
 
+/** 입력으로 받은 경로를 정리한다: 유한한 점만, 필드 안으로 자르고, 앞에서부터 routeMaxPts개. */
+export function cleanRoute(data: GameData, card: CardKey, path: unknown): { x: number; y: number }[] {
+  const c = data.cards[card];
+  if (c.kind !== 'unit' || !(c.routeMaxPts > 0) || !Array.isArray(path)) return [];
+  const out: { x: number; y: number }[] = [];
+  for (const p of path) {
+    if (out.length >= c.routeMaxPts) break;
+    if (typeof p !== 'object' || p === null) continue;
+    const { x, y } = p as { x: unknown; y: unknown };
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+    out.push({ x: clamp(x, 0, data.field.width), y: clamp(y, 0, data.field.height) });
+  }
+  return out;
+}
+
 /** 비용 없이 만든다. 배치와 테스트에서 쓴다. x,y는 절대 좌표. */
-export function spawnUnit(s: MatchState, data: GameData, side: Side, card: CardKey, x: number, y: number): Unit | Building {
+export function spawnUnit(
+  s: MatchState, data: GameData, side: Side, card: CardKey, x: number, y: number, route: { x: number; y: number }[] = [],
+): Unit | Building {
   if (card === 'turret') {
     const c = data.cards.turret;
     const b: Building = {
@@ -51,7 +68,7 @@ export function spawnUnit(s: MatchState, data: GameData, side: Side, card: CardK
   const c = data.cards[card];
   const u: Unit = {
     id: s.nextId++, side, card, x, y, hp: c.hp, maxHp: c.hp, mode: c.startMode, postX: x, postY: y,
-    cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0,
+    cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0, route,
   };
   s.units.push(u);
   return u;
@@ -76,7 +93,7 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     }
     if (s.elixir[input.side] < card.cost) return deny('elixir');
     s.elixir[input.side] -= card.cost;
-    const made = spawnUnit(s, data, input.side, input.card, x, y);
+    const made = spawnUnit(s, data, input.side, input.card, x, y, cleanRoute(data, input.card, input.path));
     ev.push({ type: 'deployed', side: input.side, card: input.card, id: made.id });
   } else if (input.type === 'switch') {
     const u = s.units.find(v => v.id === input.unitId);

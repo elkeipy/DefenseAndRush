@@ -105,6 +105,8 @@ await page.keyboard.press('2');
 }
 const recv = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'receiver') ?? null, 5000);
 check('deploy receiver with a route (hotkey 2 + drag)', !!recv && recv.route > 0, JSON.stringify(recv));
+await page.waitForTimeout(300); // 배치 낙하 연출이 끝난 뒤
+await shot('1c-markers'); // 역할 표식: ⬡ 수비수(공격 전환 = 노란 테두리), ▲ 리시버
 
 // 4b. 방어탑: 단축키 4 → 칸 중심(100,420)에 맞춰 놓인다
 await waitElixir(4);

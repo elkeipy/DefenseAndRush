@@ -9,12 +9,12 @@ import { aimPreview, classifyTap, onQb, releaseInput } from './input.ts';
 import { ASSETS, ASSET_BASE, LOOK } from './assets.ts';
 import { ballHeight } from './look.ts';
 import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
+import { Fx } from './fx.ts';
 
 const ARROW_PX = 70; // 수치 아님: 방향 화살표 표시 길이
 const GUIDE_STEPS = 24; // 수치 아님: 가이드 포물선 분할 수
 const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
 
-const TRACER_MS = 120;
 const PASS_HINT_DY = 24; // 수치 아님: 패스 모드 안내 문구 위치(가운데선 아래)
 const GRASS_TINT = 0xb8ccb8; // 수치 아님: 밝은 잔디를 눌러 오버레이가 잘 보이게 하는 색조
 const BADGE_PX = 10; // 수치 아님: 유닛 발밑 역할 배지 글자 크기
@@ -26,8 +26,6 @@ const COLORS = {
 };
 const BLD_ICON: Record<Building['kind'], string> = { king: '👑', tower: '🗼', card: '🏹' };
 
-interface Tracer { x1: number; y1: number; x2: number; y2: number; side: Side; ttl: number }
-
 export class FieldScene extends Phaser.Scene {
   /** 그림 아래: 잔디 줄무늬, 엔드존, 선, 캐치 영역, 공 그림자 */
   private under!: Phaser.GameObjects.Graphics;
@@ -36,12 +34,12 @@ export class FieldScene extends Phaser.Scene {
   /** 그림 위: 고리, 낙하 원, 체력 바, 조준 가이드, 게이지 */
   private g!: Phaser.GameObjects.Graphics;
   private sprites!: SpriteLayer;
+  private fx!: Fx;
   private grass: Phaser.GameObjects.TileSprite | null = null;
   private lastState: unknown = null;
   private pool: Phaser.GameObjects.Text[] = [];
   private readonly labelCache = new Map<Phaser.GameObjects.Text, { text: string; px: number; color: string }>();
   private used = 0;
-  private tracers: Tracer[] = [];
 
   private readonly controller: MatchController;
   private readonly hud: Hud;
@@ -55,6 +53,7 @@ export class FieldScene extends Phaser.Scene {
   create(): void {
     const { width: W, height: H } = this.controller.data.field;
     this.sprites = new SpriteLayer(this);
+    this.fx = new Fx(this, this.sprites);
     if (!this.sprites.missing(LOOK.grass)) this.grass = this.add.tileSprite(0, 0, W, H, LOOK.grass).setOrigin(0).setDepth(DEPTH.grass).setTint(GRASS_TINT);
     this.under = this.add.graphics().setDepth(DEPTH.under);
     this.shapes = this.add.graphics().setDepth(DEPTH.shapes);
@@ -70,14 +69,7 @@ export class FieldScene extends Phaser.Scene {
     const cancel = (): void => { this.hud.aim = null; };
     this.game.canvas.addEventListener('pointercancel', cancel);
     window.addEventListener('blur', cancel);
-    this.controller.on(ev => {
-      if (ev.type !== 'hit') return;
-      const from = this.controller.state.buildings.find(b => b.id === ev.fromId);
-      if (!from) return; // 건물 사격만 선으로 그린다
-      const to = this.controller.state.units.find(u => u.id === ev.toId)
-        ?? this.controller.state.buildings.find(b => b.id === ev.toId);
-      if (to) this.tracers.push({ x1: from.x, y1: from.y, x2: to.x, y2: to.y, side: ev.side, ttl: TRACER_MS });
-    });
+    this.controller.on(ev => this.fx.onEvent(ev, this.controller));
   }
 
   private onDown(x: number, y: number): void {
@@ -169,15 +161,15 @@ export class FieldScene extends Phaser.Scene {
     g.fillStyle(c, 1).fillRect(x - w / 2, y, w * Math.max(0, p), 3);
   }
 
-  update(_t: number, delta: number): void {
+  update(): void {
     const c = this.controller;
     const { data, state: s } = c;
     const W = data.field.width, H = data.field.height, M = mid(data);
     const g = this.g, ug = this.under, sg = this.shapes;
     g.clear(); ug.clear(); sg.clear();
     this.used = 0;
-    if (s !== this.lastState) { this.sprites.clear(); this.lastState = s; } // 다시 하기: state 객체가 바뀜
-    this.sprites.sync(c, this.time.now);
+    if (s !== this.lastState) { this.sprites.clear(); this.fx.clear(); this.lastState = s; } // 다시 하기: state 객체가 바뀜
+    this.fx.onSync(this.sprites.sync(c, this.time.now));
 
     // 필드: 잔디(그림 또는 단색) + 깎은 줄무늬 + 엔드존 + 야드선 + 가운데선
     if (!this.grass) ug.fillStyle(COLORS.grass, 1).fillRect(0, 0, W, H);
@@ -239,13 +231,6 @@ export class FieldScene extends Phaser.Scene {
       if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, card.r + 6);
       this.bar(p.x, p.y - card.r - 6, 22, u.hp / u.maxHp);
     }
-
-    // 사격선
-    for (const t of this.tracers) {
-      g.lineStyle(2, t.side === 0 ? 0x93c5fd : 0xfca5a5, t.ttl / TRACER_MS).lineBetween(t.x1, t.y1, t.x2, t.y2);
-      t.ttl -= delta;
-    }
-    this.tracers = this.tracers.filter(t => t.ttl > 0);
 
     // 공: 낙하 원(위), 그림자(아래), 공 그림 또는 타원 대체
     for (const b of s.balls) {

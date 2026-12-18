@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEFENSE &amp; RUSH — 동시 진행 시제품 (버리는 코드)</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font-sans,system-ui,'Malgun Gothic',sans-serif);color:var(--foreground,#171717);background:var(--background,#fff);font-size:14px;line-height:1.5}
+.wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.game{width:min(100%,440px)}
+.side{flex:1;min-width:260px}
+canvas{width:100%;height:auto;display:block;border-radius:8px;touch-action:none;background:#14532d}
+.top{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:var(--muted,#f1f1f1);margin-bottom:6px;font-weight:700}
+.top .me{color:#2563eb}.top .en{color:#dc2626}
+.turn{font-size:12px;text-align:center;margin-bottom:6px;padding:4px;border-radius:6px;background:var(--secondary,#eee);color:var(--secondary-foreground,#222)}
+.turn.mine{background:#fde047;color:#422006;font-weight:700}
+.elix{height:14px;background:var(--muted,#e5e5e5);border-radius:7px;overflow:hidden;margin:6px 0}
+.elix i{display:block;height:100%;background:#a855f7}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.card{appearance:none;border:2px solid var(--border,#ccc);background:var(--card,#fff);color:var(--card-foreground,#171717);border-radius:8px;padding:6px 2px;cursor:pointer;font:inherit;font-size:12px;text-align:center}
+.card b{display:block;font-size:18px}
+.card.sel{border-color:#2563eb;background:#dbeafe;color:#1e3a8a}
+.card:disabled{opacity:.4;cursor:not-allowed}
+.btn{appearance:none;border:1px solid var(--border,#ccc);background:var(--primary,#2563eb);color:var(--primary-foreground,#fff);padding:6px 14px;border-radius:8px;cursor:pointer;font:inherit}
+.box{border:1px solid var(--border,#ddd);border-radius:var(--radius,8px);padding:12px;background:var(--card,#fff);color:var(--card-foreground,#171717);margin-bottom:10px}
+.box h3{margin:0 0 6px;font-size:14px}
+.box ul{margin:0;padding-left:18px}
+#log{font-family:var(--font-mono,Consolas,monospace);font-size:12px;height:170px;overflow:auto}
+.warn{font-size:12px;color:var(--muted-foreground,#666)}
+</style>
+</head>
+<body>
+<p class="warn">⚠️ 감을 보기 위한 <b>버리는 시제품</b>입니다. 수치는 모두 가설이고, 상대는 단순 AI입니다.</p>
+<div class="wrap">
+  <div class="game">
+    <div class="top"><span class="en">상대 <span id="sEn">0</span></span><span id="clock">3:00</span><span class="me">나 <span id="sMe">0</span></span></div>
+    <div class="turn" id="turn"></div>
+    <canvas id="cv" width="440" height="720"></canvas>
+    <div class="elix"><i id="elix"></i></div>
+    <div class="cards" id="cards"></div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="btn" id="restart">다시 시작</button><span class="warn" id="elixTxt"></span></div>
+  </div>
+  <div class="side">
+    <div class="box"><h3>조작</h3>
+      <ul>
+        <li><b>카드 선택 → 내 진영(아래 절반) 탭</b>: 배치</li>
+        <li><b>내 수비수(🛡) 탭</b>: 공격 전환 (되돌릴 수 없음)</li>
+        <li><b>패스 가능(노란 표시)일 때</b>: 던질 방향을 <b>누른 채 유지</b> → 오른쪽 파워 게이지가 차오름(끝까지 차면 다시 내려감) → <b>떼는 순간</b> 게이지만큼 날아감. 마우스는 방향만, 거리는 게이지로 결정</li>
+        <li>점선 포물선과 원 = 현재 게이지로 던졌을 때의 궤적과 도착 위치</li>
+        <li>공을 던지면 <b>각 유닛의 캐치 영역</b>과 공의 낙하 원이 표시됨(받으면 사라짐). 캐치 영역이 낙하 원에 닿으면 캐치 가능</li>
+        <li>캐치 영역: 리시버 넓음 · 수비수 보통 · 라인맨 좁음. 둘 다 닿으면 <b>리시버 우선</b>, 같은 역할이면 더 가까운 쪽. <b>상대가 잡으면 가로채기 → 바로 역습</b></li>
+        <li>아무도 못 잡으면 공이 <b>3번까지 무작위로 튐</b>. 튄 공을 잡아도 인정</li>
+      </ul></div>
+    <div class="box"><h3>점수 (가설)</h3>
+      <ul>
+        <li>패스 거리 0.5점/야드(쿼터백부터) + 전진 1점/야드(<b>가운데선을 넘은 뒤부터만</b>)</li>
+        <li>터치다운(상대 끝선) +20 · 방어탑 파괴 +15 · 본진 파괴 = 즉시 승리</li>
+        <li>3분 후 점수 높은 쪽 승리</li>
+        <li><b>패스 충전</b>: 30초마다 충전 → 10초 안에 아무 때나 던지기(엘릭서 3). 놓치면 25초 재충전</li>
+        <li>🚀 40야드 이상 패스 ×1.3 · 🔥 마지막 30초 패스·전진·터치다운 ×2</li>
+      </ul></div>
+    <div class="box"><h3>기록</h3><div id="log"></div></div>
+  </div>
+</div>
+<script>
+(function(){
+/* ===== 조정 가능한 값 (가설) ===== */
+const CFG={match:180,
+  passCharge:30,passWindow:10,passRecharge:25,passCost:3, // 패스 충전 30초 → 10초 안에 던지기, 놓치면 25초 재충전, 엘릭서 3 소모
+  longYd:40,longMul:1.3,bounces:3,finalT:30,finalMul:2,              // 40야드 이상 패스 ×1.3, 못 잡은 공은 3번 튐, 마지막 30초 패스 관련 점수 ×2
+  elixStart:5,elixRegen:1.4,elixMax:10,yd:7.2, // 720px = 100야드
+  passYdPt:.5,runYdPt:1,td:20,towerPt:15,fallR:14, // 공의 낙하 원 반경(px)
+  aiThink:.6,
+  gaugeTime:1.0,pingPong:true,minThrow:60,maxThrow:620}; // 게이지: 가득 차는 시간(초), 왕복 여부, 최소/최대 비거리(px)
+const CARDS={
+  lb:{n:'수비수',ic:'🛡',c:3,hp:420,sp:38,dmg:34,rate:.9,rng:24,aggro:105,leash:140,slow:.6,mode:'def',r:11,catchR:17,catchRank:1},
+  wr:{n:'리시버',ic:'🏃',c:3,hp:170,sp:66,dmg:16,rate:.8,rng:22,aggro:70,slow:.8,mode:'atk',r:9,catchR:24,catchRank:2},
+  tk:{n:'라인맨',ic:'🦬',c:5,hp:950,sp:26,dmg:55,rate:1.2,rng:26,aggro:70,slow:.45,mode:'atk',r:14,bldx:2,catchR:16,catchRank:1},
+  tw:{n:'방어탑',ic:'🏹',c:4,bld:true,hp:650,rng:125,dmg:32,rate:1,decay:9,r:14}};
+const W=440,H=720,MID=H/2;
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let G,sel=null,aim=null,last=performance.now();
+const log=m=>{$('log').innerHTML='<div>'+fmt(G.t)+' '+m+'</div>'+$('log').innerHTML};
+const fmt=t=>{const r=Math.max(0,CFG.match-t);return Math.floor(r/60)+':'+String(Math.floor(r%60)).padStart(2,'0')};
+const dir=s=>s===0?-1:1; // 0=나(아래→위), 1=상대(위→아래)
+const enemyEnd=s=>s===0?12:H-12;
+const mirrorY=(s,y)=>s===0?y:H-y;
+
+function newGame(){
+  G={t:0,score:[0,0],elix:[CFG.elixStart,CFG.elixStart],units:[],blds:[],balls:[],fx:[],over:null,finalOn:false,
+     pass:[0,1].map(()=>({ch:0,need:CFG.passCharge,win:null})),aiCd:0,aiWinAt:0};
+  [0,1].forEach(s=>{
+    G.blds.push({s,k:'king',x:W/2,y:mirrorY(s,668),hp:2400,m:2400,rng:140,dmg:40,rate:1,cd:0,r:24});
+    G.blds.push({s,k:'tower',x:90,y:mirrorY(s,600),hp:1300,m:1300,rng:135,dmg:34,rate:1,cd:0,r:18});
+    G.blds.push({s,k:'tower',x:W-90,y:mirrorY(s,600),hp:1300,m:1300,rng:135,dmg:34,rate:1,cd:0,r:18});
+  });
+  sel=null;$('log').innerHTML='';drawCards();log('경기 시작 — 패스는 30초 충전 후 10초 안에');
+}
+function drawCards(){
+  const el=$('cards');el.innerHTML='';
+  Object.entries(CARDS).forEach(([k,c])=>{const b=document.createElement('button');b.className='card'+(sel===k?' sel':'');
+    b.innerHTML='<b>'+c.ic+'</b>'+c.n+'<br>💧'+c.c;b.disabled=G&&G.elix[0]<c.c;b.dataset.k=k;
+    b.onclick=()=>{sel=sel===k?null:k;drawCards()};el.appendChild(b)});
+}
+function spawn(s,k,x,y){
+  const c=CARDS[k];if(G.elix[s]<c.c)return false;G.elix[s]-=c.c;
+  if(c.bld)G.blds.push({s,k:'built',x,y,hp:c.hp,m:c.hp,rng:c.rng,dmg:c.dmg,rate:c.rate,cd:0,r:c.r,decay:c.decay});
+  else G.units.push({s,k,x,y,hp:c.hp,m:c.hp,mode:c.mode,post:{x,y},cd:0,carrier:false});
+  return true;
+}
+const d2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function nearest(list,p,maxD,filter){let best=null,bd=maxD;list.forEach(o=>{if(o.hp<=0||(filter&&!filter(o)))return;const d=d2(o,p);if(d<bd){bd=d;best=o}});return best}
+
+/* ===== 입력 ===== */
+cv.addEventListener('pointerdown',e=>{
+  if(G.over)return;
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+  if(sel){ // 배치
+    if(y<MID+10){log('내 진영(아래 절반)에만 배치할 수 있습니다');return}
+    if(spawn(0,sel,x,Math.min(y,H-40)))log(CARDS[sel].n+' 배치');else log('엘릭서 부족');
+    sel=null;drawCards();return;
+  }
+  const u=nearest(G.units,{x,y},26,o=>o.s===0&&o.mode==='def');
+  if(u){u.mode='atk';log('수비수 → 공격 전환');return}
+  if(canThrow(0)){aim={x,y,t:0};if(cv.setPointerCapture)cv.setPointerCapture(e.pointerId);return}
+  const p=G.pass[0];if(p.win==null)log('패스 충전 중 ('+Math.ceil(p.need-p.ch)+'초 남음)');else if(G.elix[0]<CFG.passCost)log('패스에 엘릭서 '+CFG.passCost+' 필요');
+});
+/* 패스 조준: 누르는 동안 게이지, 포인터 위치 = 방향만, 놓으면 게이지 비율로 비거리 결정 */
+const ptr=e=>{const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
+cv.addEventListener('pointermove',e=>{if(aim){const p=ptr(e);aim.x=p.x;aim.y=p.y}});
+cv.addEventListener('pointerup',()=>{if(!aim)return;const a=aim;aim=null;if(G.over||!canThrow(0))return;
+  const q=qb(0),ang=Math.atan2(a.y-q.y,a.x-q.x),g=gauge(a.t);throwDir(0,ang,CFG.minThrow+(CFG.maxThrow-CFG.minThrow)*g,g)});
+cv.addEventListener('pointercancel',()=>{aim=null});
+function gauge(t){const p=t/CFG.gaugeTime;return CFG.pingPong?1-Math.abs((p%2)-1):Math.min(1,p)}
+function throwDir(s,ang,dist,g){const q=qb(s);throwBall(s,q.x+Math.cos(ang)*dist,q.y+Math.sin(ang)*dist,g)}
+function canThrow(s){return G.pass[s].win!=null&&G.elix[s]>=CFG.passCost&&!G.balls.some(b=>b.s===s)}
+const fmul=()=>G.t>=CFG.match-CFG.finalT?CFG.finalMul:1;
+function qb(s){return {x:W/2,y:mirrorY(s,706)}}
+function throwBall(s,x,y,g){
+  const q=qb(s),dist=Math.min(CFG.maxThrow,Math.hypot(x-q.x,y-q.y)),a=Math.atan2(y-q.y,x-q.x);
+  const tx=q.x+Math.cos(a)*dist,ty=q.y+Math.sin(a)*dist;
+  G.balls.push({s,x0:q.x,y0:q.y,x1:tx,y1:ty,t:0,T:.45+dist/480,bounce:0,arc:40,qy:q.y});G.elix[s]-=CFG.passCost;G.pass[s]={ch:0,need:CFG.passCharge,win:null};
+  log((s===0?'내':'상대')+' 쿼터백 패스!'+(g!=null?' (파워 '+Math.round(g*100)+'%)':''));
+}
+const pastMid=u=>(u.s===0?MID-u.y:u.y-MID)/CFG.yd; // 가운데선을 넘은 야드(음수면 자기 진영)
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function landBall(b){
+  const p={x:b.x1,y:b.y1};
+  const c=G.units.filter(o=>o.hp>0&&!o.carrier&&d2(o,p)<=CFG.fallR+CARDS[o.k].catchR)
+    .sort((a,b2)=>CARDS[b2.k].catchRank-CARDS[a.k].catchRank||d2(a,p)-d2(b2,p))[0];
+  G.fx.push({t:.4,x:p.x,y:p.y,c:'#fde047',r:CFG.fallR});
+  if(c){catchBall(c,b);return}
+  if(b.bounce<CFG.bounces){const a=Math.random()*Math.PI*2,dd=[55,38,24][b.bounce];
+    G.balls.push({s:b.s,x0:p.x,y0:p.y,x1:clamp(p.x+Math.cos(a)*dd,10,W-10),y1:clamp(p.y+Math.sin(a)*dd,15,H-15),t:0,T:[.38,.3,.22][b.bounce],bounce:b.bounce+1,arc:[16,9,5][b.bounce],qy:b.qy});
+    if(b.bounce===0)log('공이 튀었다! (3번까지)');return}
+  log('패스 실패 — 공이 멈춤');
+}
+function catchBall(u,b){
+  u.carrier=true;u.mode='atk';u.catchY=u.y;u.runPts=0;u.runStart=Math.max(0,pastMid(u));
+  const bt=b.bounce?' (튄 공)':'';
+  if(u.s!==b.s){log('🛑 가로채기'+bt+'! '+(u.s===0?'내':'상대')+' 유닛이 공을 잡고 역습');return}
+  const yds=Math.max(0,(b.qy-u.y)*dir(b.s)*-1)/CFG.yd;
+  const long=yds>=CFG.longYd,m=(long?CFG.longMul:1)*fmul(),pts=Math.round(yds*CFG.passYdPt*m);G.score[b.s]+=pts;
+  log('🏈 캐치'+bt+'! 패스 '+yds.toFixed(0)+'야드'+(long?' 🚀장거리×'+CFG.longMul:'')+(fmul()>1?' 🔥×'+CFG.finalMul:'')+' → +'+pts+'점');
+}
+
+/* ===== 업데이트 ===== */
+function update(dt){
+  if(G.over)return;
+  G.t+=dt;
+  for(const s of [0,1])G.elix[s]=Math.min(CFG.elixMax,G.elix[s]+dt/CFG.elixRegen);
+  // 패스 충전 / 던질 수 있는 창
+  if(!G.finalOn&&G.t>=CFG.match-CFG.finalT){G.finalOn=true;log('🔥 마지막 30초 — 패스 점수 2배!')}
+  G.pass.forEach((p,s)=>{
+    if(p.win==null){p.ch+=dt;if(p.ch>=p.need){p.win=CFG.passWindow;if(s===1)G.aiWinAt=1+Math.random()*8;if(s===0)log('🏈 패스 가능! 10초 안에 던지세요')}}
+    else{p.win-=dt;if(p.win<=0){G.pass[s]={ch:0,need:CFG.passRecharge,win:null};if(s===0)aim=null;log((s===0?'내':'상대')+' 패스 기회 놓침 — '+CFG.passRecharge+'초 재충전')}}});
+  G.balls.forEach(b=>{b.t+=dt;if(b.t>=b.T){b.done=true;landBall(b)}});G.balls=G.balls.filter(b=>!b.done);
+  if(aim)aim.t+=dt;
+  ai(dt);
+  // 유닛
+  G.units.forEach(u=>{if(u.hp<=0)return;const c=CARDS[u.k];u.cd-=dt;
+    if(u.carrier){ // 볼 캐리어: 느려진 채 상대 끝선으로 직진
+      const ny=u.y+dir(u.s)*c.sp*c.slow*dt;u.y=ny;
+      const run=Math.floor(Math.max(0,pastMid(u)-u.runStart)*CFG.runYdPt);
+      if(run>u.runPts){G.score[u.s]+=(run-u.runPts)*fmul();u.runPts=run}
+      if((u.s===0&&u.y<=enemyEnd(0))||(u.s===1&&u.y>=enemyEnd(1))){const tp=CFG.td*fmul();G.score[u.s]+=tp;u.carrier=false;log('🎉 '+(u.s===0?'내':'상대')+' 터치다운! +'+tp);u.y=u.s===0?enemyEnd(0)+30:enemyEnd(1)-30}
+      return;}
+    let tgt=null;
+    if(u.mode==='def'){
+      tgt=nearest(G.units,u,c.aggro,o=>o.s!==u.s&&d2(o,u.post)<c.leash);
+      if(!tgt){const dp=d2(u,u.post);if(dp>4){u.x+=(u.post.x-u.x)/dp*c.sp*dt;u.y+=(u.post.y-u.y)/dp*c.sp*dt}return}
+    }else{
+      tgt=nearest(G.units,u,c.aggro,o=>o.s!==u.s)||nearest(G.blds,u,9999,o=>o.s!==u.s);
+    }
+    if(!tgt)return;
+    const d=d2(u,tgt),reach=c.rng+(tgt.r||0);
+    if(d>reach){u.x+=(tgt.x-u.x)/d*c.sp*dt;u.y+=(tgt.y-u.y)/d*c.sp*dt}
+    else if(u.cd<=0){u.cd=c.rate;const dm=c.dmg*(tgt.k&&CARDS[u.k].bldx&&!CARDS[tgt.k]?CARDS[u.k].bldx:1);hit(tgt,dm,u.s)}
+  });
+  // 건물
+  G.blds.forEach(b=>{if(b.hp<=0)return;if(b.decay){b.hp-=b.decay*dt;if(b.hp<=0)return}
+    b.cd-=dt;if(b.cd>0)return;const t=nearest(G.units,b,b.rng,o=>o.s!==b.s);if(!t)return;b.cd=b.rate;hit(t,b.dmg,b.s);
+    G.fx.push({t:.12,x1:b.x,y1:b.y,x2:t.x,y2:t.y,c:b.s===0?'#93c5fd':'#fca5a5'})});
+  G.units=G.units.filter(u=>{if(u.hp>0)return true;if(u.carrier)log((u.s===0?'내':'상대')+' 볼 캐리어 태클됨 (전진 '+u.runPts+'점)');return false});
+  G.blds=G.blds.filter(b=>b.hp>0);
+  G.fx.forEach(f=>f.t-=dt);G.fx=G.fx.filter(f=>f.t>0);
+  if(G.t>=CFG.match)endGame(G.score[0]>G.score[1]?0:G.score[1]>G.score[0]?1:-1,'시간 종료');
+}
+function hit(t,dm,by){
+  const wasAlive=t.hp>0;t.hp-=dm;
+  if(wasAlive&&t.hp<=0&&(t.k==='tower'||t.k==='king')){
+    if(t.k==='king'){endGame(by,'본진 파괴');return}
+    G.score[by]+=CFG.towerPt;log('💥 '+(by===0?'내가':'상대가')+' 방어탑 파괴 +'+CFG.towerPt);
+  }
+}
+function endGame(w,why){if(G.over)return;G.over={w,why};log('경기 종료 — '+why)}
+
+/* ===== 상대 AI (단순) ===== */
+function ai(dt){
+  G.aiCd-=dt;
+  if(G.aiCd<=0){G.aiCd=CFG.aiThink;
+    const myAtk=G.units.filter(u=>u.s===0&&u.mode==='atk'&&u.y<MID+60).length;
+    const pool=myAtk>=2?['lb','tw','lb','tk']:['wr','tk','lb','wr','tw'];
+    const k=pool[Math.floor(Math.random()*pool.length)];
+    if(G.elix[1]>=CARDS[k].c&&Math.random()<.5){
+      const x=40+Math.random()*(W-80),y=CARDS[k].mode==='atk'?300+Math.random()*40:150+Math.random()*150;spawn(1,k,x,y)}
+    const defs=G.units.filter(u=>u.s===1&&u.mode==='def');
+    if(defs.length>=2&&Math.random()<.08){defs[0].mode='atk'}
+  }
+  if(canThrow(1)&&CFG.passWindow-G.pass[1].win>=G.aiWinAt){
+    const rs=G.units.filter(u=>u.s===1&&u.mode==='atk'&&!u.carrier).sort((a,b)=>b.y-a.y);
+    if(rs.length){const r=rs[0],c=CARDS[r.k],q=qb(1),T=.45+Math.hypot(r.x-q.x,r.y-q.y)/480;
+      // 이동 방향 예측(대략 아래쪽)
+      const tx=r.x,ty=r.y+c.sp*T*.8,ang=Math.atan2(ty-q.y,tx-q.x)+(Math.random()-.5)*.08,dist=Math.hypot(tx-q.x,ty-q.y)*(1+(Math.random()-.5)*.22);
+      throwDir(1,ang,Math.max(CFG.minThrow,Math.min(CFG.maxThrow,dist)))}
+    else G.aiWinAt+=1;
+  }
+}
+
+/* ===== 그리기 ===== */
+function draw(){
+  ctx.fillStyle='#166534';ctx.fillRect(0,0,W,H);
+  for(let i=0;i<10;i++){if(i%2){ctx.fillStyle='#15803d';ctx.fillRect(0,i*72,W,72)}}
+  ctx.fillStyle='#7f1d1d99';ctx.fillRect(0,0,W,12);ctx.fillStyle='#1e3a8a99';ctx.fillRect(0,H-12,W,12);
+  ctx.strokeStyle='#ffffff44';for(let i=1;i<10;i++){ctx.beginPath();ctx.moveTo(0,i*72);ctx.lineTo(W,i*72);ctx.stroke()}
+  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,MID);ctx.lineTo(W,MID);ctx.stroke();ctx.lineWidth=1;
+  if(sel){ctx.fillStyle='#3b82f622';ctx.fillRect(0,MID+10,W,H-MID-10)}
+  // 쿼터백
+  [0,1].forEach(s=>{const q=qb(s),on=G.pass[s].win!=null;ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fillStyle=on?'#fde047':'#9ca3af';ctx.fill();ctx.fillStyle='#000';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('QB',q.x,q.y)});
+  // 건물
+  G.blds.forEach(b=>{ctx.fillStyle=b.s===0?(b.k==='built'?'#60a5fa':'#2563eb'):(b.k==='built'?'#f87171':'#dc2626');
+    ctx.fillRect(b.x-b.r,b.y-b.r,b.r*2,b.r*2);ctx.fillStyle='#fff';ctx.font=(b.k==='king'?'18':'13')+'px sans-serif';ctx.fillText(b.k==='king'?'👑':b.k==='tower'?'🗼':'🏹',b.x,b.y+1);
+    bar(b.x,b.y-b.r-6,b.r*2,b.hp/b.m)});
+  // 공이 떠 있는 동안 캐치 영역 표시 (받거나 멈추면 사라짐)
+  if(G.balls.length)G.units.forEach(u=>{if(u.carrier)return;const c=CARDS[u.k];ctx.beginPath();ctx.arc(u.x,u.y,c.catchR,0,7);
+    ctx.fillStyle=u.s===0?'#93c5fd33':'#fca5a533';ctx.fill();ctx.strokeStyle=u.s===0?'#93c5fdaa':'#fca5a5aa';ctx.stroke()});
+  // 유닛
+  G.units.forEach(u=>{const c=CARDS[u.k];
+    if(u.carrier){ctx.beginPath();ctx.arc(u.x,u.y,c.r+6,0,7);ctx.strokeStyle='#fde047';ctx.lineWidth=3;ctx.stroke();ctx.lineWidth=1}
+    ctx.beginPath();ctx.arc(u.x,u.y,c.r,0,7);ctx.fillStyle=u.s===0?'#3b82f6':'#ef4444';ctx.fill();
+    ctx.strokeStyle=u.mode==='def'?'#fff':'#111';ctx.lineWidth=u.mode==='def'?3:1;ctx.stroke();ctx.lineWidth=1;
+    ctx.font=(c.r+2)+'px sans-serif';ctx.fillText(u.carrier?'🏈':c.ic,u.x,u.y+1);bar(u.x,u.y-c.r-6,22,u.hp/u.m)});
+  // 이펙트
+  G.fx.forEach(f=>{if(f.r){ctx.strokeStyle=f.c;ctx.globalAlpha=f.t/.6;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.stroke();ctx.globalAlpha=1}
+    else{ctx.strokeStyle=f.c;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(f.x1,f.y1);ctx.lineTo(f.x2,f.y2);ctx.stroke();ctx.lineWidth=1}});
+  // 공
+  G.balls.forEach(b=>{const p=b.t/b.T,x=b.x0+(b.x1-b.x0)*p,y=b.y0+(b.y1-b.y0)*p,h=Math.sin(p*Math.PI);
+    ctx.strokeStyle=b.s===0?'#fde047aa':'#fca5a5aa';ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(b.x1,b.y1,CFG.fallR,0,7);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(x,y,6,3,0,0,7);ctx.fill();
+    ctx.fillStyle='#92400e';ctx.beginPath();ctx.ellipse(x,y-h*b.arc,7+h*b.arc/10,4+h*b.arc/20,-.6,0,7);ctx.fill();
+  });
+  if(aim&&!G.over){const q=qb(0),ang=Math.atan2(aim.y-q.y,aim.x-q.x),g=gauge(aim.t);
+    const dist=CFG.minThrow+(CFG.maxThrow-CFG.minThrow)*g,lx=q.x+Math.cos(ang)*dist,ly=q.y+Math.sin(ang)*dist;
+    ctx.strokeStyle='#ffffffcc';ctx.setLineDash([5,5]);ctx.beginPath();
+    for(let i=0;i<=24;i++){const p=i/24;const px=q.x+(lx-q.x)*p,py=q.y+(ly-q.y)*p-Math.sin(p*Math.PI)*40;i?ctx.lineTo(px,py):ctx.moveTo(px,py)}
+    ctx.stroke();ctx.beginPath();ctx.arc(lx,ly,CFG.fallR,0,7);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#fde04755';ctx.beginPath();ctx.arc(lx,ly,CFG.fallR,0,7);ctx.fill();
+    ctx.strokeStyle='#fde047';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(q.x+Math.cos(ang)*70,q.y+Math.sin(ang)*70);ctx.stroke();
+    ctx.beginPath();ctx.arc(q.x+Math.cos(ang)*70,q.y+Math.sin(ang)*70,5,0,7);ctx.fillStyle='#fde047';ctx.fill();ctx.lineWidth=1;
+    const gx=W-26,gy=MID+40,gh=H-MID-90;ctx.fillStyle='#000a';ctx.fillRect(gx,gy,16,gh);
+    ctx.fillStyle=g>.85?'#ef4444':g>.5?'#facc15':'#4ade80';ctx.fillRect(gx,gy+gh*(1-g),16,gh*g);
+    ctx.strokeStyle='#fff';ctx.strokeRect(gx,gy,16,gh);ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.fillText('파워',gx+8,gy-8)}
+  if(G.over){ctx.fillStyle='#000b';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 28px sans-serif';
+    ctx.fillText(G.over.w===0?'🏆 승리!':G.over.w===1?'패배':'무승부',W/2,H/2-20);ctx.font='15px sans-serif';ctx.fillText(G.over.why+'  ·  '+G.score[0]+' : '+G.score[1],W/2,H/2+14)}
+  // HUD
+  $('sMe').textContent=G.score[0];$('sEn').textContent=G.score[1];$('clock').textContent=fmt(G.t);
+  $('elix').style.width=(G.elix[0]/CFG.elixMax*100)+'%';$('elixTxt').textContent='엘릭서 '+G.elix[0].toFixed(1)+' / 10';
+  const st=p=>p.win!=null?'🏈 '+Math.ceil(p.win)+'초 안에!':'충전 '+Math.ceil(p.need-p.ch)+'초',me=G.pass[0],t=$('turn');
+  t.className='turn'+(me.win!=null?' mine':'');
+  t.textContent=(me.win!=null?(G.elix[0]>=CFG.passCost?'🏈 패스 가능! 꾹 눌렀다 떼세요 · '+Math.ceil(me.win)+'초 남음':'🏈 패스 가능 — 엘릭서 '+CFG.passCost+' 필요 · '+Math.ceil(me.win)+'초 남음'):'내 패스 충전 '+Math.ceil(me.need-me.ch)+'초')+'  |  상대: '+st(G.pass[1])+(G.finalOn?'  |  🔥 패스 점수 ×2':'');
+  $('clock').textContent=fmt(G.t)+(G.finalOn?' 🔥':'');
+  document.querySelectorAll('#cards .card').forEach(b=>b.disabled=G.elix[0]<CARDS[b.dataset.k].c);
+}
+function bar(x,y,w,p){ctx.fillStyle='#0009';ctx.fillRect(x-w/2,y,w,3);ctx.fillStyle=p>.5?'#4ade80':p>.25?'#facc15':'#f87171';ctx.fillRect(x-w/2,y,w*Math.max(0,p),3)}
+function step(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(step)}
+$('restart').onclick=newGame;
+newGame();requestAnimationFrame(step);
+window.__G=()=>G; // 테스트용
+})();
+</script>
+</body>
+</html>

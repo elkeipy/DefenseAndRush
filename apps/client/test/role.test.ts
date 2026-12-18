@@ -13,7 +13,7 @@ function fakeScene() {
   return {
     keys,
     time: { now: 0 },
-    textures: { exists: () => true },
+    textures: { exists: (k: string) => !k.startsWith('ch_') }, // 탑다운 그림 경로를 검사한다(캐릭터 시트는 charsprite.test)
     add: { image: (_x: number, _y: number, key: string) => { keys.push(key); return stub(); } },
     tweens: { add: () => {}, killTweensOf: () => {} },
   };

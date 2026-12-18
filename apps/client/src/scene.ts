@@ -6,7 +6,8 @@ import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Building, t
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, type RouteDraw } from './input.ts';
-import { ASSETS, ASSET_BASE, LOOK } from './assets.ts';
+import { ASSETS, ASSET_BASE, LOOK, charKey } from './assets.ts';
+import { CHAR } from './chars.ts';
 import { ballHeight, markerPoints, type RoleKind } from './look.ts';
 import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
 import { Fx } from './fx.ts';
@@ -57,6 +58,10 @@ export class FieldScene extends Phaser.Scene {
 
   preload(): void {
     for (const a of ASSETS) this.load.image(a.key, ASSET_BASE + a.file);
+    // 쿼터뷰 캐릭터 시트(팀 0, 1). 실패하면 SpriteLayer가 탑다운 그림으로 대체한다.
+    for (const [ch, files] of Object.entries(CHAR.sheets)) {
+      files.forEach((file, side) => this.load.spritesheet(charKey(ch, side as Side), 'assets/' + file, { frameWidth: CHAR.framePx, frameHeight: CHAR.framePx }));
+    }
   }
 
   create(): void {
@@ -321,7 +326,7 @@ export class FieldScene extends Phaser.Scene {
       }
       if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, card.r + 2);
       if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, card.r + 6);
-      this.bar(p.x, p.y - card.r - 6, 22, u.hp / u.maxHp);
+      this.bar(p.x, (this.sprites.topY(u.id) ?? p.y - card.r) - 6, 22, u.hp / u.maxHp); // 캐릭터면 머리 위
     }
 
     // 공: 낙하 원(위), 그림자(아래), 공 그림 또는 타원 대체

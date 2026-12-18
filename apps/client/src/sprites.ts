@@ -3,7 +3,8 @@ import type Phaser from 'phaser';
 import type { CardKey, UnitCard } from '@dr/data';
 import { qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
-import { LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, playerKey } from './assets.ts';
+import { LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
+import { CHAR, charFor, dirFrame, frameIndex, pickAnim, type CharAnim } from './chars.ts';
 import { decay, dropIn, pulse, sway } from './anim.ts';
 import { ballHeight, ballScale, diffIds, facing, resolveTexture, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
 
@@ -25,7 +26,13 @@ const DROP_PX = 18; // 수치 아님: 배치 낙하 시작 높이
 const LUNGE_PX = 5; // 수치 아님: 근접 공격 찌르기 거리
 const KNOCK_PX = 6; // 수치 아님: 맞고 밀려나는 거리
 const JUMP_SCALE = 0.35; // 수치 아님: 캐치 점프 배율 증가분
-const SWAY_RAD = 0.12; // 수치 아님: 달릴 때 좌우 흔들림 각도
+const SWAY_RAD = 0.12; // 수치 아님: 달릴 때 좌우 흔들림 각도(탑다운 그림 전용)
+/** 캐릭터 시트 역할 배율(72px 프레임, 캐릭터 키 약 45px 기준). */
+const CHAR_SCALE: Record<UnitKind, number> = { receiver: 0.95, guard: 1.0, lineman: 1.25 }; // 수치 아님: 화면 키 약 43/45/56px
+const QB_CHAR_SCALE = 1.0; // 수치 아님: QB 캐릭터 배율
+const DEPTH_SPREAD = 0.05; // 수치 아님: 화면 아래일수록 앞에 그리는 깊이 폭(unit~shapes 사이)
+const CHEST = 0.3; // 수치 아님: 공 든 높이 = 프레임 높이 × 배율 × 이 값(발 위)
+const HEAD = 0.66; // 수치 아님: 머리 꼭대기 높이 = 프레임 높이 × 배율 × 이 값(발 위)
 
 /** 움직임 연출 시간(ms). 테스트와 Fx가 함께 쓴다. */
 export const MOTION = {
@@ -40,17 +47,21 @@ type Pt = { x: number; y: number };
 type UnitKind = keyof typeof UNIT_SCALE;
 
 interface Push { at: number; dx: number; dy: number }
+type Shot = { anim: CharAnim; startMs: number };
 interface UnitSpr {
   img: Phaser.GameObjects.Image; carry: Phaser.GameObjects.Image | null; ang: number; flashUntil: number; flashing: boolean;
   born: number; scale: number; rot: number; lunge: Push | null; knock: Push | null; jumpAt: number | null; trailAt: number;
+  /** 캐릭터 시트로 그리면 그 텍스처 키, 탑다운 그림이면 null */
+  char: string | null; shot: Shot | null; dir: number; flip: boolean; top: number; side: Side;
 }
+interface QbSpr { img: Phaser.GameObjects.Image; char: boolean; shot: Shot | null }
 interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean }
 interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: number; y1: number; spin: number }
 
 /** 이번 프레임에 사라진 대상과 공 착지점. Fx가 효과를 낸다. */
 export interface SyncResult {
   /** 사라진 유닛: 마지막 위치·그림 키·회전·배율(쓰러지는 잔상용) */
-  removedUnits: (Pt & { key: string; ang: number; scale: number })[];
+  removedUnits: (Pt & { key: string; ang: number; scale: number; char?: string; side: Side; dir: number; flip: boolean })[];
   /** 이번 프레임에 그림이 생긴 유닛 위치(배치 먼지) */
   spawned: Pt[];
   /** 달리는 리시버의 발밑 먼지 자국 */
@@ -65,7 +76,7 @@ export class SpriteLayer {
   private blds = new Map<number, BldSpr>();
   private balls = new Map<number, BallSpr>();
   private last = new Map<number, Pt & { kind?: Building['kind'] }>();
-  private qb: (Phaser.GameObjects.Image | null)[] = [];
+  private qb: (QbSpr | null)[] = [];
   private readonly missingCache = new Map<string, boolean>();
 
   constructor(scene: Phaser.Scene) { this.scene = scene; }
@@ -104,7 +115,7 @@ export class SpriteLayer {
       e.img.destroy(); e.carry?.destroy();
       this.units.delete(id);
       const lp = this.last.get(id);
-      if (lp) out.removedUnits.push({ x: lp.x, y: lp.y, key: e.img.texture.key, ang: e.rot, scale: e.scale });
+      if (lp) out.removedUnits.push({ x: lp.x, y: lp.y, key: e.img.texture.key, ang: e.rot, scale: e.scale, char: e.char ?? undefined, side: e.side, dir: e.dir, flip: e.flip });
       this.last.delete(id);
     }
     for (const u of s.units) {
@@ -112,9 +123,12 @@ export class SpriteLayer {
       this.last.set(u.id, p);
       let e = this.units.get(u.id);
       if (!e) {
-        const img = this.image(this.unitKey(u.id, u.side, u.card), DEPTH.unit);
+        const ck = u.card in CHAR_SCALE ? charKey(charFor(u.card as UnitKind, u.id), u.side) : null;
+        const char = ck && !this.missing(ck) ? ck : null; // 시트가 없으면 탑다운 그림 → 도형
+        const img = char ? this.image(char, DEPTH.unit) : this.image(this.unitKey(u.id, u.side, u.card), DEPTH.unit);
         if (!img) continue; // 도형 대체
-        e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false, born: nowMs, scale: 1, rot: 0, lunge: null, knock: null, jumpAt: null, trailAt: nowMs };
+        if (char) img.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx);
+        e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false, born: nowMs, scale: 1, rot: 0, lunge: null, knock: null, jumpAt: null, trailAt: nowMs, char, shot: null, dir: 0, flip: false, top: 0, side: u.side };
         this.units.set(u.id, e);
         out.spawned.push({ x: p.x, y: p.y });
       }
@@ -127,11 +141,28 @@ export class SpriteLayer {
       const phase = nowMs + u.id * 97; // 수치 아님: 유닛마다 걸음 위상 어긋내기
       const drop = dropIn((nowMs - e.born) / MOTION.DROP_MS);
       const jump = e.jumpAt === null ? 0 : pulse((nowMs - e.jumpAt) / MOTION.JUMP_MS);
-      const sc = (UNIT_SCALE[kind] ?? 1) * UNIT_SPRITE_BASE * (def?.scale ?? 1) * (1 + walkBob(phase, running, BOB_AMP, BOB_MS)) * drop.scale * (1 + jump * JUMP_SCALE);
-      e.scale = sc;
       const off = this.offset(e, nowMs);
-      e.rot = e.ang + (def?.rotOffset ?? 0) + sway(phase, running, SWAY_RAD, BOB_MS);
-      e.img.setPosition(p.x + off.x, p.y + off.y - drop.lift * DROP_PX).setRotation(e.rot).setScale(sc);
+      if (e.char) {
+        // 쿼터뷰 캐릭터: 회전 대신 방향 프레임, 발밑 기준, 화면 아래일수록 앞
+        const sc = CHAR_SCALE[kind] * drop.scale * (1 + jump * JUMP_SCALE);
+        e.scale = sc;
+        e.rot = 0;
+        const df = dirFrame(e.ang);
+        e.dir = df.dir; e.flip = df.flip;
+        if (e.shot && pickAnim(running, e.shot, nowMs) !== e.shot) e.shot = null; // 한 번 재생이 끝남
+        const a = pickAnim(running, e.shot, nowMs);
+        const t = e.shot ? nowMs : nowMs + u.id * 97; // 수치 아님: 반복 동작만 유닛마다 위상 어긋내기
+        const y = p.y + off.y - drop.lift * DROP_PX;
+        e.top = y - CHAR.framePx * sc * HEAD;
+        e.img.setPosition(p.x + off.x, y).setScale(sc).setFlipX(df.flip)
+          .setFrame(frameIndex(a.anim, df.dir, a.startMs, t))
+          .setDepth(DEPTH.unit + (p.y / data.field.height) * DEPTH_SPREAD);
+      } else {
+        const sc = (UNIT_SCALE[kind] ?? 1) * UNIT_SPRITE_BASE * (def?.scale ?? 1) * (1 + walkBob(phase, running, BOB_AMP, BOB_MS)) * drop.scale * (1 + jump * JUMP_SCALE);
+        e.scale = sc;
+        e.rot = e.ang + (def?.rotOffset ?? 0) + sway(phase, running, SWAY_RAD, BOB_MS);
+        e.img.setPosition(p.x + off.x, p.y + off.y - drop.lift * DROP_PX).setRotation(e.rot).setScale(sc);
+      }
       if (kind === 'receiver' && running && nowMs - e.trailAt >= MOTION.TRAIL_MS) { e.trailAt = nowMs; out.trail.push({ x: p.x, y: p.y }); }
       const fl = nowMs < e.flashUntil;
       if (fl !== e.flashing) { e.flashing = fl; if (fl) e.img.setTintFill(0xffffff); else e.img.clearTint(); }
@@ -140,7 +171,12 @@ export class SpriteLayer {
         if (!e.carry) e.carry = this.image(LOOK.ball, DEPTH.ball);
         if (e.carry) {
           const r = (data.cards[u.card] as UnitCard).r;
-          e.carry.setVisible(true).setPosition(p.x + Math.sin(e.ang) * r, p.y - Math.cos(e.ang) * r).setRotation(e.ang).setScale(0.8); // 수치 아님: 들고 있는 공 크기
+          if (e.char) {
+            const lift = CHAR.framePx * e.scale * CHEST;
+            e.carry.setVisible(true).setPosition(p.x + Math.sin(e.ang) * r * 0.6, p.y - lift - Math.cos(e.ang) * r * 0.3).setRotation(e.ang).setScale(0.7); // 수치 아님: 가슴 앞, 공 크기
+          } else {
+            e.carry.setVisible(true).setPosition(p.x + Math.sin(e.ang) * r, p.y - Math.cos(e.ang) * r).setRotation(e.ang).setScale(0.8); // 수치 아님: 들고 있는 공 크기
+          }
         }
       } else e.carry?.setVisible(false);
     }
@@ -201,14 +237,28 @@ export class SpriteLayer {
       e.img.setPosition(x, y - h).setScale(ballScale(h, arc, BALL_GROW)).setRotation(e.spin);
     }
 
-    // QB 헬멧
+    // QB: 캐릭터 시트(우리 편 뒷모습, 상대 앞모습) 또는 헬멧 그림
     for (const side of [0, 1] as Side[]) {
       if (this.qb[side] === undefined) {
-        this.qb[side] = this.image(LOOK.helmet, DEPTH.unit);
-        this.qb[side]?.setTint(SIDE_TINT[side]).setRotation(side === 0 ? 0 : Math.PI).setScale(QB_SCALE);
+        const ck = charKey(charFor('qb', side), side);
+        if (!this.missing(ck)) {
+          const img = this.image(ck, DEPTH.unit)!.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx).setScale(QB_CHAR_SCALE);
+          this.qb[side] = { img, char: true, shot: null };
+        } else {
+          const img = this.image(LOOK.helmet, DEPTH.unit);
+          img?.setTint(SIDE_TINT[side]).setRotation(side === 0 ? 0 : Math.PI).setScale(QB_SCALE);
+          this.qb[side] = img ? { img, char: false, shot: null } : null;
+        }
       }
+      const e = this.qb[side];
+      if (!e) continue;
       const q = qbPos(data, side);
-      this.qb[side]?.setPosition(q.x, q.y);
+      e.img.setPosition(q.x, q.y);
+      if (e.char) {
+        if (e.shot && pickAnim(false, e.shot, nowMs) !== e.shot) e.shot = null;
+        const a = pickAnim(false, e.shot, nowMs);
+        e.img.setFrame(frameIndex(a.anim, side === 0 ? 4 : 0, a.startMs, nowMs)).setDepth(DEPTH.unit + (q.y / data.field.height) * DEPTH_SPREAD); // 수치 아님: 방향 4 = N(뒷모습), 0 = S(앞모습)
+      }
     }
     return out;
   }
@@ -220,7 +270,22 @@ export class SpriteLayer {
   knock(id: number, from: Pt, nowMs: number): void { this.push(id, from, nowMs, 'knock', -1); }
 
   /** 캐치 점프. */
-  jump(id: number, nowMs: number): void { const e = this.units.get(id); if (e) e.jumpAt = nowMs; }
+  jump(id: number, nowMs: number): void { const e = this.units.get(id); if (e) { e.jumpAt = nowMs; if (e.char) e.shot = { anim: 'jump', startMs: nowMs }; } }
+
+  /** 캐릭터 한 번 재생 동작(공격·점프). 탑다운 그림이나 모르는 id는 무시. */
+  playOnce(id: number, anim: 'attack' | 'jump', nowMs: number): void {
+    const e = this.units.get(id);
+    if (e?.char) e.shot = { anim, startMs: nowMs };
+  }
+
+  /** QB 던지기 동작. */
+  throwAnim(side: Side, nowMs: number): void {
+    const e = this.qb[side];
+    if (e?.char) e.shot = { anim: 'attack', startMs: nowMs };
+  }
+
+  /** 캐릭터 머리 꼭대기 y(체력 바 위치). 탑다운 그림이면 undefined. */
+  topY(id: number): number | undefined { const e = this.units.get(id); return e?.char ? e.top : undefined; }
 
   private push(id: number, p: Pt, nowMs: number, kind: 'lunge' | 'knock', sign: 1 | -1): void {
     const e = this.units.get(id), me = this.last.get(id);

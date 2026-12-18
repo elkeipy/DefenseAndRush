@@ -10,3 +10,5 @@ export type {
 export { createAi, aiInputs } from './ai.ts';
 export type { AiState } from './ai.ts';
 export { gaugeValue, throwLanding, canThrow, throwBall, resolveLanding } from './pass.ts';
+export { analyzeMatch, scoreSources } from './stats.ts';
+export type { PassStats, ComebackClass, MatchSummary } from './stats.ts';

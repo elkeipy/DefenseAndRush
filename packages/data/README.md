@@ -18,7 +18,7 @@
 
 1. JSON을 수정한다. (잘못된 값은 불러올 때 항목 경로와 함께 오류가 난다. 예: `cards.guard.hp: 0보다 커야 함`)
 2. `npm test`
-3. `npm run sim -- --games 200`으로 봇 대결을 돌려 바꾸기 전 결과와 비교한다. (`sim` 명령은 Task 9에서 만든다.)
+3. `npm run sim -- --games 200`으로 봇 대결을 돌려 바꾸기 전 결과와 비교한다.
 4. `meta.balanceVersion`을 올린다. 같은 날이면 `-b`, `-c` …
 5. `CHANGELOG.md`에 항목을 쓴다.
 

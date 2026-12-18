@@ -34,7 +34,7 @@ export interface MatchState extends RngHolder {
   nextId: number; balanceVersion: string;
 }
 
-export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight';
+export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied';
 export type SimEvent =
   | { type: 'denied'; input: Input; reason: DenyReason }
   | { type: 'deployed'; side: Side; card: CardKey; id: number }

@@ -16,6 +16,7 @@ export const DENY_TEXT: Record<DenyReason, string> = {
   'no-unit': '대상 유닛이 없습니다',
   'no-window': '패스 기회가 아닙니다',
   'ball-in-flight': '공이 이미 날아가는 중입니다',
+  occupied: '이미 건물이 있습니다',
 };
 
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];

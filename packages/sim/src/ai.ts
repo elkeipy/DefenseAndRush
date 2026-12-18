@@ -1,6 +1,7 @@
 import type { CardKey, GameData, Range, UnitCard } from '@dr/data';
 import { canThrow } from './pass.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
+import { cellBlocked, turretCell } from './grid.ts';
 import { random, randomInt } from './rng.ts';
 import type { RngHolder } from './rng.ts';
 import type { Input, MatchState, Side } from './types.ts';
@@ -63,8 +64,11 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
       const x = cfg.deployXMarginPx + random(ai) * (data.field.width - 2 * cfg.deployXMarginPx);
       const atk = def.kind === 'unit' && def.startMode === 'atk';
       const y = worldY(data, side, randomIn(ai, atk ? cfg.attackDeployY : cfg.defenseDeployY));
-      out.push({ type: 'deploy', side, card, x, y });
-      elixir -= def.cost;
+      // 방어탑 칸이 막혔으면 이번 생각에서는 배치하지 않는다(난수 소비는 같게)
+      if (card !== 'turret' || !cellBlocked(s, data, side, turretCell(data, side, x, y))) {
+        out.push({ type: 'deploy', side, card, x, y });
+        elixir -= def.cost;
+      }
     }
     const defenders = s.units.filter(u => u.side === side && u.mode === 'def' && u.hp > 0);
     if (defenders.length >= cfg.switchMinDefenders && random(ai) < cfg.switchChance) {

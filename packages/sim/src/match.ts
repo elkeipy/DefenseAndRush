@@ -2,6 +2,7 @@ import type { CardKey, GameData } from '@dr/data';
 import { ticksOf, worldY } from './geom.ts';
 import { canThrow, stepBalls, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepUnits } from './combat.ts';
+import { cellBlocked, turretCell } from './grid.ts';
 import { checkEnd } from './scoring.ts';
 import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
 
@@ -62,12 +63,20 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
   const f = data.field;
   if (input.type === 'deploy') {
     const sideY = worldY(data, input.side, input.y); // 사이드 0 기준으로 환산
-    if (!(input.x >= 0 && input.x <= f.width && sideY >= f.height / 2 + f.deploy.midMarginPx && sideY <= f.height)) return deny('zone');
+    const inZone = (x: number, sy: number): boolean => x >= 0 && x <= f.width && sy >= f.height / 2 + f.deploy.midMarginPx && sy <= f.height;
+    if (!inZone(input.x, sideY)) return deny('zone');
     const card = data.cards[input.card];
+    let x = input.x;
+    let y = worldY(data, input.side, Math.min(sideY, f.height - f.deploy.backPx));
+    if (input.card === 'turret') { // 방어탑은 칸 중심에만, 같은 편 건물과 겹치지 않게
+      const cell = turretCell(data, input.side, input.x, input.y);
+      if (!inZone(cell.x, worldY(data, input.side, cell.y))) return deny('zone');
+      if (cellBlocked(s, data, input.side, cell)) return deny('occupied');
+      x = cell.x; y = cell.y;
+    }
     if (s.elixir[input.side] < card.cost) return deny('elixir');
     s.elixir[input.side] -= card.cost;
-    const y = worldY(data, input.side, Math.min(sideY, f.height - f.deploy.backPx));
-    const made = spawnUnit(s, data, input.side, input.card, input.x, y);
+    const made = spawnUnit(s, data, input.side, input.card, x, y);
     ev.push({ type: 'deployed', side: input.side, card: input.card, id: made.id });
   } else if (input.type === 'switch') {
     const u = s.units.find(v => v.id === input.unitId);

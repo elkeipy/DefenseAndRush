@@ -1,4 +1,4 @@
-import type { CardKey, PlayKey, SpellKey, SprintData, TowerKey, UnitKey } from '@dr/data';
+import type { CardKey, MapKey, PlayKey, SpellKey, SprintData, TowerKey, UnitKey } from '@dr/data';
 
 /** attack = 사람이 공격(AI가 수비), defense = 사람이 수비(AI가 공격) */
 export type Mode = 'attack' | 'defense';
@@ -64,6 +64,7 @@ export interface SprintState extends Omit<SprintData, 'fromSec' | 'durSec'> {
 export interface DriveState {
   hz: number;
   mode: Mode;
+  map: MapKey;
   phase: Phase;
   /** 현재 다운의 스냅 후 경과 틱 (live 동안만 증가) */
   tick: number;

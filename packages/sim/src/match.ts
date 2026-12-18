@@ -8,7 +8,7 @@
 // - 득점: 터치다운만(+7). 필드골·세이프티는 Phase 1 범위 밖.
 // - 골든 드라이브: 양쪽 1번씩 공격, 더 많이 전진한 쪽 승. 같으면 무승부.
 
-import type { GameData } from '@dr/data';
+import type { GameData, MapKey } from '@dr/data';
 import { aiFreeBuilds, aiInputs, createAi, type AiLevel, type AiState } from './ai.ts';
 import { createDrive, inputRole, step as stepDrive } from './drive.ts';
 import { randomInt } from './rng.ts';
@@ -47,6 +47,7 @@ export interface MatchState {
   ai: AiState;
   /** home도 AI가 둘 때만 */
   homeAi: AiState | null;
+  map: MapKey;
 }
 
 export type MatchEvent =
@@ -64,6 +65,8 @@ export interface MatchOptions {
   aiLevel?: AiLevel;
   /** 주면 home도 이 난이도의 AI가 둔다 (사람 입력은 무시) */
   homeAi?: AiLevel;
+  /** 경기 전체에서 쓰는 맵. 기본 classic */
+  map?: MapKey;
 }
 
 const ticks = (sec: number, hz: number) => Math.round(sec * hz);
@@ -103,6 +106,7 @@ export function createMatch(d: GameData, opt: MatchOptions): MatchState {
     pending: [],
   } as unknown as MatchState;
   m.ai = createAi('defense', opt.aiLevel ?? 'normal', randomInt(m, 2 ** 31));
+  m.map = opt.map ?? 'classic';
   m.homeAi = opt.homeAi ? createAi('offense', opt.homeAi, randomInt(m, 2 ** 31)) : null;
   startDrive(d, m, m.pending);
   return m;
@@ -126,6 +130,7 @@ function startDrive(d: GameData, m: MatchState, ev: MatchEvent[]): void {
     hz: m.hz,
     elixirRegenMult: doubleElixir ? 2 : 1,
     playClockSec: d.match.playClockSec,
+    map: m.map,
     defenseElixirRegen: !defAi,
     freeBuilds: defAi ? aiFreeBuilds(d, defAi.level) : { start: 0, perDown: 0 },
   });

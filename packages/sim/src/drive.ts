@@ -4,7 +4,7 @@
 // - AI는 여기 없다. 사람과 AI 모두 입력(Input)으로만 행동한다 (ai.ts). 누가 어떤 입력을 보낼 수 있는지는
 //   호출하는 쪽(매치·서버)이 inputRole()로 거른다.
 
-import type { CardKey, GameData, PlayKey } from '@dr/data';
+import type { CardKey, GameData, MapKey, PlayKey } from '@dr/data';
 import { random, randomInt, shuffle } from './rng.ts';
 import type { DriveState, Input, Mode, Role, SimEvent, SprintState, Unit } from './types.ts';
 
@@ -22,6 +22,8 @@ export interface DriveOptions {
   freeBuilds?: { start: number; perDown: number };
   /** 허들 제한 시간(초). 지나면 무작위 플레이 자동 호출. 기본 없음 */
   playClockSec?: number;
+  /** 맵(타워 슬롯 배치). 기본 classic */
+  map?: MapKey;
   /** 수비가 덱·손패(rules.cards)로 카드를 내는가. 기본: 엘릭서로 수비할 때(사람 수비) */
   cards?: boolean;
 }
@@ -61,9 +63,13 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
   const f = d.field;
   const free = opt.freeBuilds ?? (opt.mode === 'attack' ? d.rules.ai.freeBuilds.normal : { start: 0, perDown: 0 });
   const regen = opt.defenseElixirRegen ?? opt.mode === 'defense';
+  const mapKey = opt.map ?? 'classic';
+  const map = d.maps[mapKey];
+  const offY = map.slotOffsetY ?? f.slotOffsetY;
   const s: DriveState = {
     hz,
     mode: opt.mode,
+    map: mapKey,
     phase: 'huddle',
     tick: 0,
     huddleElapsed: 0,
@@ -79,7 +85,7 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     elixir: d.rules.elixir.start,
     hand: null,
     deck: [],
-    slots: f.slots.map(a => ({ yd: a.yd, x: yardToX(d, a.yd), y: f.laneY + a.side * f.slotOffsetY, tower: null })),
+    slots: map.slots.map(a => ({ yd: a.yd, x: yardToX(d, a.yd), y: f.laneY + a.side * (a.off ?? offY), tower: null })),
     units: [],
     spawnQ: [],
     play: null,

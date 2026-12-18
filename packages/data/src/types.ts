@@ -4,16 +4,26 @@ export type SpellKey = 'intercept' | 'blitzGuard';
 export type CardKey = TowerKey | SpellKey;
 export type UnitKey = 'lineman' | 'rb' | 'wr' | 'safety';
 export type PlayKey = 'run' | 'pass' | 'blitz' | 'trick';
+export type MapKey = 'classic' | 'twoRow' | 'narrow';
 
 export interface FieldData {
   x0: number;
   pxPerYard: number;
   laneY: number;
+  /** 슬롯이 레인 중심에서 떨어진 거리(px). 맵이 따로 정하지 않으면 이 값 */
   slotOffsetY: number;
-  slots: { yd: number; side: -1 | 1 }[];
   startLos: number;
   firstDownYards: number;
   endYard: number;
+}
+
+/** 맵 = 타워 슬롯 배치. 필드 크기·시작선은 모든 맵이 같다 */
+export interface MapData {
+  name: string;
+  desc: string;
+  /** yd 오름차순. side -1 = 위, 1 = 아래. off = 이 슬롯만 레인에서 떨어진 거리(px) */
+  slots: { yd: number; side: -1 | 1; off?: number }[];
+  slotOffsetY?: number;
 }
 
 export interface SoldierData { hp: number; dmg: number; rateSec: number; respawnSec: number }
@@ -95,6 +105,7 @@ export interface MatchData {
 
 export interface GameData {
   field: FieldData;
+  maps: Record<MapKey, MapData>;
   towers: Record<TowerKey, TowerData>;
   spells: Record<SpellKey, SpellData>;
   units: Record<UnitKey, UnitData>;

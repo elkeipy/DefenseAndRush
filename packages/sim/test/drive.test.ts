@@ -77,6 +77,14 @@ describe('결정론', () => {
     expect(hashes.size).toBeGreaterThan(1);
   });
 
+  it('맵 옵션이 슬롯 배치를 정한다 (기본 classic)', () => {
+    expect(createDrive(d, { mode: 'attack', seed: 1 }).slots.map(s => s.yd)).toEqual(d.maps.classic.slots.map(s => s.yd));
+    const n = createDrive(d, { mode: 'attack', seed: 1, map: 'narrow' });
+    expect(n.slots).toHaveLength(d.maps.narrow.slots.length);
+    const t = createDrive(d, { mode: 'attack', seed: 1, map: 'twoRow' });
+    expect(new Set(t.slots.map(s => Math.abs(s.y - d.field.laneY))).size).toBe(2); // 가까운 줄 · 먼 줄
+  });
+
   it('기본 틱 레이트는 20Hz', () => {
     expect(createDrive(d, { mode: 'attack', seed: 1 }).hz).toBe(20);
   });

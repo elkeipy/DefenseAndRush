@@ -41,9 +41,6 @@ export class DriveScene extends Phaser.Scene {
         this.add.text(f.x0 + yd * f.pxPerYard, HEIGHT - 18, String(yd <= 50 ? yd : 100 - yd), { fontSize: '12px', color: '#ffffff66' }).setOrigin(0.5, 0),
       );
     }
-    this.towerLabels = this.ctl.state.slots.map(() =>
-      this.add.text(0, 0, '', { fontSize: '16px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setDepth(2),
-    );
     this.banner = this.add
       .text(WIDTH / 2, 25, '', { fontSize: '15px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#000000aa', padding: { x: 12, y: 5 } })
       .setOrigin(0.5)
@@ -82,7 +79,10 @@ export class DriveScene extends Phaser.Scene {
 
     // 슬롯 / 타워 / 병사
     s.slots.forEach((sl, i) => {
-      const label = this.towerLabels[i];
+      const label = (this.towerLabels[i] ??= this.add
+        .text(0, 0, '', { fontSize: '16px', fontStyle: 'bold', color: '#ffffff' })
+        .setOrigin(0.5)
+        .setDepth(2));
       if (!sl.tower) {
         g.lineStyle(1.5, 0xffffff, 0.6);
         for (let a = 0; a < 16; a += 2) g.beginPath().arc(sl.x, sl.y, 20, (a * Math.PI) / 8, ((a + 1) * Math.PI) / 8).strokePath();
@@ -100,6 +100,9 @@ export class DriveScene extends Phaser.Scene {
         g.fillStyle(0x4ade80).fillRect(b.x - 6, b.y - 9, (12 * b.hp) / hp, 2);
       }
     });
+
+    // 맵이 바뀌어 슬롯이 줄면 남은 라벨 숨김
+    for (let i = s.slots.length; i < this.towerLabels.length; i++) this.towerLabels[i].setText('');
 
     // 이펙트
     for (const e of ctl.effects) {

@@ -2,13 +2,20 @@
 // 매 프레임 advance(ms)를 호출하면 누적 시간만큼 20Hz 틱을 진행하고, 보간 계수(alpha)를 갱신한다.
 // 단일 드라이브(수비/공격 연습) 또는 매치(AI 상대 4쿼터)를 돌린다.
 
-import { gameData, type CardKey, type GameData, type PlayKey, type SpellKey, type TowerKey } from '@dr/data';
+import { gameData, type CardKey, type GameData, type MapKey, type PlayKey, type SpellKey, type TowerKey } from '@dr/data';
 import {
   aiInputs, canCallPlay, canSprint, createAi, createDrive, createMatch, huddleMinTicks, inputRole, sprintConfig, step, stepMatch,
   type AiLevel, type AiState, type DriveState, type Input, type MatchEvent, type MatchState, type Mode,
 } from '@dr/sim';
 
-export type GameMode = Mode | 'match';
+export type GameMode = Mode | 'match' | 'tutorial';
+
+/** 튜토리얼용 데이터: 설명을 읽는 동안 플레이 클락에 쫓기지 않게 길게 */
+const tutorialData: GameData = (() => {
+  const d = structuredClone(gameData);
+  d.match.playClockSec = 30;
+  return d;
+})();
 
 export type Tool = CardKey | 'sell';
 
@@ -23,7 +30,10 @@ export interface Effect {
 }
 
 export class DriveController {
-  readonly data: GameData = gameData;
+  /** 지금 모드의 게임 데이터 (튜토리얼은 플레이 클락만 다름) */
+  data: GameData = gameData;
+  /** true면 틱을 진행하지 않음 (튜토리얼 설명 중) */
+  paused = false;
   private drive: DriveState;
   match: MatchState | null = null;
   gameMode: GameMode = 'defense';
@@ -36,6 +46,7 @@ export class DriveController {
   /** 선택한 카드(또는 철거). 카드를 내면 선택이 풀린다 — 원치 않는 카드를 이어서 내지 않게 */
   tool: Tool | null = null;
   aiLevel: AiLevel = 'normal';
+  map: MapKey = 'classic';
   /** 단일 드라이브 모드의 상대 AI (매치는 매치가 직접 돌린다) */
   private ai: AiState | null = null;
   private queue: Input[] = [];
@@ -62,13 +73,18 @@ export class DriveController {
   start(mode: GameMode) {
     const seed = (Math.random() * 2 ** 31) | 0;
     this.gameMode = mode;
-    if (mode === 'match') {
-      this.match = createMatch(this.data, { seed, aiLevel: this.aiLevel });
+    this.paused = false;
+    this.data = mode === 'tutorial' ? tutorialData : gameData;
+    if (mode === 'tutorial') {
+      this.match = createMatch(this.data, { seed, aiLevel: 'easy', map: 'classic' });
+      this.ai = null;
+    } else if (mode === 'match') {
+      this.match = createMatch(this.data, { seed, aiLevel: this.aiLevel, map: this.map });
       this.ai = null;
     } else {
       this.match = null;
       const free = this.data.rules.ai.freeBuilds[this.aiLevel];
-      this.drive = createDrive(this.data, { mode, seed, freeBuilds: mode === 'attack' ? free : undefined });
+      this.drive = createDrive(this.data, { mode, seed, map: this.map, freeBuilds: mode === 'attack' ? free : undefined });
       this.ai = createAi(mode === 'attack' ? 'defense' : 'offense', this.aiLevel, seed ^ 0x5bd1e995);
     }
     this.prev.clear();
@@ -157,7 +173,7 @@ export class DriveController {
   advance(ms: number) {
     this.effects.forEach(f => (f.ttl -= ms));
     this.effects = this.effects.filter(f => f.ttl > 0);
-    if (!this.started) return;
+    if (!this.started || this.paused) return;
     this.acc += Math.min(ms, 250);
     while (this.acc >= this.tickMs) {
       this.acc -= this.tickMs;
@@ -189,10 +205,10 @@ export class DriveController {
         this.effects.push({ kind: e.spell, slot: -1, x: e.x, y: e.y, r: e.r, ttl: 500 });
         break;
       case 'snap':
-        this.message = `${d.plays[e.play].name}! ${e.down}다운`;
+        this.message = `${d.plays[e.play].name}! ${e.down}번째 기회`;
         break;
       case 'downEnd':
-        this.message = e.firstDown ? `퍼스트다운! ${e.los}야드` : e.sacked ? `색! ${e.gain}야드` : `${e.gain}야드 전진`;
+        this.message = e.firstDown ? `목표선 통과(퍼스트다운)! 기회 다시 4번` : e.sacked ? `후퇴(색)! ${e.gain}야드` : `${e.gain}야드 전진`;
         break;
       case 'touchdown':
         this.message = '🏈 터치다운! 공격 +7';

@@ -28,16 +28,22 @@ async function clickField(x: number, y: number) {
 }
 
 // 수비 모드: 손패의 타워 카드 2장 건설 → AI 공격 중 손패에 스펠이 있으면 캐리어에 시전
-type Dr = { state: { phase: string; elixir: number; hand: string[] | null; units: { x: number; y: number; carrier: boolean }[] } };
+type Dr = { state: { phase: string; elixir: number; los: number; hand: string[] | null; units: { x: number; y: number; carrier: boolean }[]; slots: { yd: number; x: number; y: number; tower: unknown }[] } };
 const drState = () => page.evaluate(() => (globalThis as unknown as { __dr: Dr }).__dr.state);
+/** 공격 시작선 앞 첫 빈 슬롯 클릭 (맵마다 좌표가 다르므로 상태에서 읽음) */
+async function clickFreeSlotAhead() {
+  const s = await drState();
+  const sl = s.slots.find(x => !x.tower && x.yd > s.los);
+  if (sl) await clickField(sl.x, sl.y);
+}
 const TOWER_CARDS = '[data-card="archer"],[data-card="barracks"],[data-card="mage"],[data-card="cannon"]';
 await page.click('[data-mode="defense"]');
 console.log('[수비] 손패:', (await drState()).hand?.join(', '));
 await page.locator(TOWER_CARDS).first().click();
-await clickField(40 + 28 * 8.8, 180 + 66); // 2번 슬롯(28야드, 아래)
+await clickFreeSlotAhead();
 await page.waitForTimeout(3000);
 await page.locator(TOWER_CARDS).first().click();
-await clickField(40 + 40 * 8.8, 180 - 66); // 3번 슬롯(40야드, 위)
+await clickFreeSlotAhead();
 let cast = false;
 for (let i = 0; i < 40 && !cast; i++) {
   await page.waitForTimeout(250);
@@ -82,6 +88,7 @@ console.log('[공격] 로그:', await logText());
 await shot('3-attack-end');
 
 // 매치 모드: 1쿼터 내 공격 드라이브 → 휴식 화면 → AI 공격 드라이브에서 타워 건설
+await page.selectOption('#map', 'twoRow'); // 기본이 아닌 맵으로 매치
 await page.click('[data-mode="match"]');
 await page.waitForTimeout(300);
 console.log('[매치] 시작 HUD:', await hud());
@@ -97,14 +104,58 @@ await shot('4-match-break');
 for (let i = 0; i < 60 && !(await myDefense()); i++) await page.waitForTimeout(500);
 if (!(await myDefense())) throw new Error('매치에서 내 수비 드라이브에 도달하지 못함');
 console.log('[매치] 내 수비 손패:', (await drState()).hand?.join(', '));
-for (const [yd, side] of [[28, 1], [40, -1], [54, 1]] as const) {
+console.log('[매치] 맵 슬롯 수:', (await drState()).slots.length);
+for (let k = 0; k < 3; k++) {
   await page.locator(TOWER_CARDS).first().click();
-  await clickField(40 + yd * 8.8, 180 + side * 66);
+  await clickFreeSlotAhead();
   await page.waitForTimeout(2500);
 }
 console.log('[매치] 수비 HUD:', await hud());
 console.log('[매치] 로그:', await logText());
 await shot('5-match-defense');
+
+// 튜토리얼: 단계가 차례로 넘어가는지 확인
+await page.click('[data-mode="tutorial"]');
+const stepNo = async () => Number(((await page.textContent('#coach')) ?? '').match(/📘 (\d+)\//)?.[1] ?? 0);
+const coachVisible = () => page.locator('#coach:not([hidden])').count();
+async function expectStep(n: number, ms = 15000) {
+  for (let t = 0; t < ms && (await stepNo()) !== n; t += 200) await page.waitForTimeout(200);
+  if ((await stepNo()) !== n) throw new Error(`튜토리얼 ${n}단계에 도달하지 못함 (지금 ${await stepNo()})`);
+}
+await expectStep(1);
+for (const n of [2, 3, 4]) { await page.click('#coach-next'); await expectStep(n); }
+await page.click('[data-play="run"]'); // 수비 준비 시간이 끝나 버튼이 켜질 때까지 기다렸다가 누름
+await expectStep(5);
+const sp = await page.waitForSelector('#sprint:not([disabled])', { timeout: 4000 }).catch(() => null);
+if (sp) await page.click('#sprint');
+await expectStep(6);
+await shot('6-tutorial-offense');
+for (const n of [7]) { await page.click('#coach-next'); await expectStep(n); }
+await page.click('#coach-next'); // 8단계는 내 수비 드라이브가 시작될 때 나타남
+for (let i = 0; i < 600 && !(await coachVisible()); i++) {
+  if (await page.locator('[data-play]:not([disabled])').count()) await page.click('[data-play="pass"]');
+  await page.waitForTimeout(500);
+}
+await expectStep(8);
+await page.click('#coach-next');
+await expectStep(9);
+await page.locator(TOWER_CARDS).first().click();
+await clickFreeSlotAhead();
+await expectStep(10);
+let casted = false;
+for (let i = 0; i < 80 && !casted; i++) {
+  const s = await drState();
+  const spell = s.hand?.find(c => c === 'intercept' || c === 'blitzGuard');
+  const car = s.units.find(u => u.carrier);
+  if (s.phase === 'live' && spell && car && s.elixir >= 3) { await page.click(`[data-card="${spell}"]`); await clickField(car.x + 10, car.y); casted = true; }
+  else await page.waitForTimeout(250);
+}
+if (!casted) await page.click('#coach-next'); // 건너뛰기
+await expectStep(11);
+console.log(`[튜토리얼] 1~11단계 진행 확인 (스펠 ${casted ? '시전' : '건너뜀'})`);
+await shot('7-tutorial-defense');
+await page.click('#coach-next');
+if (await coachVisible()) throw new Error('튜토리얼이 끝났는데 안내 상자가 남아 있음');
 
 console.log(errors.length ? `오류 ${errors.length}건:\n${errors.join('\n')}` : '콘솔/페이지 오류 없음');
 await browser.close();

@@ -4,10 +4,11 @@
 //   ONLY=run,pass    일부만 (랜덤은 ONLY=랜덤, 수비 모드는 ONLY=수비)
 //   TS=0,1,1.4,...   스프린트 시도 시각 격자(초)
 //   CARDS=0          수비 모드를 카드 없이 (5단계 전 봇과 비교용)
+//   MAP=twoRow       맵 (기본 classic)
 //   AI=easy|normal|hard  상대 AI 난이도 (기본 normal)
 //   OVR='{"rules":{"sackYards":2},"plays":{"run":{"sprint":{"dodge":0.2}}}}'  데이터 덮어쓰기
 // 스프린트 이득 = 상위 2개 시각 TD율 평균 - 미사용 TD율
-import { gameData, type GameData, type PlayKey, type TowerKey } from '@dr/data';
+import { gameData, type GameData, type MapKey, type PlayKey, type TowerKey } from '@dr/data';
 import { createDefenseBot, defenseBotInputs } from './defense-bot.ts';
 import { aiInputs, canCallPlay, createAi, createDrive, random, step, type AiLevel, type Input, type RngHolder } from '@dr/sim';
 
@@ -17,6 +18,7 @@ const HZ = Number(process.env.HZ ?? 20);
 const TIMES = (process.env.TS ?? '0,1,1.4,1.7,2,2.5,3,4,6,8').split(',').map(Number);
 /** CARDS=0: 수비 모드에서 카드 없이(5단계 전 방식) */
 const CARDS = process.env.CARDS !== '0';
+const MAP = (process.env.MAP ?? 'classic') as MapKey;
 const LEVEL = (process.env.AI ?? 'normal') as AiLevel;
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 
@@ -38,7 +40,7 @@ let driveSeed = seed0 * 1_000_003;
 /** 공격 모드: 사람이 공격, AI가 수비. sprintAt = 스프린트를 처음 시도하는 시각(초), null = 미사용 */
 function attackDrive(policy: () => PlayKey, sprintAt: number | null) {
   const seed = driveSeed++;
-  const s = createDrive(data, { mode: 'attack', seed, hz: HZ, freeBuilds: data.rules.ai.freeBuilds[LEVEL] });
+  const s = createDrive(data, { mode: 'attack', seed, hz: HZ, map: MAP, freeBuilds: data.rules.ai.freeBuilds[LEVEL] });
   const ai = createAi('defense', LEVEL, seed ^ 0x5bd1e995);
   let downs = 0, short = 0;
   for (let guard = 0; guard < 1e6 && s.phase !== 'over'; guard++) {
@@ -55,7 +57,7 @@ function attackDrive(policy: () => PlayKey, sprintAt: number | null) {
 /** 수비 모드: AI가 공격, 단순 수비 봇(tools/defense-bot.ts, 손패에서 카드를 냄) = 엘릭서가 되는 대로 앞쪽 빈 슬롯에 무작위 타워 */
 function defenseDrive() {
   const seed = driveSeed++;
-  const s = createDrive(data, { mode: 'defense', seed, hz: HZ, cards: CARDS });
+  const s = createDrive(data, { mode: 'defense', seed, hz: HZ, map: MAP, cards: CARDS });
   const ai = createAi('offense', LEVEL, seed ^ 0x5bd1e995);
   const bot = createDefenseBot(seed ^ 0x2545f491);
   let next: TowerKey | null = null;
@@ -81,7 +83,7 @@ const rate = (f: () => { td: boolean; downs: number; short: number }) => {
 const pct = (v: number) => `${v.toFixed(0)}%`.padStart(5);
 const randomPlay = () => PLAYS[Math.floor(random(harness) * PLAYS.length)];
 
-console.log(`# @dr/sim  hz=${HZ}  N=${N}  seed=${seed0}  AI=${LEVEL}`);
+console.log(`# @dr/sim  hz=${HZ}  N=${N}  seed=${seed0}  AI=${LEVEL}  MAP=${MAP}`);
 console.log('상황'.padEnd(10), '스프린트X', TIMES.map(t => `${t}s`.padStart(5)).join(''), '  최대', ' 3야드↓', ' 스프린트 이득');
 const best: Record<string, number> = {};
 for (const [name, policy] of [['랜덤', randomPlay], ...PLAYS.map(k => [k, () => k])] as [string, () => PlayKey][]) {

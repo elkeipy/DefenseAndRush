@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { CardKey, PlayKey } from '@dr/data';
 import { DriveController, type GameMode, type Tool } from './controller.ts';
 import { DriveScene, HEIGHT, WIDTH } from './scene.ts';
+import { Tutorial } from './tutorial.ts';
 
 const ctl = new DriveController();
 // 스모크 테스트·디버깅용 (읽기 전용으로만 사용)
@@ -19,6 +20,16 @@ new Phaser.Game({
 });
 
 // ---------- DOM UI ----------
+{
+  const sel = document.getElementById('map') as HTMLSelectElement;
+  for (const [k, m] of Object.entries(ctl.data.maps)) {
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = `맵: ${m.name}`;
+    o.title = m.desc;
+    sel.appendChild(o);
+  }
+}
 const log = (m: string) => {
   const el = $('log');
   el.innerHTML = `${m}<br>${el.innerHTML}`;
@@ -96,7 +107,7 @@ function syncUi() {
     const parts = [
       ctl.matchInfo(),
       s.mode === 'defense' ? `엘릭서 ${s.elixir.toFixed(1)}/${d.rules.elixir.max}` : '',
-      `${Math.min(4, s.down)}다운`, `LOS ${s.los}야드`, `퍼스트다운 ${Math.min(d.field.endYard, s.target)}야드`,
+      `기회 ${Math.min(4, s.down)}/4(다운)`, `공격 시작선(LOS) ${s.los}야드`, `목표선(퍼스트다운) ${Math.min(d.field.endYard, s.target)}야드`,
       `남은 ${Math.max(0, s.target - s.los)}야드`,
       prep,
       clock,
@@ -110,17 +121,17 @@ function syncUi() {
 ctl.onEvent(e => {
   const d = ctl.data;
   switch (e.type) {
-    case 'snap': log(`${e.down}다운: ${d.plays[e.play].name} (LOS ${e.los}야드)`); break;
+    case 'snap': log(`${e.down}번째 기회: ${d.plays[e.play].name} (시작선 ${e.los}야드)`); break;
     case 'sprint': log('스프린트!'); break;
     case 'build': if (!e.free) log(`${d.towers[e.tower].name} 건설`); break;
     case 'sell': log(`철거 +${e.refund}`); break;
     case 'cast': log(`${d.spells[e.spell].name}! (${e.hit.length}기)`); break;
     case 'denied': if (e.input !== 'sprint') log(`✋ ${e.reason}`); break;
     case 'downEnd':
-      log(e.firstDown ? `퍼스트다운 (${e.gain}야드 전진)` : `${e.down}다운 종료: ${e.sacked ? '색 ' : ''}${e.gain}야드`);
+      log(e.firstDown ? `목표선 통과(퍼스트다운) — 기회 다시 4번 (${e.gain}야드 전진)` : `${e.down}번째 기회(다운) 끝: ${e.sacked ? '후퇴(색) ' : ''}${e.gain}야드`);
       break;
     case 'touchdown': log('터치다운!'); break;
-    case 'turnover': log('4다운 실패 → 턴오버'); break;
+    case 'turnover': log('기회 4번 실패 → 공격권 넘어감(턴오버)'); break;
     case 'driveStart':
       log(`── ${e.overtime ? '골든 드라이브' : `Q${e.quarter}`}: ${e.offense === 'home' ? '내 공격' : 'AI 공격 (내 수비)'}${e.doubleElixir ? ' · 엘릭서 2배' : ''}`);
       renderControls();
@@ -138,17 +149,48 @@ document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => {
     document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('pri', x === b));
     $('log').innerHTML = '';
     ctl.aiLevel = ($('ai-level') as HTMLSelectElement).value as typeof ctl.aiLevel;
+    ctl.map = ($('map') as HTMLSelectElement).value as typeof ctl.map;
     ctl.start(mode);
+    tutorial = mode === 'tutorial' ? new Tutorial(ctl, renderCoach) : null;
+    renderCoach();
     if (mode === 'defense') log(`수비 시작: 엘릭서 ${ctl.data.rules.elixir.start}`);
     if (mode === 'attack') log(`공격 시작: ${ctl.state.los}야드 라인에서 ${ctl.state.target - ctl.state.los}야드 필요`);
-    if (mode === 'match') {
+    if (mode === 'match' || mode === 'tutorial') {
       const mt = ctl.data.match;
       log(`경기 시작: ${mt.quarters}쿼터, ${mt.drivesPerQuarter === 1 ? '홀수 쿼터 내 공격 · 짝수 쿼터 AI 공격' : '쿼터마다 양쪽이 한 번씩 공격'}, 각자 마지막 수비는 엘릭서 2배`);
     }
     setHelp();
     renderControls();
+    renderCoach(); // 버튼을 다시 만들었으므로 강조를 다시 붙임
   };
 });
+
+// ---------- 튜토리얼 안내 상자 ----------
+let tutorial: Tutorial | null = null;
+ctl.onEvent(e => tutorial?.handle(e));
+
+function renderCoach() {
+  const box = $('coach');
+  document.querySelectorAll('.hl').forEach(x => x.classList.remove('hl'));
+  const st = tutorial?.visible ?? null;
+  box.hidden = !st;
+  if (!st || !tutorial) return;
+  box.innerHTML = '';
+  const p = document.createElement('div');
+  p.className = 'coach-text';
+  p.textContent = `📘 ${tutorial.index + 1}/${tutorial.total}  ${st.text}`;
+  box.appendChild(p);
+  const t = tutorial;
+  if (st.until === 'next' || st.skippable) {
+    const b = document.createElement('button');
+    b.className = 'btn pri';
+    b.id = 'coach-next';
+    b.textContent = st.until === 'next' ? '다음' : '건너뛰기';
+    b.onclick = () => t.advance();
+    box.appendChild(b);
+  }
+  if (st.highlight) document.querySelectorAll(st.highlight).forEach(x => x.classList.add('hl'));
+}
 
 function setHelp() {
   $('help').textContent = ctl.state.mode === 'defense'

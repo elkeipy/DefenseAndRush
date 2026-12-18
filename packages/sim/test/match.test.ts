@@ -136,6 +136,15 @@ describe('매치 흐름', () => {
     expect(s.hand).not.toContain(card);
   });
 
+  it('맵은 경기 내내 같고, 드라이브 슬롯이 그 맵을 따른다', () => {
+    const m = createMatch(d, { seed: 2, map: 'twoRow' });
+    const seen = new Set<string>();
+    for (let i = 0; i < 2_000_000 && m.phase !== 'over'; i++) {
+      for (const e of stepMatch(d, m)) if (e.type === 'driveStart') seen.add(`${m.drive.map}:${m.drive.slots.length}`);
+    }
+    expect([...seen]).toEqual([`twoRow:${d.maps.twoRow.slots.length}`]);
+  });
+
   it('home도 AI면(미러) 사람 입력 없이 끝까지 진행', () => {
     const m = createMatch(d, { seed: 6, homeAi: 'normal' });
     for (let i = 0; i < 2_000_000 && m.phase !== 'over'; i++) stepMatch(d, m);

@@ -82,10 +82,10 @@ if (guard) {
 
 // 4. receiver 배치
 await waitElixir(3);
-await page.click('button[data-card=receiver]');
+await page.keyboard.press('2'); // 단축키 2 = 리시버
 await clickField(160, 620);
 const recv = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'receiver') ?? null, 5000);
-check('deploy receiver', !!recv);
+check('deploy receiver (hotkey 2)', !!recv);
 
 // 5. 패스 창이 열리고 엘릭서 ≥ 3 → 1배속으로 낮춰 조준
 const open = await waitFor(async () => { const s = await st(); return s.win !== null && s.elixir >= 3 && !s.over; }, 20000, 50);
@@ -93,8 +93,8 @@ check('pass window open', !!open);
 await setSpeed(1);
 const before = await thrownBy0();
 {
-  // QB가 어디든 필드 위쪽으로 드래그: 방향만 정하고 파워는 누른 시간이 결정
-  const down = await toScreen(220, 600);
+  // 내 QB를 눌러 위쪽으로 끌어냄: 방향만 정하고 파워는 누른 시간이 결정
+  const down = await toScreen(220, 706);
   const up = await toScreen(220, 200);
   await page.mouse.move(down.x, down.y);
   await page.mouse.down();

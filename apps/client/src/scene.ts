@@ -1,17 +1,17 @@
 // 세로 필드 렌더링. 컨트롤러 상태를 매 프레임 Graphics로 다시 그린다 (시제품 표시 규칙).
 import Phaser from 'phaser';
 import type { UnitCard } from '@dr/data';
-import { mid, qbPos, type Building, type Side } from '@dr/sim';
-import { canThrow } from '@dr/sim';
+import { canThrow, mid, qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
-import { aimInput, aimPreview, classifyTap } from './input.ts';
+import { aimPreview, classifyTap, onQb, releaseInput } from './input.ts';
 
 const ARROW_PX = 70; // 수치 아님: 방향 화살표 표시 길이
 const GUIDE_STEPS = 24; // 수치 아님: 가이드 포물선 분할 수
 const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
 
 const TRACER_MS = 120;
+const QB_PULSE_MS = 180; // 수치 아님: 내 QB 버튼 깜빡임 주기 표시값
 const COLORS = {
   grass: 0x166534, stripe: 0x15803d,
   me: 0x3b82f6, foe: 0xef4444,
@@ -80,7 +80,9 @@ export class FieldScene extends Phaser.Scene {
     this.hud.aim = null;
     const c = this.controller;
     if (canThrow(c.state, c.data, 0) !== null) return;
-    c.queue(aimInput(c.data, x, y, (performance.now() - a.startMs) / 1000));
+    const input = releaseInput(c.data, x, y, (performance.now() - a.startMs) / 1000);
+    if (input) c.queue(input);
+    else this.hud.toast('패스 취소 — QB에서 끌어내 방향을 정한 뒤 놓으세요');
   }
 
   private drawAim(): void {
@@ -91,15 +93,18 @@ export class FieldScene extends Phaser.Scene {
     const held = (performance.now() - a.startMs) / 1000;
     const { landing, gauge } = aimPreview(data, a.x, a.y, held);
     const ang = Math.atan2(a.y - q.y, a.x - q.x);
-    // 점선 포물선
-    g.lineStyle(2, 0xffffff, 0.8);
-    for (let i = 0; i < GUIDE_STEPS; i += 2) {
-      const pt = (k: number): { x: number; y: number } => {
-        const f = k / GUIDE_STEPS;
-        return { x: q.x + (landing.x - q.x) * f, y: q.y + (landing.y - q.y) * f - Math.sin(f * Math.PI) * data.pass.arcPx };
-      };
-      const p0 = pt(i), p1 = pt(i + 1);
-      g.lineBetween(p0.x, p0.y, p1.x, p1.y);
+    const inQb = onQb(data, a.x, a.y);
+    if (inQb) this.label('끌어서 방향 지정 · 여기서 놓으면 취소', q.x, q.y - data.field.qbTapPx - 14, 12, '#fde047');
+    else {
+      // 점선 포물선
+      g.lineStyle(2, 0xffffff, 0.8);
+      for (let i = 0; i < GUIDE_STEPS; i += 2) {
+        const pt = (k: number): { x: number; y: number } => {
+          const f = k / GUIDE_STEPS;
+          return { x: q.x + (landing.x - q.x) * f, y: q.y + (landing.y - q.y) * f - Math.sin(f * Math.PI) * data.pass.arcPx };
+        };
+        const p0 = pt(i), p1 = pt(i + 1);
+        g.lineBetween(p0.x, p0.y, p1.x, p1.y);
     }
     // 도착 원
     g.fillStyle(0xfde047, 0.33).fillCircle(landing.x, landing.y, data.pass.fallPx);
@@ -108,6 +113,7 @@ export class FieldScene extends Phaser.Scene {
     const ex = q.x + Math.cos(ang) * ARROW_PX, ey = q.y + Math.sin(ang) * ARROW_PX;
     g.lineStyle(3, 0xfde047, 1).lineBetween(q.x, q.y, ex, ey);
     g.fillStyle(0xfde047, 1).fillCircle(ex, ey, 5);
+    }
     // 파워 게이지
     const gx = W - GAUGE_W - 10, gy = M + 40, gh = H - M - 90;
     g.fillStyle(0x000000, 0.65).fillRect(gx, gy, GAUGE_W, gh);
@@ -160,6 +166,11 @@ export class FieldScene extends Phaser.Scene {
     for (const side of [0, 1] as Side[]) {
       const q = qbPos(data, side);
       const on = s.pass[side].windowTicks !== null;
+      if (side === 0 && on) {
+        const pulse = (Math.sin(performance.now() / QB_PULSE_MS) + 1) / 2;
+        g.fillStyle(0xfde047, 0.18 + 0.22 * pulse).fillCircle(q.x, q.y, data.field.qbTapPx);
+        g.lineStyle(2, 0xfde047, 1).strokeCircle(q.x, q.y, data.field.qbTapPx);
+      }
       g.fillStyle(on ? 0xfde047 : 0x9ca3af, 1).fillCircle(q.x, q.y, 9);
       this.label('QB', q.x, q.y, 10, '#000');
     }

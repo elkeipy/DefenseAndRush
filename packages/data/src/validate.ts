@@ -21,7 +21,7 @@ const schema: Schema = {
   field: {
     width: 'pos', height: 'pos', pxPerYard: 'pos', endzonePx: 'pos',
     deploy: { midMarginPx: 'pos', backPx: 'pos' },
-    qb: xy, switchTapPx: 'pos', postSlackPx: 'pos',
+    qb: xy, switchTapPx: 'pos', qbTapPx: 'pos', postSlackPx: 'pos',
     bounceMargin: { x: 'pos', y: 'pos' },
     king: { ...xy, ...building },
     towers: { positions: 'posList', ...building },

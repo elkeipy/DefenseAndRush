@@ -9,7 +9,7 @@ export interface Field {
   width: number; height: number; pxPerYard: number; endzonePx: number;
   deploy: { midMarginPx: number; backPx: number };
   qb: { x: number; y: number };
-  switchTapPx: number; postSlackPx: number;
+  switchTapPx: number; qbTapPx: number; postSlackPx: number;
   bounceMargin: { x: number; y: number };
   king: FieldBuilding & { x: number; y: number };
   towers: FieldBuilding & { positions: { x: number; y: number }[] };

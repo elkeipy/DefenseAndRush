@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gameData as data } from '@dr/data';
 import { createMatch, qbPos, stepMatch, throwLanding, type MatchState } from '@dr/sim';
-import { aimInput, aimPreview, classifyTap } from '../src/input.ts';
+import { aimInput, aimPreview, classifyTap, releaseInput } from '../src/input.ts';
 
 const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: number, y: number): number => {
   const evs = stepMatch(s, data, [{ type: 'deploy', side, card, x, y }]);
@@ -11,6 +11,8 @@ const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: numbe
 const fresh = (): MatchState => { const s = createMatch(data, { seed: 3 }); s.elixir[0] = 10; return s; };
 const open = (s: MatchState): void => { s.pass[0].windowTicks = 100; };
 const tapPx = data.field.switchTapPx;
+const qb = qbPos(data, 0);
+const qbPx = data.field.qbTapPx;
 
 describe('classifyTap', () => {
   it('card selected → deploy even on top of own defender', () => {
@@ -44,15 +46,22 @@ describe('classifyTap', () => {
     expect(classifyTap(s, data, null, m.x, m.y).kind).not.toBe('switch');
   });
   it('no window → none/charging', () => {
-    expect(classifyTap(fresh(), data, null, 50, 300)).toEqual({ kind: 'none', why: 'charging' });
+    expect(classifyTap(fresh(), data, null, qb.x, qb.y)).toEqual({ kind: 'none', why: 'charging' });
   });
   it('window but elixir 2 → none/elixir', () => {
     const s = fresh(); open(s); s.elixir[0] = 2;
-    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'none', why: 'elixir' });
+    expect(classifyTap(s, data, null, qb.x, qb.y)).toEqual({ kind: 'none', why: 'elixir' });
   });
   it('window + elixir → aim', () => {
     const s = fresh(); open(s);
-    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'aim' });
+    expect(classifyTap(s, data, null, qb.x, qb.y)).toEqual({ kind: 'aim' });
+  });
+  it('aim starts only within qbTapPx of own QB', () => {
+    const s = fresh(); open(s);
+    expect(classifyTap(s, data, null, qb.x + qbPx, qb.y)).toEqual({ kind: 'aim' });
+    expect(classifyTap(s, data, null, qb.x + qbPx + 1, qb.y)).toEqual({ kind: 'none', why: 'field' });
+    expect(classifyTap(s, data, null, 50, 300)).toEqual({ kind: 'none', why: 'field' });
+    expect(classifyTap(fresh(), data, null, 50, 300)).toEqual({ kind: 'none', why: 'field' });
   });
   it('over → none/over', () => {
     const s = fresh(); s.over = { winner: 0, reason: 'time' };
@@ -80,5 +89,10 @@ describe('aim', () => {
     if (i.type !== 'throw') throw new Error();
     expect(pv.landing).toEqual(throwLanding(data, 0, i.angle, i.power));
     expect(pv.gauge).toBeCloseTo(i.power);
+  });
+  it('releaseInput: release on the QB cancels, outside throws like aimInput', () => {
+    expect(releaseInput(data, qb.x, qb.y - qbPx, 1)).toBeNull();
+    expect(releaseInput(data, qb.x + 3, qb.y, 0.4)).toBeNull();
+    expect(releaseInput(data, qb.x, qb.y - qbPx - 1, 1)).toEqual(aimInput(data, qb.x, qb.y - qbPx - 1, 1));
   });
 });

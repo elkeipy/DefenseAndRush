@@ -31,18 +31,26 @@ export class Hud {
   constructor(controller: MatchController) {
     this.c = controller;
     const data = controller.data;
-    for (const k of CARD_KEYS) {
+    CARD_KEYS.forEach((k, i) => {
       const card = data.cards[k];
       const b = document.createElement('button');
       b.dataset.card = k;
-      b.innerHTML = `<span class="ic">${card.icon}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span>`;
-      b.addEventListener('click', () => {
-        if (this.c.state.over) return;
-        this.selected = this.selected === k ? null : k;
-        this.aim = null;
-      });
+      b.title = `${card.name} (단축키 ${i + 1})`;
+      b.innerHTML = `<span class="key">${i + 1}</span><span class="ic">${card.icon}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span>`;
+      b.addEventListener('click', () => { this.select(k); b.blur(); }); // 포커스를 남기지 않아 키 입력이 버튼으로 가지 않게
       this.cardBar.appendChild(b);
-    }
+    });
+    // 단축키: 1~4 = 카드 선택(같은 키 다시 누르면 해제), Esc = 선택·조준 취소
+    window.addEventListener('keydown', e => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { this.selected = null; this.aim = null; return; }
+      const i = Number(e.key) - 1;
+      const k = CARD_KEYS[i];
+      if (!Number.isInteger(i) || !k) return;
+      const cost = this.c.data.cards[k].cost;
+      if (this.selected !== k && this.c.state.elixir[0] < cost) { this.toast(`엘릭서 ${cost} 필요`); return; }
+      this.select(k);
+    });
     controller.on(ev => {
       if (ev.type === 'denied' && ev.input.side === 0) this.toast(DENY_TEXT[ev.reason]);
       else if (ev.type === 'over') this.showEnd();
@@ -50,6 +58,13 @@ export class Hud {
     el('end').addEventListener('click', e => {
       if ((e.target as HTMLElement).closest('button[data-action=restart]')) this.restart();
     });
+  }
+
+  /** 카드 선택 토글 (버튼 클릭·단축키 공용) */
+  private select(k: CardKey): void {
+    if (this.c.state.over) return;
+    this.selected = this.selected === k ? null : k;
+    this.aim = null;
   }
 
   toast(text: string): void {

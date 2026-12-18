@@ -29,6 +29,8 @@ body {
   padding: 6px 2px; display: flex; flex-direction: column; align-items: center; font: inherit; line-height: 1.2;
 }
 #cards button.poor { opacity: 0.45; }
+#cards button { position: relative; }
+#cards .key { position: absolute; top: 3px; left: 6px; font-size: 10px; font-weight: 700; color: #64748b; }
 #cards .ic { font-size: 24px; }
 #cards .nm { font-size: 11px; color: #94a3b8; }
 #cards .cost { font-size: 12px; font-weight: 700; color: #d8b4fe; }

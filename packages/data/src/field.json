@@ -6,6 +6,7 @@
   "deploy": { "midMarginPx": 10, "backPx": 40 },
   "qb": { "x": 220, "y": 706 },
   "switchTapPx": 26,
+  "qbTapPx": 30,
   "postSlackPx": 4,
   "bounceMargin": { "x": 10, "y": 15 },
   "king": { "x": 220, "y": 668, "hp": 2400, "rangePx": 140, "dmg": 40, "rateSec": 1, "r": 24 },

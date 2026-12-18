@@ -66,6 +66,8 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
   const mapKey = opt.map ?? 'classic';
   const map = d.maps[mapKey];
   const offY = map.slotOffsetY ?? f.slotOffsetY;
+  // 공짜 건설(AI 수비)이 있으면 맵 보정을 더함
+  const freeStart = free.start > 0 ? Math.max(0, free.start + (map.aiStartDelta ?? 0)) : free.start;
   const s: DriveState = {
     hz,
     mode: opt.mode,
@@ -76,7 +78,7 @@ export function createDrive(d: GameData, opt: DriveOptions): DriveState {
     playClockTicks: opt.playClockSec ? ticks(opt.playClockSec, hz) : 0,
     defenseElixirRegen: regen,
     elixirRegenMult: opt.elixirRegenMult ?? 1,
-    freeBuilds: free.start,
+    freeBuilds: freeStart,
     freeBuildsPerDown: free.perDown,
     resultTicks: 0,
     los: f.startLos,

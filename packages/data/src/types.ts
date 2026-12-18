@@ -24,6 +24,8 @@ export interface MapData {
   /** yd 오름차순. side -1 = 위, 1 = 아래. off = 이 슬롯만 레인에서 떨어진 거리(px) */
   slots: { yd: number; side: -1 | 1; off?: number }[];
   slotOffsetY?: number;
+  /** AI 수비 시작 공짜 건설 보정 (슬롯 수가 다른 맵에서 AI 압박을 맞춤). 기본 0 */
+  aiStartDelta?: number;
 }
 
 export interface SoldierData { hp: number; dmg: number; rateSec: number; respawnSec: number }

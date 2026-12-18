@@ -83,6 +83,12 @@ describe('결정론', () => {
     expect(n.slots).toHaveLength(d.maps.narrow.slots.length);
     const t = createDrive(d, { mode: 'attack', seed: 1, map: 'twoRow' });
     expect(new Set(t.slots.map(s => Math.abs(s.y - d.field.laneY))).size).toBe(2); // 가까운 줄 · 먼 줄
+    // AI 공짜 건설은 맵 보정을 받는다 (슬롯이 많으면 +, 적으면 -), 사람 수비(0)는 그대로
+    const fb = d.rules.ai.freeBuilds.normal;
+    for (const map of ['classic', 'twoRow', 'narrow'] as const) {
+      expect(createDrive(d, { mode: 'attack', seed: 1, map }).freeBuilds).toBe(fb.start + (d.maps[map].aiStartDelta ?? 0));
+      expect(createDrive(d, { mode: 'defense', seed: 1, map }).freeBuilds).toBe(0);
+    }
   });
 
   it('기본 틱 레이트는 20Hz', () => {

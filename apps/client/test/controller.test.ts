@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { gameData } from '@dr/data';
+import { MatchController } from '../src/controller.ts';
+
+const mk = (speed?: number): MatchController => new MatchController(gameData, { seed: 7, speed });
+
+describe('MatchController', () => {
+  it('advance(50) → 1 tick', () => {
+    const c = mk();
+    c.advance(50);
+    expect(c.state.tick).toBe(1);
+  });
+  it('advance(125) → tick 2, alpha 0.5', () => {
+    const c = mk();
+    c.advance(125);
+    expect(c.state.tick).toBe(2);
+    expect(c.alpha).toBeCloseTo(0.5);
+  });
+  it('speed 20: advance(1000) → tick 400', () => {
+    const c = mk(20);
+    c.advance(1000);
+    expect(c.state.tick).toBe(400);
+  });
+  it('queued deploy applies next tick and queue empties', () => {
+    const c = mk();
+    c.queue({ type: 'deploy', side: 0, card: 'guard', x: 200, y: 500 });
+    c.advance(50);
+    expect(c.state.units.some(u => u.side === 0 && u.card === 'guard')).toBe(true);
+    expect(c.events.some(e => e.type === 'deployed' && e.side === 0)).toBe(true);
+    c.advance(50);
+    expect(c.state.units.filter(u => u.side === 0 && u.card === 'guard')).toHaveLength(1);
+  });
+  it('pos interpolates prev→current at alpha 0.5', () => {
+    const c = mk();
+    c.queue({ type: 'deploy', side: 0, card: 'receiver', x: 200, y: 500 });
+    c.advance(50);
+    c.advance(50);
+    const u = c.state.units.find(v => v.side === 0)!;
+    const p = c.prev.get(u.id)!;
+    c.advance(25);
+    expect(c.alpha).toBeCloseTo(0.5);
+    const q = c.pos(u.id, u.x, u.y);
+    expect(q.x).toBeCloseTo((p.x + u.x) / 2);
+    expect(q.y).toBeCloseTo((p.y + u.y) / 2);
+  });
+  it('after match over, advance does not tick and summary exists', () => {
+    const c = mk(20);
+    expect(c.summary()).toBeNull();
+    for (let i = 0; i < 40 && !c.state.over; i++) c.advance(1000);
+    expect(c.state.over).not.toBeNull();
+    const t = c.state.tick;
+    c.advance(1000);
+    expect(c.state.tick).toBe(t);
+    expect(c.summary()).not.toBeNull();
+  });
+  it('on() receives events; restart resets', () => {
+    const c = mk();
+    const got: string[] = [];
+    c.on(e => got.push(e.type));
+    c.queue({ type: 'deploy', side: 0, card: 'guard', x: 200, y: 500 });
+    c.advance(50);
+    expect(got).toContain('deployed');
+    c.restart(3);
+    expect(c.state.tick).toBe(0);
+  });
+});

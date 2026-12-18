@@ -1,0 +1,79 @@
+// 시뮬 코어를 고정 틱으로 구동하는 컨트롤러. Phaser·DOM에 의존하지 않는다.
+// 매 프레임 advance(ms)를 부르면 누적 시간만큼 틱을 진행하고 보간 계수(alpha)를 갱신한다.
+// 사람은 사이드 0, AI는 사이드 1.
+
+import type { GameData } from '@dr/data';
+import {
+  aiInputs, analyzeMatch, createAi, createMatch, stepMatch,
+  type AiState, type Input, type MatchState, type MatchSummary, type SimEvent,
+} from '@dr/sim';
+
+export interface ControllerOpts { seed: number; speed?: number }
+type Pt = { x: number; y: number };
+
+export class MatchController {
+  data: GameData;
+  state: MatchState;
+  ai: AiState;
+  /** 직전 advance 호출에서 발생한 이벤트 (프레임마다 비워진다) */
+  events: SimEvent[] = [];
+  alpha = 0;
+  speed: number;
+  /** 직전 틱 직전의 유닛 위치 (보간용) */
+  prev = new Map<number, Pt>();
+  private allEvents: SimEvent[] = [];
+  private inputs: Input[] = [];
+  private acc = 0;
+  private listeners: ((ev: SimEvent) => void)[] = [];
+
+  constructor(data: GameData, opts: ControllerOpts) {
+    this.data = data;
+    this.speed = opts.speed ?? 1;
+    this.state = createMatch(data, { seed: opts.seed });
+    this.ai = createAi(1, opts.seed ^ 0x9e3779b9); // 수치 아님: AI 시드를 경기 시드와 분리하는 섞기 상수
+  }
+
+  get tickMs(): number { return 1000 / this.data.match.hz; }
+
+  advance(ms: number): void {
+    this.events = [];
+    if (this.state.over) { this.alpha = 0; return; }
+    this.acc += ms * this.speed;
+    const step = this.tickMs;
+    while (this.acc >= step && !this.state.over) {
+      this.acc -= step;
+      this.prev.clear();
+      for (const u of this.state.units) this.prev.set(u.id, { x: u.x, y: u.y });
+      const inputs = [...this.inputs, ...aiInputs(this.ai, this.state, this.data)];
+      this.inputs = [];
+      const evs = stepMatch(this.state, this.data, inputs);
+      for (const e of evs) {
+        this.events.push(e);
+        this.allEvents.push(e);
+        for (const fn of this.listeners) fn(e);
+      }
+    }
+    this.alpha = this.state.over ? 1 : this.acc / step;
+  }
+
+  queue(input: Input): void { this.inputs.push(input); }
+  on(fn: (ev: SimEvent) => void): void { this.listeners.push(fn); }
+
+  /** 보간 위치. prev가 없는 새 유닛은 현재 위치 그대로. */
+  pos(id: number, x: number, y: number): Pt {
+    const p = this.prev.get(id);
+    if (!p) return { x, y };
+    return { x: p.x + (x - p.x) * this.alpha, y: p.y + (y - p.y) * this.alpha };
+  }
+
+  restart(seed: number): void {
+    this.state = createMatch(this.data, { seed });
+    this.ai = createAi(1, seed ^ 0x9e3779b9); // 수치 아님: AI 시드 분리 상수
+    this.events = []; this.allEvents = []; this.inputs = [];
+    this.prev.clear(); this.acc = 0; this.alpha = 0;
+  }
+
+  summary(): MatchSummary | null {
+    return this.state.over ? analyzeMatch(this.state, this.allEvents, this.data) : null;
+  }
+}

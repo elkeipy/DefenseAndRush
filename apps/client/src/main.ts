@@ -4,7 +4,7 @@ import { MatchController } from './controller.ts';
 import { FieldScene } from './scene.ts';
 import { Hud } from './hud.ts';
 
-declare global { interface Window { __dr: MatchController } }
+declare global { interface Window { __dr: MatchController; __game: Phaser.Game } }
 
 let data: GameData = gameData;
 let speed = 1;
@@ -40,7 +40,7 @@ const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) |
 window.__dr = controller;
 const hud = new Hud(controller);
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: data.field.width,
@@ -48,7 +48,9 @@ new Phaser.Game({
   backgroundColor: '#0f172a',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   scene: [new FieldScene(controller, hud)],
-}).events.on(Phaser.Core.Events.POST_STEP, (_t: number, delta: number) => {
+});
+window.__game = game; // 스모크가 씬 표시 오브젝트 수를 읽는다
+game.events.on(Phaser.Core.Events.POST_STEP, (_t: number, delta: number) => {
   controller.advance(Math.min(delta, 100)); // 탭 전환 후 한꺼번에 몰아 진행하지 않게
   hud.update();
 });

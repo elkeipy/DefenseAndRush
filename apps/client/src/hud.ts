@@ -3,6 +3,7 @@ import type { CardKey, GameData } from '@dr/data';
 import type { DenyReason, MatchSummary, Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
+import { ASSET_BASE, LOOK, assetDef, playerKey } from './assets.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
 
@@ -20,6 +21,26 @@ export const DENY_TEXT: Record<DenyReason, string> = {
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
 const PASS_KEY = String(CARD_KEYS.length + 1); // '5'
 const TOAST_MS = 2200;
+/** 카드 버튼 그림(그림 목록 키). 선수 그림은 파랑 편. */
+const CARD_ICON: Record<CardKey | 'pass', string> = {
+  guard: playerKey(0, 0), receiver: playerKey(0, 1), lineman: playerKey(0, 2), turret: LOOK.head.card[0], pass: LOOK.ball,
+};
+
+/** 아이콘 칸: 그림을 넣고, 불러오지 못하면 이모지로 되돌린다. */
+function iconSpan(key: string, emoji: string): HTMLSpanElement {
+  const span = document.createElement('span');
+  span.className = 'ic';
+  const def = assetDef(key);
+  if (!def) { span.textContent = emoji; return span; }
+  const img = document.createElement('img');
+  img.src = ASSET_BASE + def.file;
+  img.alt = '';
+  img.draggable = false;
+  if (def.rotOffset) img.style.transform = `rotate(${def.rotOffset}rad)`; // 위쪽을 보게
+  img.addEventListener('error', () => { span.textContent = emoji; });
+  span.appendChild(img);
+  return span;
+}
 const mmss = (sec: number): string => `${Math.floor(Math.ceil(sec) / 60)}:${String(Math.ceil(sec) % 60).padStart(2, '0')}`;
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -41,14 +62,16 @@ export class Hud {
       const b = document.createElement('button');
       b.dataset.card = k;
       b.title = `${card.name} (단축키 ${i + 1})`;
-      b.innerHTML = `<span class="key">${i + 1}</span><span class="ic">${card.icon}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span>`;
+      b.innerHTML = `<span class="key">${i + 1}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span>`;
+      b.insertBefore(iconSpan(CARD_ICON[k], card.icon), b.querySelector('.nm'));
       b.addEventListener('click', () => { this.select(k); b.blur(); }); // 포커스를 남기지 않아 키 입력이 버튼으로 가지 않게
       this.cardBar.appendChild(b);
     });
     this.passBtn = document.createElement('button');
     this.passBtn.dataset.action = 'pass';
     this.passBtn.title = `패스 모드 (단축키 ${PASS_KEY})`;
-    this.passBtn.innerHTML = `<span class="key">${PASS_KEY}</span><span class="ic">🏈</span><span class="nm">패스</span><span class="cost">${data.pass.cost}</span>`;
+    this.passBtn.innerHTML = `<span class="key">${PASS_KEY}</span><span class="nm">패스</span><span class="cost">${data.pass.cost}</span>`;
+    this.passBtn.insertBefore(iconSpan(CARD_ICON.pass, '🏈'), this.passBtn.querySelector('.nm'));
     this.passBtn.addEventListener('click', () => { this.togglePass(); this.passBtn.blur(); });
     this.cardBar.appendChild(this.passBtn);
     // 단축키: 1~4 = 카드 선택(같은 키 다시 누르면 해제), Esc = 선택·조준 취소

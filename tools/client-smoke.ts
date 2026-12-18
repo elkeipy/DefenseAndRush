@@ -18,6 +18,12 @@ const page = await browser.newPage({ viewport: { width: 700, height: 900 } });
 const errors: string[] = [];
 page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
 page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+// 그림 파일 요청이 하나라도 실패하면 스모크 실패. Vite 개발 서버는 없는 파일에 index.html(200)을 주므로 형식도 본다.
+page.on('response', r => {
+  if (!r.url().includes('/assets/kenney/') || !r.url().endsWith('.png')) return;
+  const type = r.headers()['content-type'] ?? '';
+  if (r.status() >= 400 || !type.startsWith('image/')) errors.push(`asset ${r.status()} ${type}: ${r.url()}`);
+});
 
 let failed = false;
 const check = (name: string, cond: boolean, extra = '') => {
@@ -35,6 +41,8 @@ const st = () => page.evaluate(() => {
   const s = (globalThis as unknown as { __dr: Dr }).__dr.state;
   return { units: s.units.map(u => ({ id: u.id, side: u.side, card: u.card, x: u.x, y: u.y, mode: u.mode })), win: s.pass[0].windowTicks, elixir: s.elixir[0], tick: s.tick, over: s.over, ver: s.balanceVersion };
 });
+/** 씬의 표시 오브젝트 수 (유령 그림·효과 누적 검사용) */
+const objCount = () => page.evaluate(() => (globalThis as unknown as { __game?: { scene: { scenes: { children: { length: number } }[] } } }).__game?.scene.scenes[0]?.children.length ?? -1);
 const setSpeed = (v: number) => page.evaluate(n => { (globalThis as unknown as { __dr: Dr }).__dr.speed = n; }, v);
 
 /** 논리 필드 좌표(440×720) → 화면 좌표 */
@@ -62,8 +70,10 @@ await page.evaluate(() => {
   w.__dr.on(e => { if (e.type === 'thrown') w.__thrown.push({ side: e.side }); });
 });
 const thrownBy0 = () => page.evaluate(() => (globalThis as unknown as { __thrown: { side: number }[] }).__thrown.filter(t => t.side === 0).length);
+await page.waitForTimeout(500); // 그림 로딩·씬 생성 대기
 await shot('1-start');
-check('start', true);
+const objStart = await objCount();
+check('start', objStart > 0, `objects ${objStart}`);
 
 // 2. guard 배치
 await waitElixir(3);
@@ -113,6 +123,7 @@ await setSpeed(20);
 // 6. 경기 종료 대기
 const endShown = await waitFor(async () => (await page.locator('#end:not([hidden])').count()) > 0, 30000, 250);
 check('end screen shown', !!endShown);
+const objEnd = await objCount();
 await page.waitForTimeout(300);
 await shot('4-end');
 const s = await st();
@@ -123,6 +134,10 @@ await page.click('button[data-action=restart]');
 await page.waitForTimeout(500);
 const after = await st();
 check('restart', !after.over && after.tick < s.tick / 4, `tick ${s.tick} -> ${after.tick}`);
+await page.waitForTimeout(500); // 다시 하기 1초 뒤
+const objRestart = await objCount();
+check('no ghost objects after restart', objRestart > 0 && objRestart <= objStart * 3, `objects start ${objStart}, end ${objEnd}, restart+1s ${objRestart}`);
+console.log(`objects start ${objStart}, end ${objEnd}, restart+1s ${objRestart}`);
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');

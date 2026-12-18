@@ -27,7 +27,7 @@ npm 워크스페이스. Node 24 이상(빌드 없이 TypeScript 실행).
 |---|---|
 | `packages/data` (`@dr/data`) | 게임 수치 JSON(`meta` `field` `cards` `pass` `scoring` `match` `ai`), 타입, 불러올 때 검사(`validate.ts`), 부분 덮어쓰기(`override.ts`). 자세한 내용은 [`packages/data/README.md`](../packages/data/README.md) |
 | `packages/sim` (`@dr/sim`) | 결정론적 시뮬 코어. Phaser·DOM 의존 없음. `match.ts`(틱), `pass.ts`(패스·공·캐치), `combat.ts`(유닛·건물), `scoring.ts`, `ai.ts`, `stats.ts`(매치 분석), `geom.ts`, `rng.ts`, `hash.ts` |
-| `apps/client` (`@dr/client`) | Phaser 3 + Vite 클라이언트. `controller.ts`(고정 틱 구동), `scene.ts`(필드 렌더링), `input.ts`(탭·조준 규칙), `hud.ts`(DOM HUD·끝 화면), `main.ts` |
+| `apps/client` (`@dr/client`) | Phaser 3 + Vite 클라이언트. `controller.ts`(고정 틱 구동), `scene.ts`(필드 렌더링·그리기 층), `assets.ts`(그림 목록: 키 → 파일·배율·회전 보정), `look.ts`(그림 표시용 순수 계산), `sprites.ts`(상태 ↔ id별 그림 동기화, 그림이 없으면 도형 대체), `fx.ts`(총알·폭발·번쩍임·연기·먼지 효과), `input.ts`(탭·조준 규칙), `hud.ts`(DOM HUD·끝 화면), `main.ts` |
 | `tools/match-sim.ts` | 봇 대 봇 대량 매치 측정 |
 | `tools/client-smoke.ts` | 헤드리스 Edge/Chrome 스모크 |
 
@@ -55,6 +55,8 @@ npm 워크스페이스. Node 24 이상(빌드 없이 TypeScript 실행).
 | `npm run build` | 클라이언트 빌드 → `apps/client/dist` |
 | `npm run sim -- --games 200 --seed 1` | 봇 대결 측정. `--balance <파일 또는 인라인 JSON>`으로 수치 덮어쓰기 |
 | `npm run smoke` | 개발 서버를 띄운 상태에서 실행. 기본 `http://localhost:5173/?speed=20`. 배치→전환→패스→종료→다시하기를 조작하고 스크린샷을 임시 폴더(`dr-smoke`)에 저장 |
+
+그림 교체: `apps/client/public/assets/`에 파일을 넣고 `apps/client/src/assets.ts`의 경로만 바꾸면 됩니다. 지금 그림은 Kenney CC0 팩이며 출처·원본 파일명은 `apps/client/public/assets/kenney/README.md`에 있습니다. 그림을 불러오지 못한 대상은 예전 도형으로 그려지고, 스모크(`tools/client-smoke.ts`)는 그림 요청 실패를 오류로 잡습니다.
 
 개발 모드 전용 주소 인자: `?speed=<배수>`(틱 진행 배속), `?balance=<인라인 JSON 또는 dev 서버 파일 경로>`(수치 덮어쓰기. 예: `?balance={"pass":{"cost":4}}` 또는 `apps/client/public/my-balance.json`을 두고 `?balance=/my-balance.json`). 배포 빌드에서는 동작하지 않습니다.
 

@@ -1,0 +1,59 @@
+// 쿼터뷰 캐릭터 시트에서 프레임 고르기 — Phaser 없이 테스트하는 순수 함수.
+// 시트 구성은 tools/render-chars.ts가 만든 chars.manifest.json을 따른다.
+import manifest from './chars.manifest.json' with { type: 'json' };
+import { variantFor } from './look.ts';
+
+export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'jump';
+export type CharRole = 'guard' | 'receiver' | 'lineman' | 'qb';
+interface AnimSpan { start: number; frames: number; fps: number; loop: boolean }
+
+const anims = manifest.anims as Record<CharAnim, AnimSpan>;
+
+/** manifest 요약: 프레임 크기, 발 위치, 방향당 프레임 수, 동작, 역할별 캐릭터, 시트 파일. */
+export const CHAR = {
+  framePx: manifest.framePx,
+  foot: manifest.foot,
+  perDir: Object.values(anims).reduce((s, a) => s + a.frames, 0),
+  anims,
+  roles: manifest.roles as Record<CharRole, string[]>,
+  sheets: manifest.sheets as Record<string, string[]>, // [팀 0, 팀 1]
+  portraits: manifest.portraits as Record<CharRole, string>,
+};
+
+/** 8구역 k(0 위, 시계 방향) → [시트 방향(S0 SE1 E2 NE3 N4), 좌우 뒤집기] */
+const SECTOR: [number, boolean][] = [[4, false], [3, false], [2, false], [1, false], [0, false], [1, true], [2, true], [3, true]];
+const EPS = 1e-9; // 수치 아님: 경계값(22.5°의 배수)이 부동소수 오차로 반대 구역에 떨어지지 않게
+
+/** 바라보는 각(위 0, 시계 +) → 시트 방향과 뒤집기. 경계는 시계 방향 쪽 구역. */
+export function dirFrame(ang: number): { dir: number; flip: boolean } {
+  const tau = 2 * Math.PI;
+  const a = ((ang % tau) + tau) % tau;
+  const k = Math.floor((a + Math.PI / 8) / (Math.PI / 4) + EPS) % 8; // 수치 아님: 8구역, 반 구역 = π/8
+  const [dir, flip] = SECTOR[k];
+  return { dir, flip };
+}
+
+export function oneShotMs(anim: CharAnim): number {
+  const a = anims[anim];
+  return (a.frames / a.fps) * 1000;
+}
+
+/** 한 번 재생 동작이 끝나지 않았으면 그것, 아니면 움직임에 따라 달리기/대기(위상 연속을 위해 startMs 0). */
+export function pickAnim(moving: boolean, oneShot: { anim: CharAnim; startMs: number } | null, nowMs: number): { anim: CharAnim; startMs: number } {
+  if (oneShot && nowMs - oneShot.startMs < oneShotMs(oneShot.anim)) return oneShot;
+  return { anim: moving ? 'run' : 'idle', startMs: 0 };
+}
+
+/** 시트 안 프레임 번호. 반복 동작은 감고, 한 번 재생은 마지막 프레임에 멈춘다. */
+export function frameIndex(anim: CharAnim, dir: number, startMs: number, nowMs: number): number {
+  const a = anims[anim];
+  const n = Math.floor((Math.max(0, nowMs - startMs) / 1000) * a.fps);
+  const f = a.loop ? n % a.frames : Math.min(n, a.frames - 1);
+  return dir * CHAR.perDir + a.start + f;
+}
+
+/** 역할과 id로 캐릭터 이름. */
+export function charFor(role: CharRole, id: number): string {
+  const list = CHAR.roles[role];
+  return list[variantFor(id, list.length)];
+}

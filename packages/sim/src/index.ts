@@ -7,4 +7,6 @@ export { mid, worldY, forward, pastMidYd, qbPos, dist, clamp, inField, ticksOf }
 export type {
   Side, Input, ScoreSource, Unit, Building, Ball, PassState, ScoreEntry, MatchState, DenyReason, SimEvent,
 } from './types.ts';
+export { createAi, aiInputs } from './ai.ts';
+export type { AiState } from './ai.ts';
 export { gaugeValue, throwLanding, canThrow, throwBall, resolveLanding } from './pass.ts';

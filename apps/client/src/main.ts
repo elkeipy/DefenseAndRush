@@ -10,16 +10,22 @@ let data: GameData = gameData;
 let speed = 1;
 
 if (import.meta.env.DEV) {
-  // 개발 전용: ?speed=<n>, ?balance=<경로>. 배포 빌드에서는 통째로 제거된다.
+  // 개발 전용: ?speed=<n>, ?balance=<인라인 JSON 또는 dev 서버 경로>. 배포 빌드에서는 통째로 제거된다.
   const q = new URLSearchParams(location.search);
   const sp = Number(q.get('speed'));
   if (q.has('speed') && Number.isFinite(sp) && sp > 0) speed = sp;
-  const path = q.get('balance');
-  if (path) {
+  const bal = q.get('balance');
+  if (bal) {
     try {
-      const res = await fetch(path);
-      if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-      data = applyOverride(gameData, await res.json());
+      let patch: unknown;
+      if (bal.trimStart().startsWith('{')) {
+        patch = JSON.parse(bal); // 인라인 JSON
+      } else {
+        const res = await fetch(bal); // dev 서버가 서빙하는 파일 경로
+        if (!res.ok) throw new Error(`${bal}: HTTP ${res.status}`);
+        patch = await res.json();
+      }
+      data = applyOverride(gameData, patch);
     } catch (e) {
       const box = document.createElement('div');
       box.id = 'DR_DEV_ONLY_BALANCE';

@@ -7,7 +7,11 @@ export function finalMult(s: MatchState, data: GameData): number {
 }
 
 export function addScore(s: MatchState, data: GameData, side: Side, base: number, source: ScoreSource, events: SimEvent[]): number {
-  const pts = Math.round(base * (source === 'tower' ? 1 : finalMult(s, data)));
+  return addPoints(s, side, Math.round(base * (source === 'tower' ? 1 : finalMult(s, data))), source, events);
+}
+
+/** 이미 배율이 적용된 정수 점수를 기록한다. */
+export function addPoints(s: MatchState, side: Side, pts: number, source: ScoreSource, events: SimEvent[]): number {
   s.score[side] += pts;
   s.scoreLog.push({ tick: s.tick, side, pts, source });
   events.push({ type: 'score', side, pts, source });

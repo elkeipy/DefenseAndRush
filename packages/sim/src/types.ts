@@ -11,7 +11,7 @@ export type ScoreSource = 'pass' | 'run' | 'td' | 'tower';
 export interface Unit {
   id: number; side: Side; card: CardKey; x: number; y: number; hp: number; maxHp: number;
   mode: 'def' | 'atk'; postX: number; postY: number;
-  cdTicks: number; carrier: boolean; runStartYd: number; runPts: number;
+  cdTicks: number; carrier: boolean; runStartYd: number; runPts: number; runYd: number; runRaw: number;
   killedBy?: Side; // 마지막 일격을 가한 쪽
 }
 export interface Building {

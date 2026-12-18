@@ -1,7 +1,7 @@
 import type { GameData } from './types.ts';
 
-// 값 종류: pos = 0보다 큼, unit = 0~1, num = 유한한 수, str = 비어 있지 않은 문자열, bool = 참/거짓
-type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'unitMode' | 'unitKind' | 'buildingKind';
+// 값 종류: pos = 0보다 큼, unit = 0~1, nonneg = 0 이상, num = 유한한 수, str = 비어 있지 않은 문자열, bool = 참/거짓
+type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'buildingKind';
 interface Schema { [key: string]: Leaf | Schema | { each: Schema } }
 
 const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'pos' } as const;
@@ -30,20 +30,20 @@ const schema: Schema = {
   pass: {
     chargeSec: 'pos', windowSec: 'pos', rechargeSec: 'pos', cost: 'pos', gaugeSec: 'pos', pingPong: 'bool',
     minThrowPx: 'pos', maxThrowPx: 'pos', flightBaseSec: 'pos', flightPxPerSec: 'pos', fallPx: 'pos', arcPx: 'pos',
-    bounces: { distPx: 'posList', timeSec: 'posList', arcPx: 'posList' },
+    bounces: { distPx: 'bounceList', timeSec: 'bounceList', arcPx: 'bounceList' },
     tdResetPx: 'pos',
   },
   scoring: {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
-  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'pos', regenSec: 'pos', max: 'pos' } },
+  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' } },
   ai: {
     thinkSec: 'pos', deployChance: 'unit', switchChance: 'unit', switchMinDefenders: 'pos',
     threatPx: 'pos', threatMinAttackers: 'pos',
     pools: { threatened: 'cardList', normal: 'cardList' },
     deployXMarginPx: 'pos', attackDeployY: 'range', defenseDeployY: 'range',
-    throwDelaySec: 'range', retryDelaySec: 'pos', angleErrRad: 'pos', distErrFrac: 'unit', leadFrac: 'unit',
+    throwDelaySec: 'range', retryDelaySec: 'pos', angleErrRad: 'nonneg', distErrFrac: 'unit', leadFrac: 'unit',
   },
 };
 
@@ -51,13 +51,14 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function checkLeaf(kind: Leaf, v: unknown, path: string, root: Record<string, unknown>, errs: string[]): void {
-  const num = (x: unknown, p: string, mode: 'pos' | 'unit' | 'num'): void => {
+  const num = (x: unknown, p: string, mode: 'pos' | 'unit' | 'num' | 'nonneg'): void => {
     if (!isNum(x)) errs.push(`${p}: 유한한 숫자여야 함`);
     else if (mode === 'pos' && !(x > 0)) errs.push(`${p}: 0보다 커야 함`);
+    else if (mode === 'nonneg' && !(x >= 0)) errs.push(`${p}: 0 이상이어야 함`);
     else if (mode === 'unit' && !(x >= 0 && x <= 1)) errs.push(`${p}: 0~1 사이여야 함`);
   };
   switch (kind) {
-    case 'pos': case 'unit': case 'num': num(v, path, kind); break;
+    case 'pos': case 'unit': case 'num': case 'nonneg': num(v, path, kind); break;
     case 'str': if (typeof v !== 'string' || v === '') errs.push(`${path}: 비어 있지 않은 문자열이어야 함`); break;
     case 'bool': if (typeof v !== 'boolean') errs.push(`${path}: true/false여야 함`); break;
     case 'unitMode': if (v !== 'def' && v !== 'atk') errs.push(`${path}: 'def' 또는 'atk'여야 함`); break;
@@ -67,6 +68,10 @@ function checkLeaf(kind: Leaf, v: unknown, path: string, root: Record<string, un
       if (!Array.isArray(v) || v.length !== 2) errs.push(`${path}: [a, b] 두 수여야 함`);
       else if (!isNum(v[0]) || !isNum(v[1])) errs.push(`${path}: 유한한 숫자여야 함`);
       else if (v[0] > v[1]) errs.push(`${path}: a ≤ b여야 함`);
+      break;
+    case 'bounceList':
+      if (!Array.isArray(v)) errs.push(`${path}: 목록이어야 함 (비어 있으면 튀지 않음)`);
+      else v.forEach((x, i) => num(x, `${path}[${i}]`, 'pos'));
       break;
     case 'posList':
       if (!Array.isArray(v) || v.length === 0) errs.push(`${path}: 비어 있지 않은 목록이어야 함`);

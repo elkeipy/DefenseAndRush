@@ -25,6 +25,7 @@ interface Tracer { x1: number; y1: number; x2: number; y2: number; side: Side; t
 export class FieldScene extends Phaser.Scene {
   private g!: Phaser.GameObjects.Graphics;
   private pool: Phaser.GameObjects.Text[] = [];
+  private readonly labelCache = new Map<Phaser.GameObjects.Text, { text: string; px: number; color: string }>();
   private used = 0;
   private tracers: Tracer[] = [];
 
@@ -37,7 +38,10 @@ export class FieldScene extends Phaser.Scene {
     this.g = this.add.graphics();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p.worldX, p.worldY));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { const a = this.hud.aim; if (a) { a.x = p.worldX; a.y = p.worldY; } });
-    const up = (p: Phaser.Input.Pointer): void => this.onUp(p.worldX, p.worldY);
+    const up = (p: Phaser.Input.Pointer): void => {
+      if ((p.event as Event | undefined)?.type === 'touchcancel') { this.hud.aim = null; return; } // 터치 취소는 조준 취소
+      this.onUp(p.worldX, p.worldY);
+    };
     this.input.on('pointerup', up);
     this.input.on('pointerupoutside', up);
     const cancel = (): void => { this.hud.aim = null; };
@@ -119,7 +123,13 @@ export class FieldScene extends Phaser.Scene {
       this.pool.push(t);
     }
     this.used++;
-    t.setVisible(true).setText(text).setPosition(x, y).setFontSize(px).setColor(color);
+    t.setVisible(true).setPosition(x, y);
+    // 같은 값이면 setter를 건너뛴다 (setColor/setFontSize/setText는 매번 텍스처를 다시 그린다)
+    const c = this.labelCache.get(t);
+    if (!c || c.text !== text) t.setText(text);
+    if (!c || c.px !== px) t.setFontSize(px);
+    if (!c || c.color !== color) t.setColor(color);
+    this.labelCache.set(t, { text, px, color });
   }
 
   private bar(x: number, y: number, w: number, p: number): void {

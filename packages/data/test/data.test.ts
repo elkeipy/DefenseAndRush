@@ -38,3 +38,15 @@ test('applyOverride rejects unknown keys and bad values', () => {
   expect(() => applyOverride(gameData, { pass: { chargSec: 5 } })).toThrow(/pass\.chargSec/);
   expect(() => applyOverride(gameData, { cards: { guard: { hp: -1 } } })).toThrow(/cards\.guard\.hp/);
 });
+test('zero is allowed for elixir.start, ai.angleErrRad, ai.distErrFrac and empty bounce lists', () => {
+  const d: any = structuredClone(gameData);
+  d.match.elixir.start = 0; d.ai.angleErrRad = 0; d.ai.distErrFrac = 0;
+  d.pass.bounces = { distPx: [], timeSec: [], arcPx: [] };
+  expect(() => validateGameData(d)).not.toThrow();
+});
+test('negative elixir.start / angleErrRad still fail', () => {
+  const a: any = structuredClone(gameData); a.match.elixir.start = -1;
+  expect(() => validateGameData(a)).toThrow(/match\.elixir\.start/);
+  const b: any = structuredClone(gameData); b.ai.angleErrRad = -0.1;
+  expect(() => validateGameData(b)).toThrow(/ai\.angleErrRad/);
+});

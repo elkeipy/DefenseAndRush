@@ -28,7 +28,7 @@ npm test
 ### 개발용 주소 인자 (dev 서버에서만, 배포 빌드에서는 무시됨)
 
 - `?speed=20` — 틱 진행을 20배로 (스모크 테스트가 사용)
-- `?balance=<JSON 파일 경로>` — 파일의 값으로 수치를 부분 덮어쓰기. 적용되면 `balanceVersion`에 `+override`가 붙습니다. 자세한 규칙은 `packages/data/README.md`.
+- `?balance=<인라인 JSON 또는 파일 경로>` — `{`로 시작하면 인라인 JSON(URL 인코딩, 예: `?balance={"pass":{"cost":4}}`), 아니면 dev 서버가 서빙하는 파일 경로(예: `apps/client/public/my-balance.json`을 두고 `?balance=/my-balance.json`)로 수치를 부분 덮어쓰기. 적용되면 `balanceVersion`에 `+override`가 붙습니다. 자세한 규칙은 `packages/data/README.md`.
 
 예: `http://localhost:5173/?speed=5&balance=/my-balance.json`
 

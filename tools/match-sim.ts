@@ -8,6 +8,13 @@ import { createMatch, stepMatch, createAi, aiInputs, analyzeMatch, scoreSources 
 import type { SimEvent, ComebackClass, MatchSummary, ScoreSource } from '@dr/sim';
 
 const args = process.argv.slice(2);
+const KNOWN = ['games', 'seed', 'balance'];
+const USAGE = '사용법: node tools/match-sim.ts [--games N] [--seed S] [--balance <파일 | JSON>]';
+for (let i = 0; i < args.length; i += 2) {
+  const a = args[i], v = args[i + 1];
+  if (!a.startsWith('--') || !KNOWN.includes(a.slice(2))) { console.error(`알 수 없는 인자: ${a}\n${USAGE}`); process.exit(1); }
+  if (v === undefined || v.startsWith('--')) { console.error(`${a}에 값이 없음\n${USAGE}`); process.exit(1); }
+}
 const opt = (name: string): string | undefined => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : undefined;

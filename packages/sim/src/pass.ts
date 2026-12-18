@@ -1,7 +1,7 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf } from './geom.ts';
 import { random } from './rng.ts';
-import { addScore } from './scoring.ts';
+import { addPoints, addScore, finalMult } from './scoring.ts';
 import type { Ball, DenyReason, MatchState, Side, SimEvent, Unit } from './types.ts';
 
 const SIDES: Side[] = [0, 1];
@@ -78,7 +78,7 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     u.carrier = true;
     u.mode = 'atk';
     u.runStartYd = Math.max(0, pastMidYd(data, u.side, u.y));
-    u.runPts = 0;
+    u.runPts = 0; u.runYd = 0; u.runRaw = 0;
     const intercepted = u.side !== ball.side;
     let yards = 0, pts = 0;
     if (!intercepted) { // 인터셉트는 야드·점수 없음(0으로 보고)
@@ -113,10 +113,16 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
     if (!u.carrier || u.hp <= 0) continue;
     const c = unitCard(data, u);
     u.y += forward(u.side) * c.speed * c.carrySpeedMult / data.match.hz;
-    const run = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd)) * data.scoring.runPtsPerYard;
-    if (run > u.runPts) {
-      addScore(s, data, u.side, run - u.runPts, 'run', events);
-      u.runPts = run;
+    // 야드마다 그 시점의 배율로 소수 점수를 누적하고, 반올림한 누적값과 이미 준 점수의 차이만 준다.
+    const yd = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd));
+    if (yd > u.runYd) {
+      u.runRaw += (yd - u.runYd) * data.scoring.runPtsPerYard * finalMult(s, data);
+      u.runYd = yd;
+      const owed = Math.round(u.runRaw) - u.runPts;
+      if (owed > 0) {
+        addPoints(s, u.side, owed, 'run', events);
+        u.runPts += owed;
+      }
     }
     const inEnd = u.side === 0 ? u.y <= f.endzonePx : u.y >= f.height - f.endzonePx;
     if (inEnd) {

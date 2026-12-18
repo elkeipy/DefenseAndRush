@@ -4,7 +4,7 @@ body {
   background: #0f172a; color: #e2e8f0; overflow: hidden;
   font-family: system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 14px;
 }
-#app { height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; }
+#app { touch-action: manipulation; user-select: none; -webkit-user-select: none; height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; }
 #top { padding: 6px 10px 4px; }
 #scoreline { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 700; }
 #scoreline .who b { font-size: 22px; }
@@ -17,7 +17,7 @@ body {
 .band.foe.open i { background: #fca5a5; }
 .band span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; }
 #game { flex: 1; min-height: 0; }
-#game canvas { display: block; }
+#game canvas { display: block; touch-action: none; }
 #bottom { padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
 #elixir { position: relative; height: 16px; background: #1e293b; border-radius: 8px; overflow: hidden; }
 #elixir i { position: absolute; inset: 0 auto 0 0; width: 0; background: #a855f7; }
@@ -25,6 +25,7 @@ body {
 #cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
 #cards button {
   appearance: none; border: 1px solid #334155; background: #1e293b; color: inherit; border-radius: 10px;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
   padding: 6px 2px; display: flex; flex-direction: column; align-items: center; font: inherit; line-height: 1.2;
 }
 #cards button.poor { opacity: 0.45; }

@@ -9,7 +9,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/client/tsconfig.json",
-    "dev": "npm run dev -w @dr/client",
+    "dev": "npm run dev -w @dr/client --",
     "build": "npm run build -w @dr/client",
     "sim": "node tools/match-sim.ts",
     "smoke": "node tools/client-smoke.ts"

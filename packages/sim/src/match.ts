@@ -50,7 +50,7 @@ export function spawnUnit(s: MatchState, data: GameData, side: Side, card: CardK
   const c = data.cards[card];
   const u: Unit = {
     id: s.nextId++, side, card, x, y, hp: c.hp, maxHp: c.hp, mode: c.startMode, postX: x, postY: y,
-    cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0,
+    cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0,
   };
   s.units.push(u);
   return u;

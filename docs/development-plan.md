@@ -51,12 +51,12 @@ npm 워크스페이스. Node 24 이상(빌드 없이 TypeScript 실행).
 |---|---|
 | `npm test` | vitest (시뮬·데이터·클라이언트 순수 로직) |
 | `npm run typecheck` | 루트와 `apps/client` 타입 검사 |
-| `npm run dev` | 클라이언트 개발 서버 (Vite 기본 포트 5173). 포트를 고정하려면 `apps/client`에서 `npx vite --port 5173 --strictPort` (`npm run dev -- --port`는 인자가 전달되지 않음) |
+| `npm run dev` | 클라이언트 개발 서버 (Vite 기본 포트 5173). 포트를 고정하려면 `npm run dev -- --port 5173 --strictPort` (인자는 Vite로 전달됨) |
 | `npm run build` | 클라이언트 빌드 → `apps/client/dist` |
 | `npm run sim -- --games 200 --seed 1` | 봇 대결 측정. `--balance <파일 또는 인라인 JSON>`으로 수치 덮어쓰기 |
 | `npm run smoke` | 개발 서버를 띄운 상태에서 실행. 기본 `http://localhost:5173/?speed=20`. 배치→전환→패스→종료→다시하기를 조작하고 스크린샷을 임시 폴더(`dr-smoke`)에 저장 |
 
-개발 모드 전용 주소 인자: `?speed=<배수>`(틱 진행 배속), `?balance=<JSON 파일 경로>`(수치 덮어쓰기). 배포 빌드에서는 동작하지 않습니다.
+개발 모드 전용 주소 인자: `?speed=<배수>`(틱 진행 배속), `?balance=<인라인 JSON 또는 dev 서버 파일 경로>`(수치 덮어쓰기. 예: `?balance={"pass":{"cost":4}}` 또는 `apps/client/public/my-balance.json`을 두고 `?balance=/my-balance.json`). 배포 빌드에서는 동작하지 않습니다.
 
 ## 4. 측정 지표와 목표치 (가설)
 

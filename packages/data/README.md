@@ -24,11 +24,15 @@
 
 ## `?balance=` — 파일을 고치지 않고 시험하기
 
-URL에 `?balance=<JSON>`(URL 인코딩)을 붙이면 기본값 위에 부분 덮어쓰기가 적용됩니다. 예:
+dev 서버에서 URL에 `?balance=`를 붙이면 기본값 위에 부분 덮어쓰기가 적용됩니다(배포 빌드에서는 무시). 값은 두 가지입니다.
+
+1. 인라인 JSON — `{`로 시작하는 값(URL 인코딩). 예:
 
 ```
 ?balance={"pass":{"cost":4}}
 ```
+
+2. dev 서버 파일 경로 — `{`로 시작하지 않는 값은 dev 서버에서 가져옵니다. `apps/client/public/my-balance.json`을 두고 `?balance=/my-balance.json`.
 
 - 바꿀 키만 적으면 나머지는 기본값을 씁니다. 배열은 통째로 바뀝니다.
 - 없는 키(오타)나 잘못된 값은 경로와 함께 오류가 나고 적용되지 않습니다 (예: `pass.chargSec`).

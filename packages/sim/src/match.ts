@@ -1,5 +1,6 @@
 import type { CardKey, GameData } from '@dr/data';
 import { worldY } from './geom.ts';
+import { checkEnd } from './scoring.ts';
 import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
 
 const SIDES: Side[] = [0, 1];
@@ -9,14 +10,15 @@ export function ticksOf(data: GameData, sec: number): number {
 }
 
 export function createMatch(data: GameData, opts: { seed: number }): MatchState {
+  const durationTicks = ticksOf(data, data.match.durationSec);
   const s: MatchState = {
     rng: opts.seed >>> 0,
     tick: 0,
-    durationTicks: data.match.durationSec * data.match.hz,
+    durationTicks,
     elixir: [data.match.elixir.start, data.match.elixir.start],
     score: [0, 0],
     units: [], buildings: [], balls: [],
-    pass: [0, 1].map(() => ({ chargeTicks: 0, needTicks: data.pass.chargeSec * data.match.hz, windowTicks: null })) as MatchState['pass'],
+    pass: [0, 1].map(() => ({ chargeTicks: 0, needTicks: ticksOf(data, data.pass.chargeSec), windowTicks: null })) as MatchState['pass'],
     scoreLog: [],
     over: null,
     nextId: 1,
@@ -83,6 +85,10 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
 
 export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEvent[] {
   const ev: SimEvent[] = [];
+  if (s.over) { // 종료 후에는 입력을 모두 거절하고 아무것도 진행하지 않는다
+    for (const input of inputs) ev.push({ type: 'denied', input, reason: 'over' });
+    return ev;
+  }
   // 1. 입력
   for (const input of inputs) handleInput(s, data, input, ev);
   // 2. 엘릭서
@@ -96,7 +102,8 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
   // 6. 일반 유닛 (Task 5)
   // 7. 건물(감쇠 포함) (Task 5)
   // 8. 죽은 것 제거 (Task 5)
-  // 9. 종료 판정 (Task 4)
+  // 9. 종료 판정
+  checkEnd(s, data, ev);
   // 10. tick++
   s.tick++;
   return ev;

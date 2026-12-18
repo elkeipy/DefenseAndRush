@@ -55,3 +55,12 @@ test('same seed + same inputs → same hash', () => {
   };
   expect(run(7)).toBe(run(7));
 });
+test('deploying turret creates a card Building, not a unit, costing 4', () => {
+  const s = newMatch();
+  stepN(s, 1, [{ type: 'deploy', side: 0, card: 'turret', x: 200, y: 500 }]);
+  expect(s.units).toHaveLength(0);
+  const b = s.buildings.find(v => v.kind === 'card')!;
+  expect(b).toBeDefined();
+  expect(b.decayPerSec).toBe(9);
+  expect(s.elixir[0]).toBeCloseTo(5 - 4 + 1 / 28, 9);
+});

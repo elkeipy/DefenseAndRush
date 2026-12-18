@@ -1,6 +1,0 @@
-{
-  "lineman": { "name": "라인맨", "hp": 150, "speed": 15, "radius": 10, "dmg": 14, "blocks": true },
-  "rb": { "name": "러닝백", "hp": 50, "speed": 19, "radius": 7, "dmg": 8, "blocks": true },
-  "wr": { "name": "와이드리시버", "hp": 38, "speed": 32, "radius": 6, "dmg": 4, "blocks": false },
-  "safety": { "name": "세이프티", "hp": 65, "speed": 21, "radius": 5, "dmg": 5, "blocks": true }
-}

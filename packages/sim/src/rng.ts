@@ -1,4 +1,4 @@
-// 시드 RNG (mulberry32). 상태를 숫자 하나로 들고 있어 DriveState와 함께 직렬화·복제된다.
+// 시드 RNG (mulberry32). 상태를 숫자 하나로 들고 있어 MatchState와 함께 직렬화·복제된다.
 
 export interface RngHolder {
   rng: number;

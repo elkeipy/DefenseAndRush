@@ -99,7 +99,7 @@ export class Fx {
     if (!to) return; // 대상 위치를 모르면 건너뜀
     if (fromB) {
       this.sprites.aimTurret(ev.fromId, to.x, to.y);
-      this.bullet(fromB, to, ev.side, ev.toId);
+      this.bullet(this.sprites.muzzle(ev.fromId) ?? fromB, to, ev.side, ev.toId); // 쿼터뷰면 무기 높이에서 출발
       return;
     }
     this.sprites.flash(ev.toId);

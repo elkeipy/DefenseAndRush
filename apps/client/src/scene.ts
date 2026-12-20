@@ -7,6 +7,7 @@ import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, type RouteDraw } from './input.ts';
 import { ASSETS, ASSET_BASE, LOOK, charKey } from './assets.ts';
+import { BLD, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
 import { ballHeight, markerPoints, type RoleKind } from './look.ts';
 import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
@@ -61,6 +62,11 @@ export class FieldScene extends Phaser.Scene {
     // 쿼터뷰 캐릭터 시트(팀 0, 1). 실패하면 SpriteLayer가 탑다운 그림으로 대체한다.
     for (const [ch, files] of Object.entries(CHAR.sheets)) {
       files.forEach((file, side) => this.load.spritesheet(charKey(ch, side as Side), 'assets/' + file, { frameWidth: CHAR.framePx, frameHeight: CHAR.framePx }));
+    }
+    // 쿼터뷰 건물: 몸체 그림 + 16방향 무기 시트(팀 0, 1). 실패하면 탑다운 받침+머리로 대체한다.
+    for (const [kind, k] of Object.entries(BLD.kinds) as [BldKind, (typeof BLD.kinds)[BldKind]][]) {
+      k.body.files.forEach((file, side) => this.load.image(bodyKey(kind, side as Side), 'assets/' + file));
+      k.weapon.files.forEach((file, side) => this.load.spritesheet(weaponKey(kind, side as Side), 'assets/' + file, { frameWidth: k.weapon.framePx, frameHeight: k.weapon.framePx }));
     }
   }
 
@@ -297,9 +303,10 @@ export class FieldScene extends Phaser.Scene {
         sg.fillStyle(col, 1).fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
         this.label(BLD_ICON[b.kind], b.x, b.y + 1, b.kind === 'king' ? 18 : 13);
       } else {
-        g.lineStyle(2, b.side === 0 ? COLORS.meBld : COLORS.foeBld, 0.9).strokeCircle(b.x, b.y, b.r); // 편 색 테두리
+        // 편 색 테두리: 쿼터뷰 탑은 바닥 층(탑 몸체 아래), 탑다운 그림은 위 층
+        (this.sprites.bldTop(b.id) !== undefined ? ug : g).lineStyle(2, b.side === 0 ? COLORS.meBld : COLORS.foeBld, 0.9).strokeCircle(b.x, b.y, b.r);
       }
-      this.bar(b.x, b.y - b.r - 6, b.r * 2, b.hp / b.maxHp);
+      this.bar(b.x, (this.sprites.bldTop(b.id) ?? b.y - b.r) - 6, b.r * 2, b.hp / b.maxHp); // 쿼터뷰면 탑 꼭대기 위
     }
 
     // 공 비행 중: 모든 유닛의 캐치 영역 (그림 아래 반투명)

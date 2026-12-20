@@ -4,6 +4,7 @@ import type { CardKey, UnitCard } from '@dr/data';
 import { qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
+import { BLD, aimFrame, bodyKey, topOffset, weaponKey, weaponOffset } from './bldgs.ts';
 import { CHAR, charFor, dirFrame, frameIndex, pickAnim, type CharAnim } from './chars.ts';
 import { decay, dropIn, pulse, sway } from './anim.ts';
 import { ballHeight, ballScale, diffIds, facing, resolveTexture, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
@@ -32,6 +33,7 @@ const CHAR_SCALE: Record<UnitKind, number> = { receiver: 0.95, guard: 1.0, linem
 const QB_CHAR_SCALE = 1.0; // 수치 아님: QB 캐릭터 배율
 const DEPTH_SPREAD = 0.05; // 수치 아님: 화면 아래일수록 앞에 그리는 깊이 폭(unit~shapes 사이)
 const CHEST = 0.3; // 수치 아님: 공 든 높이 = 프레임 높이 × 배율 × 이 값(발 위)
+const WEAPON_ABOVE = 0.0001; // 수치 아님: 무기를 자기 몸체 바로 위 층에
 const HEAD = 0.66; // 수치 아님: 머리 꼭대기 높이 = 프레임 높이 × 배율 × 이 값(발 위)
 
 /** 움직임 연출 시간(ms). 테스트와 Fx가 함께 쓴다. */
@@ -55,7 +57,8 @@ interface UnitSpr {
   char: string | null; shot: Shot | null; dir: number; flip: boolean; top: number; side: Side;
 }
 interface QbSpr { img: Phaser.GameObjects.Image; char: boolean; shot: Shot | null }
-interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean }
+/** sheet면 base = 쿼터뷰 몸체, head = 16방향 무기. 아니면 탑다운 받침+머리(편 색조). */
+interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean; sheet: boolean; kind: Building['kind'] }
 interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: number; y1: number; spin: number }
 
 /** 이번 프레임에 사라진 대상과 공 착지점. Fx가 효과를 낸다. */
@@ -195,19 +198,36 @@ export class SpriteLayer {
       this.last.set(b.id, { x: b.x, y: b.y, kind: b.kind });
       let e = this.blds.get(b.id);
       if (!e) {
-        const base = this.image(LOOK.base[b.kind], DEPTH.base);
-        const head = this.image(LOOK.head[b.kind][b.side], DEPTH.head);
-        head?.setTint(SIDE_TINT[b.side]);
-        e = { base, head, ang: b.side === 0 ? 0 : Math.PI, side: b.side, flashUntil: 0, flashing: false };
+        const ang = b.side === 0 ? 0 : Math.PI;
+        const bk = bodyKey(b.kind, b.side), wk = weaponKey(b.kind, b.side);
+        if (!this.missing(bk) && !this.missing(wk)) {
+          // 쿼터뷰 몸체(바닥 중심 = 건물 좌표) + 그 위 무기. 팀 색은 그림에 들어 있다.
+          const k = BLD.kinds[b.kind];
+          const base = this.scene.add.image(0, 0, bk).setOrigin(k.body.anchor.x / k.body.w, k.body.anchor.y / k.body.h).setScale(1 / BLD.res);
+          const head = this.scene.add.image(0, 0, wk).setOrigin(k.weapon.anchor.x / k.weapon.framePx, k.weapon.anchor.y / k.weapon.framePx).setScale(1 / BLD.res);
+          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, sheet: true, kind: b.kind };
+        } else {
+          const base = this.image(LOOK.base[b.kind], DEPTH.base);
+          const head = this.image(LOOK.head[b.kind][b.side], DEPTH.head);
+          head?.setTint(SIDE_TINT[b.side]);
+          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, sheet: false, kind: b.kind };
+        }
         this.blds.set(b.id, e);
       }
-      const sc = (b.r * 2 * BLD_FILL) / TILE_PX;
-      e.base?.setPosition(b.x, b.y).setScale(sc);
-      e.head?.setPosition(b.x, b.y).setScale(sc).setRotation(e.ang);
+      if (e.sheet) {
+        const o = weaponOffset(b.kind), d = DEPTH.unit + (b.y / data.field.height) * DEPTH_SPREAD; // 유닛과 같은 y 정렬
+        e.base?.setPosition(b.x, b.y).setDepth(d);
+        e.head?.setPosition(b.x + o.x, b.y + o.y).setDepth(d + WEAPON_ABOVE).setFrame(aimFrame(e.ang));
+      } else {
+        const sc = (b.r * 2 * BLD_FILL) / TILE_PX;
+        e.base?.setPosition(b.x, b.y).setScale(sc);
+        e.head?.setPosition(b.x, b.y).setScale(sc).setRotation(e.ang);
+      }
       const fl = nowMs < e.flashUntil;
       if (fl !== e.flashing) {
         e.flashing = fl;
         if (fl) { e.base?.setTintFill(0xffffff); e.head?.setTintFill(0xffffff); }
+        else if (e.sheet) { e.base?.clearTint(); e.head?.clearTint(); }
         else { e.base?.clearTint(); e.head?.setTint(SIDE_TINT[e.side]); } // 머리는 편 색조로 복원
       }
     }
@@ -321,6 +341,20 @@ export class SpriteLayer {
   }
 
   hasUnit(id: number): boolean { return this.units.has(id); }
+  /** 쿼터뷰 건물 그림의 꼭대기 y(체력 바 위치). 탑다운 대체면 undefined. */
+  bldTop(id: number): number | undefined {
+    const e = this.blds.get(id), p = this.last.get(id);
+    return e?.sheet && p ? p.y - topOffset(e.kind) : undefined;
+  }
+
+  /** 탄이 나가는 점(무기 얹은 자리). 쿼터뷰 건물이 아니거나 모르면 undefined. */
+  muzzle(id: number): Pt | undefined {
+    const e = this.blds.get(id), p = this.last.get(id);
+    if (!e?.sheet || !p) return undefined;
+    const o = weaponOffset(e.kind);
+    return { x: p.x + o.x, y: p.y + o.y };
+  }
+
   hasBuilding(id: number): boolean { const e = this.blds.get(id); return !!e?.base; }
   hasBall(id: number): boolean { return !!this.balls.get(id)?.img; }
 

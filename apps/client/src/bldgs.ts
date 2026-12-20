@@ -1,0 +1,43 @@
+// 쿼터뷰 건물 그림 계산 — Phaser 없이 테스트하는 순수 함수.
+// 그림 구성은 tools/render-buildings.ts가 만든 bldgs.manifest.json을 따른다.
+import manifest from './bldgs.manifest.json' with { type: 'json' };
+
+export type BldKind = 'king' | 'tower' | 'card';
+type Pt = { x: number; y: number };
+interface KindInfo {
+  body: { files: string[]; w: number; h: number; anchor: Pt; mount: Pt };
+  weapon: { files: string[]; framePx: number; anchor: Pt };
+  topPx: number;
+}
+
+/** manifest 요약: 해상도 배율(그림 px / 게임 px), 무기 방향 수·열 수, 종류별 그림 정보, 방어탑 초상화. */
+export const BLD = {
+  res: manifest.res,
+  dirs: manifest.dirs,
+  cols: manifest.cols,
+  kinds: manifest.kinds as Record<BldKind, KindInfo>,
+  portrait: manifest.portrait,
+};
+
+const EPS = 1e-9; // 수치 아님: 경계값(π/16의 홀수 배)이 부동소수 오차로 반대 구역에 떨어지지 않게
+
+/** 조준 각(위 0, 시계 +) → 무기 시트 프레임(0..dirs-1). 경계는 시계 방향 쪽, NaN은 0. */
+export function aimFrame(ang: number): number {
+  if (!Number.isFinite(ang)) return 0;
+  const tau = 2 * Math.PI, n = BLD.dirs, a = ((ang % tau) + tau) % tau;
+  return Math.floor((a + Math.PI / n) / (tau / n) + EPS) % n;
+}
+
+/** 건물 좌표 → 무기를 얹는 점(게임 px). */
+export function weaponOffset(kind: BldKind): Pt {
+  const b = BLD.kinds[kind].body;
+  return { x: (b.mount.x - b.anchor.x) / BLD.res, y: (b.mount.y - b.anchor.y) / BLD.res };
+}
+
+/** 건물 좌표에서 그림 꼭대기까지 높이(게임 px). */
+export function topOffset(kind: BldKind): number {
+  return BLD.kinds[kind].topPx;
+}
+
+export const bodyKey = (kind: BldKind, side: 0 | 1): string => `bd_body_${kind}_${side}`;
+export const weaponKey = (kind: BldKind, side: 0 | 1): string => `bd_wpn_${kind}_${side}`;

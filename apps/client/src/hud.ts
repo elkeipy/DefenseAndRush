@@ -6,6 +6,7 @@ import { passBlock, type PassBlock } from './input.ts';
 import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
 import { markerSvg, type RoleKind } from './look.ts';
 import { CHAR } from './chars.ts';
+import { BLD } from './bldgs.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
 
@@ -28,7 +29,7 @@ const MARK_PX = 14; // 수치 아님: 카드 버튼 역할 표식 크기
 /** 카드 버튼 그림: 유닛은 캐릭터 초상화(파랑, 정면), 나머지는 그림 목록 키. 초상화가 없으면 탑다운 그림 키. */
 const CARD_ICON: Record<CardKey | 'pass', { src: string } | string> = {
   guard: { src: 'assets/' + CHAR.portraits.guard }, receiver: { src: 'assets/' + CHAR.portraits.receiver }, lineman: { src: 'assets/' + CHAR.portraits.lineman },
-  turret: LOOK.head.card[0], pass: LOOK.ball,
+  turret: { src: 'assets/' + BLD.portrait }, pass: LOOK.ball, // 방어탑: 쿼터뷰 몸체+노포 초상화
 };
 
 /** 아이콘 칸: 그림을 넣고, 불러오지 못하면 이모지로 되돌린다. */

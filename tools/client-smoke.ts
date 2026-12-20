@@ -20,7 +20,7 @@ page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
 page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
 // 그림 파일 요청이 하나라도 실패하면 스모크 실패. Vite 개발 서버는 없는 파일에 index.html(200)을 주므로 형식도 본다.
 page.on('response', r => {
-  if (!/\/assets\/(kenney|chars)\//.test(r.url()) || !r.url().endsWith('.png')) return; // Kenney 그림 + 캐릭터 시트·초상화
+  if (!/\/assets\/(kenney|chars|bldgs)\//.test(r.url()) || !r.url().endsWith('.png')) return; // Kenney 그림 + 캐릭터·건물 시트·초상화
   const type = r.headers()['content-type'] ?? '';
   if (r.status() >= 400 || !type.startsWith('image/')) errors.push(`asset ${r.status()} ${type}: ${r.url()}`);
 });
@@ -112,6 +112,10 @@ const sheets = await page.evaluate(() => { const g = (globalThis as unknown as {
 check('character sheets loaded', sheets >= 2, `ch_ textures ${sheets}`);
 await page.waitForTimeout(1500);
 await shot('1d-chars'); // 쿼터뷰 캐릭터: 팀 색, 방향, 앞뒤 정렬, 머리 위 체력 바
+// 쿼터뷰 건물: 몸체 3종 × 팀 2 + 무기 시트 3종 × 팀 2 = 12장
+const bldSheets = await page.evaluate(() => { const g = (globalThis as unknown as { __game: { textures: { getTextureKeys(): string[] } } }).__game; return g.textures.getTextureKeys().filter(k => k.startsWith('bd_')).length; });
+check('building sheets loaded', bldSheets === 12, `bd_ textures ${bldSheets}`);
+await shot('1e-buildings'); // 쿼터뷰 건물: 팀 색 지붕·띠, 무기 방향, 앞뒤 정렬, 탑 꼭대기 위 체력 바(상대 킹 포함)
 
 // 4b. 방어탑: 단축키 4 → 칸 중심(100,420)에 맞춰 놓인다
 await waitElixir(4);

@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "res": 2,
+  "dirs": 16,
+  "cols": 8,
+  "kinds": {
+    "king": {
+      "body": {
+        "files": [
+          "bldgs/body_king_0.png",
+          "bldgs/body_king_1.png"
+        ],
+        "w": 120,
+        "h": 113,
+        "anchor": {
+          "x": 60,
+          "y": 72
+        },
+        "mount": {
+          "x": 60,
+          "y": 40
+        }
+      },
+      "weapon": {
+        "files": [
+          "bldgs/weapon_king_0.png",
+          "bldgs/weapon_king_1.png"
+        ],
+        "framePx": 90,
+        "anchor": {
+          "x": 45,
+          "y": 60
+        }
+      },
+      "topPx": 40
+    },
+    "tower": {
+      "body": {
+        "files": [
+          "bldgs/body_tower_0.png",
+          "bldgs/body_tower_1.png"
+        ],
+        "w": 91,
+        "h": 90,
+        "anchor": {
+          "x": 45,
+          "y": 55
+        },
+        "mount": {
+          "x": 45,
+          "y": 35
+        }
+      },
+      "weapon": {
+        "files": [
+          "bldgs/weapon_tower_0.png",
+          "bldgs/weapon_tower_1.png"
+        ],
+        "framePx": 90,
+        "anchor": {
+          "x": 45,
+          "y": 60
+        }
+      },
+      "topPx": 34
+    },
+    "card": {
+      "body": {
+        "files": [
+          "bldgs/body_card_0.png",
+          "bldgs/body_card_1.png"
+        ],
+        "w": 72,
+        "h": 66,
+        "anchor": {
+          "x": 36,
+          "y": 38
+        },
+        "mount": {
+          "x": 36,
+          "y": 28
+        }
+      },
+      "weapon": {
+        "files": [
+          "bldgs/weapon_card_0.png",
+          "bldgs/weapon_card_1.png"
+        ],
+        "framePx": 71,
+        "anchor": {
+          "x": 36,
+          "y": 45
+        }
+      },
+      "topPx": 22.5
+    }
+  },
+  "portrait": "bldgs/portrait_card.png"
+}

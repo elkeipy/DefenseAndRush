@@ -17,7 +17,7 @@ export const DEPTH = {
 const MIN_MOVE_PX = 0.5; // 수치 아님: 틱당 이 이하 이동은 정지로 보고 방향을 유지한다
 const BOB_AMP = 0.06; // 수치 아님: 걷기 배율 흔들림 크기
 const BOB_MS = 320; // 수치 아님: 걷기 흔들림 주기
-const FLASH_MS = 80; // 수치 아님: 피격 번쩍임 시간
+const FLASH_MS = 100; // 수치 아님: 피격 번쩍임 시간
 const BLD_FILL = 1.2; // 수치 아님: 받침 그림 폭 = 시뮬 지름 × 이 값
 const TILE_PX = 64; // 수치 아님: TD 타일 원본 크기
 const BALL_GROW = 0.4; // 수치 아님: 최고점에서 공 그림 배율 증가분
@@ -25,7 +25,13 @@ const BALL_SPIN = 0.012; // 수치 아님: 비행 중 공 회전 속도(rad/ms)
 const QB_SCALE = 1.1; // 수치 아님: QB 헬멧 그림 배율
 const DROP_PX = 18; // 수치 아님: 배치 낙하 시작 높이
 const LUNGE_PX = 5; // 수치 아님: 근접 공격 찌르기 거리
-const KNOCK_PX = 6; // 수치 아님: 맞고 밀려나는 거리
+const KNOCK_PX = 10; // 수치 아님: 맞고 밀려나는 거리
+const HIT_WIDE = 0.28; // 수치 아님: 맞는 순간 옆으로 퍼지는 비율
+const HIT_FLAT = 0.24; // 수치 아님: 맞는 순간 위아래로 눌리는 비율
+const RATTLE_PX = 2.5; // 수치 아님: 맞은 건물이 좌우로 떨리는 폭
+const RATTLE_MS = 45; // 수치 아님: 떨림 주기
+const RECOIL_PX = 6; // 수치 아님: 쏜 뒤 무기가 밀리는 거리
+const MUZZLE_PX = 9; // 수치 아님: 무기 중심에서 포구까지 거리
 const JUMP_SCALE = 0.35; // 수치 아님: 캐치 점프 배율 증가분
 const SWAY_RAD = 0.12; // 수치 아님: 달릴 때 좌우 흔들림 각도(탑다운 그림 전용)
 /** 캐릭터 시트 역할 배율(72px 프레임, 캐릭터 키 약 45px 기준). */
@@ -42,8 +48,13 @@ export const MOTION = {
   LUNGE_MS: 140, // 수치 아님: 찌르기
   KNOCK_MS: 180, // 수치 아님: 밀려남
   JUMP_MS: 260, // 수치 아님: 캐치 점프
+  HIT_MS: 200, // 수치 아님: 맞고 눌림·떨림
+  RECOIL_MS: 220, // 수치 아님: 포탑 반동
   TRAIL_MS: 180, // 수치 아님: 리시버 먼지 자국 간격
 } as const;
+
+/** at부터 ms 동안 1 → 0. 시작하지 않았거나 끝났으면 0. */
+const fade = (at: number | null, nowMs: number, ms: number): number => (at === null ? 0 : decay((nowMs - at) / ms));
 
 type Pt = { x: number; y: number };
 type UnitKind = keyof typeof UNIT_SCALE;
@@ -51,14 +62,14 @@ type UnitKind = keyof typeof UNIT_SCALE;
 interface Push { at: number; dx: number; dy: number }
 type Shot = { anim: CharAnim; startMs: number };
 interface UnitSpr {
-  img: Phaser.GameObjects.Image; carry: Phaser.GameObjects.Image | null; ang: number; flashUntil: number; flashing: boolean;
+  img: Phaser.GameObjects.Image; carry: Phaser.GameObjects.Image | null; ang: number; flashUntil: number; flashing: boolean; hitAt: number | null;
   born: number; scale: number; rot: number; lunge: Push | null; knock: Push | null; jumpAt: number | null; trailAt: number;
   /** 캐릭터 시트로 그리면 그 텍스처 키, 탑다운 그림이면 null */
   char: string | null; shot: Shot | null; dir: number; flip: boolean; top: number; side: Side;
 }
 interface QbSpr { img: Phaser.GameObjects.Image; char: boolean; shot: Shot | null }
 /** sheet면 base = 쿼터뷰 몸체, head = 16방향 무기. 아니면 탑다운 받침+머리(편 색조). */
-interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean; sheet: boolean; kind: Building['kind'] }
+interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean; hitAt: number | null; recoilAt: number | null; sheet: boolean; kind: Building['kind'] }
 interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: number; y1: number; spin: number }
 
 /** 이번 프레임에 사라진 대상과 공 착지점. Fx가 효과를 낸다. */
@@ -131,7 +142,7 @@ export class SpriteLayer {
         const img = char ? this.image(char, DEPTH.unit) : this.image(this.unitKey(u.id, u.side, u.card), DEPTH.unit);
         if (!img) continue; // 도형 대체
         if (char) img.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx);
-        e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false, born: nowMs, scale: 1, rot: 0, lunge: null, knock: null, jumpAt: null, trailAt: nowMs, char, shot: null, dir: 0, flip: false, top: 0, side: u.side };
+        e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false, hitAt: null, born: nowMs, scale: 1, rot: 0, lunge: null, knock: null, jumpAt: null, trailAt: nowMs, char, shot: null, dir: 0, flip: false, top: 0, side: u.side };
         this.units.set(u.id, e);
         out.spawned.push({ x: p.x, y: p.y });
       }
@@ -145,6 +156,7 @@ export class SpriteLayer {
       const drop = dropIn((nowMs - e.born) / MOTION.DROP_MS);
       const jump = e.jumpAt === null ? 0 : pulse((nowMs - e.jumpAt) / MOTION.JUMP_MS);
       const off = this.offset(e, nowMs);
+      const hitK = fade(e.hitAt, nowMs, MOTION.HIT_MS), wide = 1 + HIT_WIDE * hitK, flat = 1 - HIT_FLAT * hitK;
       if (e.char) {
         // 쿼터뷰 캐릭터: 회전 대신 방향 프레임, 발밑 기준, 화면 아래일수록 앞
         const sc = CHAR_SCALE[kind] * drop.scale * (1 + jump * JUMP_SCALE);
@@ -157,14 +169,14 @@ export class SpriteLayer {
         const t = e.shot ? nowMs : nowMs + u.id * 97; // 수치 아님: 반복 동작만 유닛마다 위상 어긋내기
         const y = p.y + off.y - drop.lift * DROP_PX;
         e.top = y - CHAR.framePx * sc * HEAD;
-        e.img.setPosition(p.x + off.x, y).setScale(sc).setFlipX(df.flip)
+        e.img.setPosition(p.x + off.x, y).setScale(sc * wide, sc * flat).setFlipX(df.flip)
           .setFrame(frameIndex(a.anim, df.dir, a.startMs, t))
           .setDepth(DEPTH.unit + (p.y / data.field.height) * DEPTH_SPREAD);
       } else {
         const sc = (UNIT_SCALE[kind] ?? 1) * UNIT_SPRITE_BASE * (def?.scale ?? 1) * (1 + walkBob(phase, running, BOB_AMP, BOB_MS)) * drop.scale * (1 + jump * JUMP_SCALE);
         e.scale = sc;
         e.rot = e.ang + (def?.rotOffset ?? 0) + sway(phase, running, SWAY_RAD, BOB_MS);
-        e.img.setPosition(p.x + off.x, p.y + off.y - drop.lift * DROP_PX).setRotation(e.rot).setScale(sc);
+        e.img.setPosition(p.x + off.x, p.y + off.y - drop.lift * DROP_PX).setRotation(e.rot).setScale(sc * wide, sc * flat);
       }
       if (kind === 'receiver' && running && nowMs - e.trailAt >= MOTION.TRAIL_MS) { e.trailAt = nowMs; out.trail.push({ x: p.x, y: p.y }); }
       const fl = nowMs < e.flashUntil;
@@ -205,23 +217,26 @@ export class SpriteLayer {
           const k = BLD.kinds[b.kind];
           const base = this.scene.add.image(0, 0, bk).setOrigin(k.body.anchor.x / k.body.w, k.body.anchor.y / k.body.h).setScale(1 / BLD.res);
           const head = this.scene.add.image(0, 0, wk).setOrigin(k.weapon.anchor.x / k.weapon.framePx, k.weapon.anchor.y / k.weapon.framePx).setScale(1 / BLD.res);
-          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, sheet: true, kind: b.kind };
+          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, hitAt: null, recoilAt: null, sheet: true, kind: b.kind };
         } else {
           const base = this.image(LOOK.base[b.kind], DEPTH.base);
           const head = this.image(LOOK.head[b.kind][b.side], DEPTH.head);
           head?.setTint(SIDE_TINT[b.side]);
-          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, sheet: false, kind: b.kind };
+          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, hitAt: null, recoilAt: null, sheet: false, kind: b.kind };
         }
         this.blds.set(b.id, e);
       }
+      const shake = Math.sin((2 * Math.PI * (nowMs - (e.hitAt ?? 0))) / RATTLE_MS) * RATTLE_PX * fade(e.hitAt, nowMs, MOTION.HIT_MS);
+      const kick = fade(e.recoilAt, nowMs, MOTION.RECOIL_MS) * RECOIL_PX, x = b.x + shake;
+      const kx = -Math.sin(e.ang) * kick, ky = Math.cos(e.ang) * kick; // 겨눈 반대쪽
       if (e.sheet) {
         const o = weaponOffset(b.kind), d = DEPTH.unit + (b.y / data.field.height) * DEPTH_SPREAD; // 유닛과 같은 y 정렬
-        e.base?.setPosition(b.x, b.y).setDepth(d);
-        e.head?.setPosition(b.x + o.x, b.y + o.y).setDepth(d + WEAPON_ABOVE).setFrame(aimFrame(e.ang));
+        e.base?.setPosition(x, b.y).setDepth(d);
+        e.head?.setPosition(x + o.x + kx, b.y + o.y + ky).setDepth(d + WEAPON_ABOVE).setFrame(aimFrame(e.ang));
       } else {
         const sc = (b.r * 2 * BLD_FILL) / TILE_PX;
-        e.base?.setPosition(b.x, b.y).setScale(sc);
-        e.head?.setPosition(b.x, b.y).setScale(sc).setRotation(e.ang);
+        e.base?.setPosition(x, b.y).setScale(sc);
+        e.head?.setPosition(x + kx, b.y + ky).setScale(sc).setRotation(e.ang);
       }
       const fl = nowMs < e.flashUntil;
       if (fl !== e.flashing) {
@@ -322,10 +337,15 @@ export class SpriteLayer {
     return { x, y };
   }
 
-  /** 피격 번쩍임(유닛·건물). */
+  /** 포탑이 쏜 순간: 무기가 겨눈 반대쪽으로 밀렸다 돌아온다. */
+  recoil(id: number, nowMs: number): void { const e = this.blds.get(id); if (e) e.recoilAt = nowMs; }
+
+  /** 맞은 반응(유닛·건물): 번쩍임 + 유닛은 눌림, 건물은 떨림. */
   flash(id: number): void {
     const e = this.units.get(id) ?? this.blds.get(id);
-    if (e) e.flashUntil = this.scene.time.now + FLASH_MS;
+    if (!e) return;
+    e.hitAt = this.scene.time.now;
+    e.flashUntil = e.hitAt + FLASH_MS;
   }
 
   aimTurret(buildingId: number, x: number, y: number): void {
@@ -347,12 +367,12 @@ export class SpriteLayer {
     return e?.sheet && p ? p.y - topOffset(e.kind) : undefined;
   }
 
-  /** 탄이 나가는 점(무기 얹은 자리). 쿼터뷰 건물이 아니거나 모르면 undefined. */
+  /** 탄이 나가는 점(포구: 겨눈 쪽으로 조금 앞). 쿼터뷰 건물이 아니거나 모르면 undefined. */
   muzzle(id: number): Pt | undefined {
     const e = this.blds.get(id), p = this.last.get(id);
     if (!e?.sheet || !p) return undefined;
     const o = weaponOffset(e.kind);
-    return { x: p.x + o.x, y: p.y + o.y };
+    return { x: p.x + o.x + Math.sin(e.ang) * MUZZLE_PX, y: p.y + o.y - Math.cos(e.ang) * MUZZLE_PX };
   }
 
   hasBuilding(id: number): boolean { const e = this.blds.get(id); return !!e?.base; }

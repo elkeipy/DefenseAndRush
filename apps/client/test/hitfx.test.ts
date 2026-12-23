@@ -25,7 +25,7 @@ function fakeScene() {
     images,
     time: { now: 0 },
     textures: { exists: (k: string) => !k.startsWith('bd_') }, // 쿼터뷰 건물 시트 없음 → 탑다운 받침+머리 경로(bldsprite.test가 시트 경로)
-    add: { image: (_x: number, _y: number, key: string) => { const s = stub(key); images.push(s); return s; } },
+    add: { image: (_x: number, _y: number, key: string) => { const s = stub(key); images.push(s); return s; }, text: () => stub('text'), rectangle: () => stub('rect'), circle: () => stub('circle') },
     tweens: { add: (cfg: { onComplete?: () => void }) => cfg.onComplete?.(), killTweensOf: () => {} },
   };
 }

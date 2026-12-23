@@ -22,6 +22,3 @@
 | `td/head_card.png` | `towerDefense_tile227.png` |
 | `td/bullet_0.png` | `towerDefense_tile272.png` |
 | `td/bullet_1.png` | `towerDefense_tile274.png` |
-| `td/explosion.png` | `towerDefense_tile021.png` |
-| `td/smoke.png` | `towerDefense_tile019.png` |
-| `td/dust.png` | `towerDefense_tile020.png` |

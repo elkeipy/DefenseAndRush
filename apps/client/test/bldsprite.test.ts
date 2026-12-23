@@ -116,12 +116,12 @@ describe('quarter-view buildings', () => {
     for (const i of scene.images.filter(i => i.texture.key.startsWith('bd_'))) expect(i.calls.some(c => c[0] === 'destroy'), i.texture.key).toBe(true);
   });
 
-  it('bldTop = y − topOffset, muzzle = 건물 + weaponOffset, 대체 경로면 둘 다 undefined', () => {
+  it('bldTop = y − topOffset, muzzle = 건물 + weaponOffset + 겨눈 쪽 9px(위), 대체 경로면 둘 다 undefined', () => {
     const scene = fakeScene(['bd_body_card_0']), sp = new SpriteLayer(scene as never);
     sp.sync(ctl([mk(1, 'king', 0, 220, 668), mk(2, 'card', 0, 50, 500)]), 0);
     expect(sp.bldTop(1)).toBe(668 - topOffset('king'));
     const o = weaponOffset('king');
-    expect(sp.muzzle(1)).toEqual({ x: 220 + o.x, y: 668 + o.y });
+    expect(sp.muzzle(1)).toEqual({ x: 220 + o.x, y: 668 + o.y - 9 });
     expect(sp.bldTop(2)).toBeUndefined();
     expect(sp.muzzle(2)).toBeUndefined();
     expect(sp.muzzle(99)).toBeUndefined();

@@ -26,6 +26,8 @@ export class MatchController {
   private allEvents: SimEvent[] = [];
   private inputs: Input[] = [];
   private acc = 0;
+  private slowLeft = 0;
+  private slowFactor = 1;
   private listeners: ((ev: SimEvent) => void)[] = [];
 
   constructor(data: GameData, opts: ControllerOpts) {
@@ -41,7 +43,9 @@ export class MatchController {
     this.events = [];
     if (this.paused) return;
     if (this.state.over) { this.alpha = 1; return; }
-    this.acc += ms * this.speed;
+    const slow = Math.min(ms, this.slowLeft); // 느린 화면 구간만 시간을 줄인다
+    this.slowLeft -= slow;
+    this.acc += (slow * this.slowFactor + (ms - slow)) * this.speed;
     const step = this.tickMs;
     while (this.acc >= step && !this.state.over) {
       this.acc -= step;
@@ -59,6 +63,9 @@ export class MatchController {
     this.alpha = this.state.over ? 1 : this.acc / step;
   }
 
+  /** 연출용 느린 화면: 실제 시간 ms 동안 경기를 factor배속으로 보여 준다. 틱 순서와 결과는 바뀌지 않는다. */
+  slowMo(ms: number, factor: number): void { this.slowLeft = ms; this.slowFactor = factor; }
+
   queue(input: Input): void { this.inputs.push(input); }
   on(fn: (ev: SimEvent) => void): void { this.listeners.push(fn); }
 
@@ -74,7 +81,7 @@ export class MatchController {
     this.state = createMatch(this.data, { seed });
     this.ai = createAi(1, seed ^ 0x9e3779b9, level); // 수치 아님: AI 시드 분리 상수
     this.events = []; this.allEvents = []; this.inputs = [];
-    this.prev.clear(); this.acc = 0; this.alpha = 0;
+    this.prev.clear(); this.acc = 0; this.alpha = 0; this.slowLeft = 0;
   }
 
   summary(): MatchSummary | null {

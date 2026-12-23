@@ -42,9 +42,6 @@ export const ASSETS: AssetDef[] = [
   { key: 'head_card', file: 'td/head_card.png' }, // TD tile227
   { key: 'bullet_0', file: 'td/bullet_0.png' }, // TD tile272 노란 탄
   { key: 'bullet_1', file: 'td/bullet_1.png' }, // TD tile274 갈색 탄
-  { key: 'explosion', file: 'td/explosion.png' }, // TD tile021 폭발 별
-  { key: 'smoke', file: 'td/smoke.png' }, // TD tile019 연기
-  { key: 'dust', file: 'td/dust.png' }, // TD tile020 파편·먼지
 ];
 
 export const LOOK = {
@@ -59,9 +56,6 @@ export const LOOK = {
     card: ['head_card', 'head_card'] as [string, string],
   },
   bullet: ['bullet_0', 'bullet_1'] as [string, string],
-  explosion: 'explosion',
-  smoke: 'smoke',
-  dust: 'dust',
 };
 
 /** 편 색조: [나(파랑), 상대(빨강)]. 회색 포탑 머리에 곱해진다. */

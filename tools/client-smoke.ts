@@ -167,10 +167,11 @@ await page.click('button[data-action=restart]');
 await page.waitForTimeout(500);
 const after = await st();
 check('restart', !after.over && after.tick < s.tick / 4, `tick ${s.tick} -> ${after.tick}`);
-await page.waitForTimeout(500); // 다시 하기 1초 뒤
+await setSpeed(1); // 20배속에서는 정상 효과도 20배로 겹쳐 누수와 구분되지 않는다
+await page.waitForTimeout(1500); // 그동안 나온 효과가 끝나기를 기다린다
 const objRestart = await objCount();
-check('no ghost objects after restart', objRestart > 0 && objRestart <= objStart * 3, `objects start ${objStart}, end ${objEnd}, restart+1s ${objRestart}`);
-console.log(`objects start ${objStart}, end ${objEnd}, restart+1s ${objRestart}`);
+check('no ghost objects after restart', objRestart > 0 && objRestart <= objStart * 3, `objects start ${objStart}, end ${objEnd}, restart+2s ${objRestart}`);
+console.log(`objects start ${objStart}, end ${objEnd}, restart+2s ${objRestart}`);
 
 // 8. 배치 한도: 선수 5명·방어탑 2개를 채우면 카드가 잠기고, 단축키는 이유를 알려 준다 (1배속, 엘릭서는 채워 준다)
 await setSpeed(1);
@@ -207,6 +208,22 @@ await waitFor(async () => (await page.locator('button[data-action=menu]').count(
 await page.click('button[data-action=menu]');
 await page.click('button[data-level=hard]');
 check('change difficulty to hard', !!(await waitFor(async () => { const v = await st(); return v.tick > 0 && !v.over; }, 3000)) && (await levelNow()) === 'hard' && (await page.locator('#end:not([hidden])').count()) === 0);
+
+// 10. 캐치 연출: 화면이 순간 확대됐다가 원래 배율로 돌아온다(사건을 직접 흘려 넣는다)
+await setSpeed(1);
+const zoomNow = () => page.evaluate(() => (globalThis as unknown as { __game: { scene: { scenes: { cameras: { main: { zoom: number } } }[] } } }).__game.scene.scenes[0].cameras.main.zoom);
+await fillElixir();
+await page.keyboard.press('1');
+await clickField(220, 500);
+const catcher = await waitFor(async () => (await st()).units.find(u => u.side === 0) ?? null, 3000, 50);
+const punched = await page.evaluate(id => {
+  const w = globalThis as unknown as { __dr: { listeners: ((e: unknown) => void)[] }; __game: { scene: { scenes: { cameras: { main: { zoom: number } } }[] } } };
+  for (const fn of w.__dr.listeners) fn({ type: 'caught', side: 0, unitId: id, catcherSide: 0, yards: 50, pts: 30, intercepted: false, bounces: 0 });
+  return w.__game.scene.scenes[0].cameras.main.zoom;
+}, catcher?.id ?? -1);
+await page.waitForTimeout(120);
+await shot('6-catch');
+check('catch zooms in and settles back', punched > 1 && !!(await waitFor(async () => (await zoomNow()) === 1, 3000)), `zoom ${punched}`);
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');

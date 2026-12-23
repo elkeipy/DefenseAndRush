@@ -30,16 +30,17 @@ function fakeScene(finish = true) {
     add: {
       image: (_x: number, _y: number, key: string) => { const s = stub(key); images.push(s); return s; },
       text: (_x: number, _y: number, s: string) => { const o = stub('text'); texts.push({ s, o }); return o; },
+      circle: () => stub('circle'),
       rectangle: () => { const o = stub('rect'); rects.push(o); return o; },
     },
     tweens: { add: (cfg: { onComplete?: () => void }) => { if (finish) cfg.onComplete?.(); }, killTweensOf: () => {} },
-    cameras: { main: { shake: (ms: number, k: number) => { shakes.push([ms, k]); }, resetFX: () => { resets.n++; } } },
+    cameras: { main: { shake: (ms: number, k: number) => { shakes.push([ms, k]); }, resetFX: () => { resets.n++; }, setZoom: () => {}, zoomTo: () => {} } },
   };
 }
 type U = { id: number; side: 0 | 1; card: string; x: number; y: number; hp: number; maxHp: number; carrier: boolean; mode: string; route: unknown[] };
 const mk = (id: number, side: 0 | 1 = 0, card = 'receiver', x = 100, y = 500): U => ({ id, side, card, x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
 function ctl(units: U[], buildings: unknown[] = [], over: unknown = null): MatchController {
-  return { data, alpha: 0, prev: new Map(), pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings, balls: [], over } } as unknown as MatchController;
+  return { data, alpha: 0, prev: new Map(), slowMo: () => {}, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings, balls: [], over } } as unknown as MatchController;
 }
 function setup(units: U[], finish = true) {
   const scene = fakeScene(finish), sprites = new SpriteLayer(scene as never), fx = new Fx(scene as never, sprites), c = ctl(units);

@@ -3,28 +3,30 @@ import { gameData, validateGameData, applyOverride } from '../src/index.ts';
 
 test('default data passes and carries the version', () => {
   expect(() => validateGameData(structuredClone(gameData))).not.toThrow();
-  expect(gameData.meta.balanceVersion).toBe('2026.12.18-b');
+  expect(gameData.meta.balanceVersion).toBe('2026.12.23-b');
 });
 test('values match the spec tables', () => {
   expect(gameData.cards.receiver).toMatchObject({ cost: 3, hp: 170, speed: 66, catchPx: 24, catchRank: 2, carrySpeedMult: 0.8, startMode: 'atk' });
   expect(gameData.cards.lineman).toMatchObject({ cost: 5, hp: 950, buildingDmgMult: 2, catchPx: 16 });
   expect(gameData.cards.guard).toMatchObject({ cost: 3, hp: 420, startMode: 'def', aggroPx: 105, leashPx: 140, catchPx: 17 });
   expect(gameData.cards.turret).toMatchObject({ kind: 'building', cost: 4, hp: 650, rangePx: 125, decayPerSec: 9 });
-  expect(gameData.pass).toMatchObject({ chargeSec: 30, windowSec: 10, rechargeSec: 25, cost: 3, minThrowPx: 60, maxThrowPx: 620, fallPx: 14 });
+  expect(gameData.pass).toMatchObject({ chargeSec: 20, windowSec: 10, rechargeSec: 20, cost: 3, minThrowPx: 60, maxThrowPx: 620, fallPx: 14 });
   expect(gameData.scoring).toMatchObject({ passPtsPerYard: 0.5, runPtsPerYard: 1, touchdown: 20, tower: 15, longPassYards: 40, longPassMult: 1.3, finalSec: 30, finalMult: 2 });
   expect(gameData.cards.guard).toMatchObject({ defDecayPerSec: 5, routeMaxPts: 0 });
   expect(gameData.cards.receiver).toMatchObject({ defDecayPerSec: 0, routeMaxPts: 24 });
   expect(gameData.cards.lineman).toMatchObject({ defDecayPerSec: 0, routeMaxPts: 0 });
   expect(gameData.field.tilePx).toBe(40);
-  expect(gameData.match).toEqual({ durationSec: 180, hz: 20, elixir: { start: 5, regenSec: 1.4, max: 10 } });
+  expect(gameData.match).toEqual({ durationSec: 180, hz: 20, elixir: { start: 5, regenSec: 1.4, max: 10 }, limits: { units: 5, turrets: 2 } });
 });
 test.each([
   [(d: any) => { d.cards.guard.hp = 0; }, /cards\.guard\.hp/],
-  [(d: any) => { d.ai.deployChance = 1.5; }, /ai\.deployChance/],
+  [(d: any) => { d.ai.normal.deployChance = 1.5; }, /ai\.normal\.deployChance/],
   [(d: any) => { d.pass.minThrowPx = 700; }, /pass\.minThrowPx/],
   [(d: any) => { d.pass.bounces.timeSec.pop(); }, /pass\.bounces/],
   [(d: any) => { delete d.field.qb; }, /field\.qb/],
-  [(d: any) => { d.ai.pools.normal.push('dragon'); }, /ai\.pools\.normal/],
+  [(d: any) => { d.ai.normal.pools.normal.push('dragon'); }, /ai\.normal\.pools\.normal/],
+  [(d: any) => { d.match.limits.units = 0; }, /match\.limits\.units/],
+  [(d: any) => { delete d.ai.hard; }, /ai\.hard/],
   [(d: any) => { d.field.tilePx = 0; }, /field\.tilePx/],
   [(d: any) => { d.cards.receiver.routeMaxPts = -1; }, /cards\.receiver\.routeMaxPts/],
   [(d: any) => { d.cards.guard.defDecayPerSec = -1; }, /cards\.guard\.defDecayPerSec/],
@@ -35,10 +37,10 @@ test.each([
 test('applyOverride merges partially, validates, marks version once', () => {
   const o = applyOverride(gameData, { pass: { cost: 4 } });
   expect(o.pass.cost).toBe(4);
-  expect(o.pass.chargeSec).toBe(30);
-  expect(o.meta.balanceVersion).toBe('2026.12.18-b+override');
+  expect(o.pass.chargeSec).toBe(20);
+  expect(o.meta.balanceVersion).toBe('2026.12.23-b+override');
   expect(gameData.pass.cost).toBe(3);
-  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.18-b+override');
+  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.23-b+override');
   expect(applyOverride(gameData, { pass: { bounces: { distPx: [10, 10, 10] } } }).pass.bounces.distPx).toEqual([10, 10, 10]);
 });
 test('applyOverride rejects unknown keys and bad values', () => {
@@ -47,13 +49,13 @@ test('applyOverride rejects unknown keys and bad values', () => {
 });
 test('zero is allowed for elixir.start, ai.angleErrRad, ai.distErrFrac and empty bounce lists', () => {
   const d: any = structuredClone(gameData);
-  d.match.elixir.start = 0; d.ai.angleErrRad = 0; d.ai.distErrFrac = 0;
+  d.match.elixir.start = 0; d.ai.normal.angleErrRad = 0; d.ai.normal.distErrFrac = 0;
   d.pass.bounces = { distPx: [], timeSec: [], arcPx: [] };
   expect(() => validateGameData(d)).not.toThrow();
 });
 test('negative elixir.start / angleErrRad still fail', () => {
   const a: any = structuredClone(gameData); a.match.elixir.start = -1;
   expect(() => validateGameData(a)).toThrow(/match\.elixir\.start/);
-  const b: any = structuredClone(gameData); b.ai.angleErrRad = -0.1;
-  expect(() => validateGameData(b)).toThrow(/ai\.angleErrRad/);
+  const b: any = structuredClone(gameData); b.ai.normal.angleErrRad = -0.1;
+  expect(() => validateGameData(b)).toThrow(/ai\.normal\.angleErrRad/);
 });

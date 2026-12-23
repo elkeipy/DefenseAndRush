@@ -48,18 +48,39 @@ export interface Scoring {
 export interface MatchData {
   durationSec: number; hz: number;
   elixir: { start: number; regenSec: number; max: number };
+  /** 한 편이 동시에 둘 수 있는 수: 선수 합계, 방어탑 */
+  limits: { units: number; turrets: number };
 }
 
 export interface AiData {
   thinkSec: number; deployChance: number; switchChance: number; switchMinDefenders: number;
   threatPx: number; threatMinAttackers: number;
-  pools: { threatened: CardKey[]; normal: CardKey[] };
+  pools: { threatened: CardKey[]; normal: CardKey[]; /** 패스 준비 중(passReserveSec)에 쓰는 카드 */ pass: CardKey[] };
   deployXMarginPx: number; attackDeployY: Range; defenseDeployY: Range;
   throwDelaySec: Range; retryDelaySec: number; angleErrRad: number; distErrFrac: number; leadFrac: number;
+  /** 배치할 x 후보 수. 1이면 무작위, 많을수록 좋은 줄(수비 = 위협 앞, 공격 = 빈 곳)을 고른다 */
+  laneSamples: number;
+  /** 공격 줄을 고를 때 상대 수비를 세는 좌우 폭 */
+  lanePx: number;
+  /** 한도가 찬 카드를 후보에서 뺀다 */
+  skipFull: boolean;
+  /** 이 거리 안에 상대가 없는 선수에게 먼저 던진다 (0 = 보지 않음) */
+  openTargetPx: number;
+  /** 패스 창이 열렸거나 열리기까지 이 시간 이하면 패스 비용을 남기고 배치한다 (0 = 남기지 않음) */
+  passReserveSec: number;
+  /** 리시버를 배치할 때 곧장 달리게 할 경로 끝 y(사이드 0 기준, 0 = 경로 없음) */
+  routeEndY: number;
+  /** 받을 선수가 가운데선을 이만큼(야드) 넘을 때까지 던지지 않고 기다린다 (0 = 기다리지 않음) */
+  minThrowYd: number;
+  /** 창이 닫히기까지 이 시간 이하면 minThrowYd를 무시하고 던진다 */
+  lastCallSec: number;
+  /** 받을 선수의 경로와 교전 여부를 보고 도착 위치를 예측한다 (false = 곧장 전진한다고 가정) */
+  predictMove: boolean;
 }
+export type AiLevel = 'normal' | 'hard';
 
 export interface GameData {
   meta: Meta; field: Field;
   cards: { guard: UnitCard; receiver: UnitCard; lineman: UnitCard; turret: BuildingCard };
-  pass: PassData; scoring: Scoring; match: MatchData; ai: AiData;
+  pass: PassData; scoring: Scoring; match: MatchData; ai: Record<AiLevel, AiData>;
 }

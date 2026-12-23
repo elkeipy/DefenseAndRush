@@ -31,6 +31,8 @@ body {
 #cards button.poor { opacity: 0.45; }
 #cards button { position: relative; }
 #cards .key { position: absolute; top: 3px; left: 6px; font-size: 10px; font-weight: 700; color: #64748b; }
+#cards .cnt { position: absolute; top: 3px; right: 6px; font-size: 10px; font-weight: 700; color: #64748b; }
+#cards button.full .cnt { color: #fca5a5; }
 #cards .ic { font-size: 24px; }
 #cards .ic { height: 30px; display: flex; align-items: center; justify-content: center; }
 #cards .ic img { height: 26px; width: auto; pointer-events: none; }
@@ -58,3 +60,5 @@ body {
   appearance: none; border: 0; background: #2563eb; color: #fff; font: inherit; font-weight: 700;
   padding: 10px 22px; border-radius: 10px; margin-top: 8px;
 }
+#end button.hard { background: #dc2626; }
+#end button.sub { background: #475569; }

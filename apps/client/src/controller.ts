@@ -2,7 +2,7 @@
 // 매 프레임 advance(ms)를 부르면 누적 시간만큼 틱을 진행하고 보간 계수(alpha)를 갱신한다.
 // 사람은 사이드 0, AI는 사이드 1.
 
-import type { GameData } from '@dr/data';
+import type { AiLevel, GameData } from '@dr/data';
 import {
   aiInputs, analyzeMatch, createAi, createMatch, stepMatch,
   type AiState, type Input, type MatchState, type MatchSummary, type SimEvent,
@@ -19,6 +19,8 @@ export class MatchController {
   events: SimEvent[] = [];
   alpha = 0;
   speed: number;
+  /** 난이도를 고르는 동안 true: 틱이 진행되지 않는다 */
+  paused = false;
   /** 직전 틱 직전의 유닛 위치 (보간용) */
   prev = new Map<number, Pt>();
   private allEvents: SimEvent[] = [];
@@ -37,6 +39,7 @@ export class MatchController {
 
   advance(ms: number): void {
     this.events = [];
+    if (this.paused) return;
     if (this.state.over) { this.alpha = 1; return; }
     this.acc += ms * this.speed;
     const step = this.tickMs;
@@ -66,9 +69,10 @@ export class MatchController {
     return { x: p.x + (x - p.x) * this.alpha, y: p.y + (y - p.y) * this.alpha };
   }
 
-  restart(seed: number): void {
+  /** 새 경기. level을 주지 않으면 지금 난이도를 유지한다. */
+  restart(seed: number, level: AiLevel = this.ai.level): void {
     this.state = createMatch(this.data, { seed });
-    this.ai = createAi(1, seed ^ 0x9e3779b9); // 수치 아님: AI 시드 분리 상수
+    this.ai = createAi(1, seed ^ 0x9e3779b9, level); // 수치 아님: AI 시드 분리 상수
     this.events = []; this.allEvents = []; this.inputs = [];
     this.prev.clear(); this.acc = 0; this.alpha = 0;
   }

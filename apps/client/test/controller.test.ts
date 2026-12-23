@@ -65,6 +65,26 @@ describe('MatchController', () => {
   });
 });
 
+describe('level and pause', () => {
+  it('does not tick while paused', () => {
+    const c = mk();
+    c.paused = true;
+    c.advance(1000);
+    expect(c.state.tick).toBe(0);
+    c.paused = false;
+    c.advance(50);
+    expect(c.state.tick).toBe(1);
+  });
+  it('restart takes a level and keeps it on the next restart', () => {
+    const c = mk();
+    expect(c.ai.level).toBe('normal');
+    c.restart(3, 'hard');
+    expect(c.ai.level).toBe('hard');
+    c.restart(4);
+    expect(c.ai.level).toBe('hard');
+  });
+});
+
 describe('match end interpolation', () => {
   it('keeps alpha 1 after over so pos() returns the final position', () => {
     const c = mk(20);

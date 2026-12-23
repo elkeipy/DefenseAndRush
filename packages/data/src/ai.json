@@ -1,10 +1,28 @@
 {
-  "thinkSec": 0.6, "deployChance": 0.5, "switchChance": 0.08, "switchMinDefenders": 2,
-  "threatPx": 60, "threatMinAttackers": 2,
-  "pools": {
-    "threatened": ["guard", "turret", "guard", "lineman"],
-    "normal": ["receiver", "lineman", "guard", "receiver", "turret"]
+  "normal": {
+    "thinkSec": 0.6, "deployChance": 0.5, "switchChance": 0.08, "switchMinDefenders": 2,
+    "threatPx": 60, "threatMinAttackers": 2,
+    "pools": {
+      "threatened": ["guard", "turret", "guard", "lineman"],
+      "normal": ["receiver", "lineman", "guard", "receiver", "turret"],
+      "pass": ["receiver"]
+    },
+    "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
+    "throwDelaySec": [1, 9], "retryDelaySec": 1, "angleErrRad": 0.04, "distErrFrac": 0.11, "leadFrac": 0.8,
+    "laneSamples": 1, "lanePx": 90, "skipFull": false, "openTargetPx": 0, "passReserveSec": 0,
+    "routeEndY": 0, "minThrowYd": 0, "lastCallSec": 0, "predictMove": false
   },
-  "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
-  "throwDelaySec": [1, 9], "retryDelaySec": 1, "angleErrRad": 0.04, "distErrFrac": 0.11, "leadFrac": 0.8
+  "hard": {
+    "thinkSec": 0.6, "deployChance": 0.5, "switchChance": 0.03, "switchMinDefenders": 2,
+    "threatPx": 60, "threatMinAttackers": 2,
+    "pools": {
+      "threatened": ["guard", "turret", "guard", "lineman"],
+      "normal": ["receiver", "lineman", "guard", "receiver", "turret"],
+      "pass": ["receiver"]
+    },
+    "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
+    "throwDelaySec": [0.5, 1], "retryDelaySec": 0.3, "angleErrRad": 0.02, "distErrFrac": 0.05, "leadFrac": 1,
+    "laneSamples": 6, "lanePx": 90, "skipFull": true, "openTargetPx": 45, "passReserveSec": 4,
+    "routeEndY": 90, "minThrowYd": 8, "lastCallSec": 2, "predictMove": true
+  }
 }

@@ -39,6 +39,7 @@ if (import.meta.env.DEV) {
 const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) || 1, speed });
 window.__dr = controller;
 const hud = new Hud(controller);
+hud.showMenu(); // 난이도를 고르면 경기가 시작된다
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

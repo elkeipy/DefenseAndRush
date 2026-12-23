@@ -16,6 +16,16 @@ const buildingCard: Schema = {
 };
 const xy: Schema = { x: 'num', y: 'num' };
 
+const aiLevel: Schema = {
+  thinkSec: 'pos', deployChance: 'unit', switchChance: 'unit', switchMinDefenders: 'pos',
+  threatPx: 'pos', threatMinAttackers: 'pos',
+  pools: { threatened: 'cardList', normal: 'cardList', pass: 'cardList' },
+  deployXMarginPx: 'pos', attackDeployY: 'range', defenseDeployY: 'range',
+  throwDelaySec: 'range', retryDelaySec: 'pos', angleErrRad: 'nonneg', distErrFrac: 'unit', leadFrac: 'unit',
+  laneSamples: 'pos', lanePx: 'pos', skipFull: 'bool', openTargetPx: 'nonneg', passReserveSec: 'nonneg',
+  routeEndY: 'nonneg', minThrowYd: 'nonneg', lastCallSec: 'nonneg', predictMove: 'bool',
+};
+
 const schema: Schema = {
   meta: { balanceVersion: 'str' },
   field: {
@@ -37,14 +47,8 @@ const schema: Schema = {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
-  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' } },
-  ai: {
-    thinkSec: 'pos', deployChance: 'unit', switchChance: 'unit', switchMinDefenders: 'pos',
-    threatPx: 'pos', threatMinAttackers: 'pos',
-    pools: { threatened: 'cardList', normal: 'cardList' },
-    deployXMarginPx: 'pos', attackDeployY: 'range', defenseDeployY: 'range',
-    throwDelaySec: 'range', retryDelaySec: 'pos', angleErrRad: 'nonneg', distErrFrac: 'unit', leadFrac: 'unit',
-  },
+  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' } },
+  ai: { normal: aiLevel, hard: aiLevel },
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

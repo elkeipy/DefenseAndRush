@@ -3,6 +3,7 @@ import { clamp, ticksOf, worldY } from './geom.ts';
 import { canThrow, stepBalls, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
+import { deployFull } from './limit.ts';
 import { checkEnd } from './scoring.ts';
 import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
 
@@ -82,6 +83,7 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     const sideY = worldY(data, input.side, input.y); // 사이드 0 기준으로 환산
     const inZone = (x: number, sy: number): boolean => x >= 0 && x <= f.width && sy >= f.height / 2 + f.deploy.midMarginPx && sy <= f.height;
     if (!inZone(input.x, sideY)) return deny('zone');
+    if (deployFull(s, data, input.side, input.card)) return deny('limit');
     const card = data.cards[input.card];
     let x = input.x;
     let y = worldY(data, input.side, Math.min(sideY, f.height - f.deploy.backPx));

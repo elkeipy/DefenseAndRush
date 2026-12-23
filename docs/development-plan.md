@@ -5,7 +5,7 @@
 
 ## 1. 게임과 범위
 
-두 플레이어가 **같은 시간에** 세로 필드(아래 절반 = 나, 위 절반 = 상대)에서 공격과 수비를 동시에 합니다. 엘릭서로 카드 4장(🛡 수비수 · 🏃 리시버 · 🦬 라인맨 · 🏹 방어탑)을 내 진영에 배치하고, 수비 유닛을 탭해 공격으로 바꿉니다(되돌릴 수 없음). 쿼터백 패스는 충전 30초 → 10초 창 안에서 **숫자 5(또는 🏈 패스 버튼)로 패스 모드를 켜고** 필드를 눌렀다 놓으면 던지며(포인터 = 방향, 누른 시간 게이지 = 거리, QB 위에서 놓으면 취소). 카드 단축키 1~4, 패스 5, Esc 취소. 리시버는 누른 채 끌어 경로를 그리면 그 경로를 먼저 달리고(경로 중 적 무시, 공을 잡아도 남은 경로를 운반 속도로 따라간 뒤 직진), 방어탑은 `tilePx` 격자 칸 중심에만 놓이며 같은 편 건물과 겹치면 거절(`occupied`), 수비 모드 수비수는 초당 `defDecayPerSec`만큼 체력이 줄어듭니다. 유닛 발밑의 편 색 표식으로 역할을 구분합니다(⬡ 수비수 · ▲ 리시버(바라보는 방향) · ■ 라인맨, 공격 전환한 수비수는 노란 테두리가 깜빡임). 카드 버튼에도 같은 표식이 있습니다. 어려운 대신 점수가 크고 가로채면 역전의 기회가 됩니다. 매치 3분, 본진 파괴 시 즉시 승리.
+두 플레이어가 **같은 시간에** 세로 필드(아래 절반 = 나, 위 절반 = 상대)에서 공격과 수비를 동시에 합니다. 엘릭서로 카드 4장(🛡 수비수 · 🏃 리시버 · 🦬 라인맨 · 🏹 방어탑)을 내 진영에 배치하고, 수비 유닛을 탭해 공격으로 바꿉니다(되돌릴 수 없음). 쿼터백 패스는 충전 20초 → 10초 창 안에서 **숫자 5(또는 🏈 패스 버튼)로 패스 모드를 켜고** 필드를 눌렀다 놓으면 던지며(포인터 = 방향, 누른 시간 게이지 = 거리, QB 위에서 놓으면 취소). 카드 단축키 1~4, 패스 5, Esc 취소. 리시버는 누른 채 끌어 경로를 그리면 그 경로를 먼저 달리고(경로 중 적 무시, 공을 잡아도 남은 경로를 운반 속도로 따라간 뒤 직진), 방어탑은 `tilePx` 격자 칸 중심에만 놓이며 같은 편 건물과 겹치면 거절(`occupied`), 수비 모드 수비수는 초당 `defDecayPerSec`만큼 체력이 줄어듭니다. 유닛 발밑의 편 색 표식으로 역할을 구분합니다(⬡ 수비수 · ▲ 리시버(바라보는 방향) · ■ 라인맨, 공격 전환한 수비수는 노란 테두리가 깜빡임). 카드 버튼에도 같은 표식이 있습니다. 어려운 대신 점수가 크고 가로채면 역전의 기회가 됩니다. 매치 3분, 본진 파괴 시 즉시 승리.
 
 반목표: 추격 보너스·별도 스태미나·보조 조준(유도 공) 금지. 조준 가이드(포물선·도착 원)는 유지.
 
@@ -26,7 +26,7 @@ npm 워크스페이스. Node 24 이상(빌드 없이 TypeScript 실행).
 | 경로 | 역할 |
 |---|---|
 | `packages/data` (`@dr/data`) | 게임 수치 JSON(`meta` `field` `cards` `pass` `scoring` `match` `ai`), 타입, 불러올 때 검사(`validate.ts`), 부분 덮어쓰기(`override.ts`). 자세한 내용은 [`packages/data/README.md`](../packages/data/README.md) |
-| `packages/sim` (`@dr/sim`) | 결정론적 시뮬 코어. Phaser·DOM 의존 없음. `match.ts`(틱), `pass.ts`(패스·공·캐치), `combat.ts`(유닛·건물), `scoring.ts`, `ai.ts`, `stats.ts`(매치 분석), `geom.ts`, `rng.ts`, `hash.ts` |
+| `packages/sim` (`@dr/sim`) | 결정론적 시뮬 코어. Phaser·DOM 의존 없음. `match.ts`(틱), `pass.ts`(패스·공·캐치), `combat.ts`(유닛·건물), `limit.ts`(동시 배치 한도), `scoring.ts`, `ai.ts`, `stats.ts`(매치 분석), `geom.ts`, `rng.ts`, `hash.ts` |
 | `apps/client` (`@dr/client`) | Phaser 3 + Vite 클라이언트. `controller.ts`(고정 틱 구동), `scene.ts`(필드 렌더링·그리기 층), `assets.ts`(그림 목록: 키 → 파일·배율·회전 보정), `look.ts`(그림 표시용 순수 계산), `sprites.ts`(상태 ↔ id별 그림 동기화, 그림이 없으면 도형 대체), `fx.ts`(총알·폭발·번쩍임·연기·먼지 효과), `input.ts`(탭·조준 규칙), `hud.ts`(DOM HUD·끝 화면), `main.ts` |
 | `tools/match-sim.ts` | 봇 대 봇 대량 매치 측정 |
 | `tools/client-smoke.ts` | 헤드리스 Edge/Chrome 스모크 |
@@ -53,8 +53,8 @@ npm 워크스페이스. Node 24 이상(빌드 없이 TypeScript 실행).
 | `npm run typecheck` | 루트와 `apps/client` 타입 검사 |
 | `npm run dev` | 클라이언트 개발 서버 (Vite 기본 포트 5173). 포트를 고정하려면 `npm run dev -- --port 5173 --strictPort` (인자는 Vite로 전달됨) |
 | `npm run build` | 클라이언트 빌드 → `apps/client/dist` |
-| `npm run sim -- --games 200 --seed 1` | 봇 대결 측정. `--balance <파일 또는 인라인 JSON>`으로 수치 덮어쓰기 |
-| `npm run smoke` | 개발 서버를 띄운 상태에서 실행. 기본 `http://localhost:5173/?speed=20`. 배치→전환→패스→종료→다시하기를 조작하고 스크린샷을 임시 폴더(`dr-smoke`)에 저장 |
+| `npm run sim -- --games 200 --seed 1` | 봇 대결 측정. `--balance <파일 또는 인라인 JSON>`으로 수치 덮어쓰기, `--ai0`/`--ai1` `normal\|hard`로 사이드별 난이도 |
+| `npm run smoke` | 개발 서버를 띄운 상태에서 실행. 기본 `http://localhost:5173/?speed=20`. 난이도 선택→배치→전환→패스→종료→다시하기를 조작하고 스크린샷을 임시 폴더(`dr-smoke`)에 저장 |
 
 그림 교체: `apps/client/public/assets/`에 파일을 넣고 `apps/client/src/assets.ts`의 경로만 바꾸면 됩니다. 선수·QB 그림은 Kenney Mini Characters 3D 모델을 50° 쿼터뷰로 미리 렌더링한 스프라이트 시트입니다(`npm run render:chars`, 설정 `tools/render-chars/config.ts`, 생성물 `apps/client/public/assets/chars/`와 `apps/client/src/chars.manifest.json`). 5방향을 찍고 왼쪽은 좌우 뒤집기, 셔츠 팔레트 칸만 팀 색으로 바꿉니다. 프레임 선택은 `apps/client/src/chars.ts`. 건물은 Castle Kit 탑 조각(팀 색 변형 팔레트)과 Tower Defense Kit 무기(포인트 칸 팀 색)를 같은 카메라로 따로 렌더링해 겹쳐 그립니다(`npm run render:buildings`, 설정 `tools/render-buildings/config.ts`, 생성물 `apps/client/public/assets/bldgs/`와 `apps/client/src/bldgs.manifest.json`). 몸체 바닥 중심 = 건물 좌표, 무기는 manifest의 얹는 점에 16방향 시트로, 계산은 `apps/client/src/bldgs.ts`. 화면 맨 위 상대 킹 타워가 체력 바까지 보이도록 높이 한도(킹 40 / 옆 타워 34 / 방어탑 28px)를 도구와 manifest 테스트가 지킵니다. 연출(배치 낙하, 달리기 흔들림, 근접 찌르기·밀려남, 캐치 점프와 CATCH/INT 글자, 태클 공 튀김과 TACKLE 글자, 쓰러지는 잔상, 터치다운 글자·색종이·화면 흔들림, 건물 파괴 흔들림)은 `apps/client/src/anim.ts`(곡선), `sprites.ts`(유닛 움직임), `fx.ts`(사건 효과)에 있고 시뮬과 무관합니다. 지금 그림은 Kenney CC0 팩이며 출처·원본 파일명은 `apps/client/public/assets/kenney/README.md`에 있습니다. 그림을 불러오지 못한 대상은 예전 도형으로 그려지고, 스모크(`tools/client-smoke.ts`)는 그림 요청 실패를 오류로 잡습니다.
 

@@ -72,6 +72,12 @@ await page.evaluate(() => {
 });
 const thrownBy0 = () => page.evaluate(() => (globalThis as unknown as { __thrown: { side: number }[] }).__thrown.filter(t => t.side === 0).length);
 await page.waitForTimeout(500); // 그림 로딩·씬 생성 대기
+// 난이도 선택 화면: 고를 때까지 경기가 멈춰 있다
+const levelNow = () => page.evaluate(() => (globalThis as unknown as { __dr: { ai: { level: string } } }).__dr.ai.level);
+check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 2 && (await st()).tick === 0);
+await shot('0-menu');
+await page.click('button[data-level=normal]');
+check('normal starts the match', !!(await waitFor(async () => (await st()).tick > 0, 3000)) && (await levelNow()) === 'normal');
 await shot('1-start');
 const objStart = await objCount();
 check('start', objStart > 0, `objects ${objStart}`);
@@ -165,6 +171,42 @@ await page.waitForTimeout(500); // 다시 하기 1초 뒤
 const objRestart = await objCount();
 check('no ghost objects after restart', objRestart > 0 && objRestart <= objStart * 3, `objects start ${objStart}, end ${objEnd}, restart+1s ${objRestart}`);
 console.log(`objects start ${objStart}, end ${objEnd}, restart+1s ${objRestart}`);
+
+// 8. 배치 한도: 선수 5명·방어탑 2개를 채우면 카드가 잠기고, 단축키는 이유를 알려 준다 (1배속, 엘릭서는 채워 준다)
+await setSpeed(1);
+const fillElixir = () => page.evaluate(() => { (globalThis as unknown as { __dr: Dr }).__dr.state.elixir[0] = 10; });
+const mine = async () => { const v = await st(); return { units: v.units.filter(u => u.side === 0).length, turrets: v.turrets.length }; };
+for (let i = (await mine()).units; i < 5; i++) {
+  await fillElixir();
+  await page.keyboard.press('1');
+  await clickField(70 + i * 70, 660);
+  await waitFor(async () => (await mine()).units > i, 2000, 50);
+}
+for (const [i, x] of [60, 380].entries()) {
+  await fillElixir();
+  await page.keyboard.press('4');
+  await clickField(x, 500);
+  await waitFor(async () => (await mine()).turrets > i, 2000, 50);
+}
+await fillElixir();
+await page.waitForTimeout(150);
+const full = await mine();
+const locked = await page.locator('#cards button[data-card].full:disabled').count();
+const counts = await page.locator('#cards .cnt').allTextContents();
+check('deploy limit locks the cards', full.units === 5 && full.turrets === 2 && locked === 4 && counts.join() === '5/5,5/5,5/5,2/2', JSON.stringify({ full, locked, counts }));
+await page.keyboard.press('2');
+const limitToast = (await page.textContent('#toast')) ?? '';
+await clickField(220, 560);
+await page.waitForTimeout(200);
+check('limit toast on hotkey, nothing deployed', limitToast.includes('5명') && (await mine()).units === 5, limitToast);
+await shot('5-limit');
+
+// 9. 경기를 끝까지 돌린 뒤 '난이도 바꾸기' → 어려움
+await setSpeed(20);
+await waitFor(async () => (await page.locator('button[data-action=menu]').count()) > 0, 30000, 250);
+await page.click('button[data-action=menu]');
+await page.click('button[data-level=hard]');
+check('change difficulty to hard', !!(await waitFor(async () => { const v = await st(); return v.tick > 0 && !v.over; }, 3000)) && (await levelNow()) === 'hard' && (await page.locator('#end:not([hidden])').count()) === 0);
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');

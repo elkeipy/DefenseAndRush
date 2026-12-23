@@ -1,6 +1,6 @@
 // DOM HUD: 점수·패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
-import type { CardKey, GameData } from '@dr/data';
-import type { DenyReason, MatchSummary, Side } from '@dr/sim';
+import type { AiLevel, CardKey, GameData } from '@dr/data';
+import { deployCount, deployFull, deployLimit, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
@@ -20,7 +20,14 @@ export const DENY_TEXT: Record<DenyReason, string> = {
   'no-window': '패스 기회가 아닙니다',
   'ball-in-flight': '공이 이미 날아가는 중입니다',
   occupied: '이미 건물이 있습니다',
+  limit: '더 배치할 수 없습니다',
 };
+
+/** 한도 안내: 선수는 역할을 합쳐서 센다. */
+const limitText = (data: GameData, k: CardKey): string =>
+  k === 'turret' ? `방어탑은 동시에 ${deployLimit(data, k)}개까지입니다` : `선수는 합쳐서 동시에 ${deployLimit(data, k)}명까지입니다`;
+
+const LEVEL_NAME: Record<AiLevel, string> = { normal: '보통', hard: '어려움' };
 
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
 const PASS_KEY = String(CARD_KEYS.length + 1); // '5'
@@ -68,7 +75,7 @@ export class Hud {
       const b = document.createElement('button');
       b.dataset.card = k;
       b.title = `${card.name} (단축키 ${i + 1})`;
-      b.innerHTML = `<span class="key">${i + 1}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span>`;
+      b.innerHTML = `<span class="key">${i + 1}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span><span class="cnt"></span>`;
       const ic = b.insertBefore(iconSpan(CARD_ICON[k], card.icon), b.querySelector('.nm'));
       if (card.kind === 'unit') ic.insertAdjacentHTML('beforeend', `<span class="mk">${markerSvg(k as RoleKind, MARK_PX, '#60a5fa')}</span>`); // 필드 발밑 표식과 같은 모양
       b.addEventListener('click', () => { this.select(k); b.blur(); }); // 포커스를 남기지 않아 키 입력이 버튼으로 가지 않게
@@ -83,28 +90,34 @@ export class Hud {
     this.cardBar.appendChild(this.passBtn);
     // 단축키: 1~4 = 카드 선택(같은 키 다시 누르면 해제), Esc = 선택·조준 취소
     window.addEventListener('keydown', e => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.c.paused || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { this.selected = null; this.aim = null; this.passMode = false; return; }
       if (e.key === PASS_KEY) { this.togglePass(); return; }
       const i = Number(e.key) - 1;
       const k = CARD_KEYS[i];
       if (!Number.isInteger(i) || !k) return;
+      if (this.selected !== k && !this.c.state.over && deployFull(this.c.state, this.c.data, 0, k)) { this.toast(limitText(this.c.data, k)); return; }
       const cost = this.c.data.cards[k].cost;
       if (this.selected !== k && this.c.state.elixir[0] < cost) { this.toast(`엘릭서 ${cost} 필요`); return; }
       this.select(k);
     });
     controller.on(ev => {
-      if (ev.type === 'denied' && ev.input.side === 0) this.toast(DENY_TEXT[ev.reason]);
+      if (ev.type === 'denied' && ev.input.side === 0) {
+        this.toast(ev.reason === 'limit' && ev.input.type === 'deploy' ? limitText(this.c.data, ev.input.card) : DENY_TEXT[ev.reason]);
+      }
       else if (ev.type === 'over') this.showEnd();
     });
     el('end').addEventListener('click', e => {
-      if ((e.target as HTMLElement).closest('button[data-action=restart]')) this.restart();
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (b?.dataset.level) this.restart(b.dataset.level as AiLevel);
+      else if (b?.dataset.action === 'restart') this.restart();
+      else if (b?.dataset.action === 'menu') this.showMenu();
     });
   }
 
   /** 카드 선택 토글 (버튼 클릭·단축키 공용) */
   private select(k: CardKey): void {
-    if (this.c.state.over) return;
+    if (this.c.state.over || this.c.paused) return;
     this.selected = this.selected === k ? null : k;
     this.aim = null;
     this.passMode = false;
@@ -134,8 +147,17 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => { t.hidden = true; }, TOAST_MS);
   }
 
-  restart(): void {
-    this.c.restart((Date.now() & 0x7fffffff) || 1);
+  /** 난이도 선택 화면. 고를 때까지 경기를 멈춰 둔다. */
+  showMenu(): void {
+    this.c.paused = true;
+    const end = el('end');
+    end.innerHTML = menuHtml();
+    end.hidden = false;
+  }
+
+  restart(level?: AiLevel): void {
+    this.c.restart((Date.now() & 0x7fffffff) || 1, level);
+    this.c.paused = false;
     this.selected = null;
     this.aim = null;
     this.passMode = false;
@@ -146,7 +168,7 @@ export class Hud {
     const sum = this.c.summary();
     if (!sum) return;
     const end = el('end');
-    end.innerHTML = endHtml(sum, this.c.state.balanceVersion);
+    end.innerHTML = endHtml(sum, this.c.state.balanceVersion, this.c.ai.level);
     end.hidden = false;
   }
 
@@ -165,9 +187,13 @@ export class Hud {
     for (const b of this.cardBar.querySelectorAll<HTMLButtonElement>('button[data-card]')) {
       const k = b.dataset.card as CardKey;
       const poor = e < data.cards[k].cost;
-      if (poor && this.selected === k) this.selected = null;
-      b.disabled = poor || !!s.over;
-      b.classList.toggle('poor', poor);
+      const full = deployFull(s, data, 0, k);
+      if ((poor || full) && this.selected === k) this.selected = null;
+      b.disabled = poor || full || !!s.over;
+      b.classList.toggle('poor', poor || full);
+      b.classList.toggle('full', full);
+      const cnt = `${deployCount(s, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
+      if (box.textContent !== cnt) box.textContent = cnt;
       b.classList.toggle('sel', this.selected === k);
     }
     const block = passBlock(s, data);
@@ -193,16 +219,26 @@ export class Hud {
   }
 }
 
-function endHtml(sum: MatchSummary, balanceVersion: string): string {
+function menuHtml(): string {
+  return `<div class="card">
+  <h2>난이도 선택</h2>
+  <p class="why">어려움도 엘릭서와 규칙은 나와 같습니다</p>
+  <button data-level="normal">${LEVEL_NAME.normal}</button>
+  <button data-level="hard" class="hard">${LEVEL_NAME.hard}</button>
+</div>`;
+}
+
+function endHtml(sum: MatchSummary, balanceVersion: string, level: AiLevel): string {
   const title = sum.winner === 0 ? '🏆 승리!' : sum.winner === 1 ? '패배' : '무승부';
   const why = sum.reason === 'king' ? '본진 파괴' : '시간 종료';
   const ps = sum.pass[0], src = sum.bySource[0];
   return `<div class="card">
   <h2>${title}</h2>
-  <p class="why">${why} · ${sum.score[0]} : ${sum.score[1]}</p>
+  <p class="why">${why} · ${sum.score[0]} : ${sum.score[1]} · 난이도 ${LEVEL_NAME[level]}</p>
   <p class="pass">시도 ${ps.thrown} · 캐치 ${ps.caught} · 가로채기 당함 ${ps.intercepted} · 실패 ${ps.failed}</p>
   <p class="src">패스 ${src.pass} · 전진 ${src.run} · 터치다운 ${src.td} · 방어탑 ${src.tower}</p>
   <p class="ver">${balanceVersion}</p>
   <button data-action="restart">다시 하기</button>
+  <button data-action="menu" class="sub">난이도 바꾸기</button>
 </div>`;
 }

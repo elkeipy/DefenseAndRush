@@ -103,14 +103,7 @@ await clickField(220, 560);
 const guard = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'guard') ?? null, 5000);
 check('deploy guard', !!guard, JSON.stringify((await st()).units.filter(u => u.side === 0)));
 
-check('deploy plays a sound', (await playedCount()) > 0);
-await page.keyboard.press('m');
-const mutedAt = await playedCount();
-await page.waitForTimeout(600);
-check('mute silences the game', (await playedCount()) === mutedAt && (await page.textContent('#mute')) === '🔇');
-await page.click('#mute');
-check('unmute by button', (await page.textContent('#mute')) === '🔊');
-
+await setSpeed(1); // 20배속이면 확인하는 사이 수비수가 쓰러질 수 있다
 // 3. 탭 → 공격 모드로 전환 (대기 중 위치는 상태 좌표 그대로)
 if (guard) {
   const g = (await st()).units.find(u => u.id === guard.id)!;
@@ -118,6 +111,16 @@ if (guard) {
   const atk = await waitFor(async () => (await st()).units.find(u => u.id === guard.id)?.mode === 'atk', 3000);
   check('switch to atk', !!atk, `mode=${(await st()).units.find(u => u.id === guard.id)?.mode}`);
 }
+
+await setSpeed(20);
+
+check('deploy plays a sound', (await playedCount()) > 0);
+await page.keyboard.press('m');
+const mutedAt = await playedCount();
+await page.waitForTimeout(600);
+check('mute silences the game', (await playedCount()) === mutedAt && (await page.textContent('#mute')) === '🔇');
+await page.click('#mute');
+check('unmute by button', (await page.textContent('#mute')) === '🔊');
 
 // 4. receiver 배치: 단축키 2 → 누른 지점에서 위로 끌어 경로를 그리고 놓는다
 await waitElixir(3);
@@ -147,10 +150,12 @@ await shot('1e-buildings'); // 쿼터뷰 건물: 팀 색 지붕·띠, 무기 방
 
 // 4b. 방어탑: 단축키 4 → 칸 중심(100,420)에 맞춰 놓인다
 await waitElixir(4);
+await setSpeed(1); // 확인하는 사이 부서지지 않게
 await page.keyboard.press('4');
 await clickField(101, 437);
 const tur = await waitFor(async () => (await st()).turrets.find(t => t[0] === 100 && t[1] === 420) ?? null, 5000);
-check('turret snaps to the tile grid', !!tur, JSON.stringify((await st()).turrets));
+check('turret snaps to the tile grid', !!tur, `${JSON.stringify((await st()).turrets)} toast=${await page.textContent('#toast')}`);
+await setSpeed(20);
 
 // 5. 패스 창이 열리고 엘릭서 ≥ 3 → 1배속으로 낮춰 조준
 const open = await waitFor(async () => { const s = await st(); return s.win !== null && s.elixir >= 3 && !s.over; }, 20000, 50);

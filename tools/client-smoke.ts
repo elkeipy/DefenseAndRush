@@ -78,6 +78,8 @@ const levelNow = () => page.evaluate(() => (globalThis as unknown as { __dr: { a
 check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 2 && (await st()).tick === 0);
 await shot('0-menu');
 await page.click('button[data-level=normal]');
+await page.waitForTimeout(100);
+check('pass button shows the charge countdown', Number(await page.textContent('#cards .pass .secs')) > 0 && (await page.textContent('#cards .pass .nm')) === '패스 충전');
 check('normal starts the match', !!(await waitFor(async () => (await st()).tick > 0, 3000)) && (await levelNow()) === 'normal');
 await shot('1-start');
 const objStart = await objCount();
@@ -153,6 +155,8 @@ check('turret snaps to the tile grid', !!tur, JSON.stringify((await st()).turret
 // 5. 패스 창이 열리고 엘릭서 ≥ 3 → 1배속으로 낮춰 조준
 const open = await waitFor(async () => { const s = await st(); return s.win !== null && s.elixir >= 3 && !s.over; }, 20000, 50);
 check('pass window open', !!open);
+check('pass button says throw', (await page.textContent('#cards .pass .nm')) === '던져!');
+await shot('1f-pass-ready'); // 패스 버튼·QB 고리 강조
 await setSpeed(1);
 const before = await thrownBy0();
 {

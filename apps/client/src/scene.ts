@@ -7,6 +7,7 @@ import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, type RouteDraw } from './input.ts';
 import { ASSETS, ASSET_BASE, LOOK, charKey } from './assets.ts';
+import { passMeter } from './meter.ts';
 import { BLD, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
 import { ballHeight, markerPoints, type RoleKind } from './look.ts';
@@ -22,7 +23,8 @@ const PASS_HINT_DY = 24; // 수치 아님: 패스 모드 안내 문구 위치(�
 const GRASS_TINT = 0xb8ccb8; // 수치 아님: 밝은 잔디를 눌러 오버레이가 잘 보이게 하는 색조
 const ROUTE_GAP_PX = 12; // 수치 아님: 경로를 그릴 때 점을 남기는 최소 간격
 const DASH_PX = 6; // 수치 아님: 점선 칸 길이
-const QB_RING_PX = 17; // 수치 아님: 패스 기회 QB 고리 반지름
+const QB_RING_PX = 17; // 수치 아님: 상대 QB 패스 기회 고리 반지름(발밑)
+const MY_RING = { r: 25, dy: -15 } as const; // 수치 아님: 내 QB 고리 반지름과 높이(몸 전체를 두른다)
 const QB_PULSE_MS = 150; // 수치 아님: QB 고리 깜빡임 속도
 const MARK_SCALE = 1.8; // 수치 아님: 발밑 역할 표식 반지름 = 유닛 반경 × 이 값
 const MARK_ALPHA = 0.7; // 수치 아님: 표식 채움 투명도
@@ -287,10 +289,15 @@ export class FieldScene extends Phaser.Scene {
     for (let i = 1; i < 10; i++) ug.lineBetween(0, i * (H / 10), W, i * (H / 10));
     ug.lineStyle(4, 0xffffff, 1).lineBetween(0, M, W, M);
 
-    // QB 표식: 패스 창이 열려 있으면 노란 원 강조 (헬멧 그림 아래)
+    // QB 표식: 내 QB는 충전되는 만큼 도는 고리, 패스 창이 열려 있으면 노란 원 강조 (헬멧 그림 아래)
     for (const side of [0, 1] as Side[]) {
       const q = qbPos(data, side);
       const on = s.pass[side].windowTicks !== null;
+      if (side === 0 && !on && !s.over) {
+        const top = -Math.PI / 2; // 수치 아님: 12시에서 시작해 시계 방향으로 찬다
+        g.lineStyle(5, 0x0f172a, 0.55).strokeCircle(q.x, q.y + MY_RING.dy, MY_RING.r);
+        g.lineStyle(4, 0x93c5fd, 1).beginPath().arc(q.x, q.y + MY_RING.dy, MY_RING.r, top, top + 2 * Math.PI * passMeter(s, data, 0).frac).strokePath();
+      }
       if (this.sprites.missing(LOOK.helmet)) {
         sg.fillStyle(on ? 0xfde047 : 0x9ca3af, 1).fillCircle(q.x, q.y, 9);
         this.label('QB', q.x, q.y, 10, '#000');
@@ -298,8 +305,9 @@ export class FieldScene extends Phaser.Scene {
         ug.fillStyle(0xfde047, 0.85).fillCircle(q.x, q.y, 13);
         // 헬멧 위에 깜빡이는 굵은 고리
         const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.time.now / QB_PULSE_MS)); // 수치 아님: 알파 0.55~1
-        g.lineStyle(4, 0xfde047, pulse).strokeCircle(q.x, q.y, QB_RING_PX);
-        g.lineStyle(1, 0xffffff, pulse).strokeCircle(q.x, q.y, QB_RING_PX + 3); // 수치 아님: 바깥 흰 테
+        const y = side === 0 ? q.y + MY_RING.dy : q.y, r = side === 0 ? MY_RING.r : QB_RING_PX;
+        g.lineStyle(4, 0xfde047, pulse).strokeCircle(q.x, y, r);
+        g.lineStyle(1, 0xffffff, pulse).strokeCircle(q.x, y, r + 3); // 수치 아님: 바깥 흰 테
       }
     }
 

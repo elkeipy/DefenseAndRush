@@ -11,13 +11,14 @@
     <div id="app">
       <div id="top">
         <div id="scoreline">
-          <span class="who">상대 <b id="score-foe">0</b></span>
-          <span id="time">3:00</span><span id="final" hidden>🔥</span>
-          <span class="who">나 <b id="score-me">0</b></span>
+          <span class="who foe"><small>상대</small><b id="score-foe">0</b><em id="gain-foe"></em></span>
+          <span id="clock"><span id="time">3:00</span><span id="final" hidden>🔥</span></span>
+          <span class="who me"><b id="score-me">0</b><small>나</small><em id="gain-me"></em></span>
         </div>
-        <button id="mute" type="button">🔊</button>
-        <div class="band foe" id="pass-foe"><i></i><span>상대 패스</span></div>
-        <div class="band me" id="pass-me"><i></i><span>내 패스</span></div>
+        <div id="foeline">
+          <div class="band" id="pass-foe"><i></i><span>상대 패스</span></div>
+          <button id="mute" type="button">🔊</button>
+        </div>
       </div>
       <div id="game"></div>
       <div id="bottom">

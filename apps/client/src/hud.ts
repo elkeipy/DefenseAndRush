@@ -1,8 +1,9 @@
-// DOM HUD: 점수·패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
+// DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
 import type { AiLevel, CardKey, GameData } from '@dr/data';
 import { deployCount, deployFull, deployLimit, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
+import { ScoreGain, passMeter } from './meter.ts';
 import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
 import { markerSvg, type RoleKind } from './look.ts';
 import { CHAR } from './chars.ts';
@@ -67,6 +68,7 @@ export class Hud {
   private readonly c: MatchController;
   private readonly cardBar = el('cards');
   private toastTimer = 0;
+  private readonly gains = [new ScoreGain(), new ScoreGain()];
 
   private readonly sfx: Sfx;
 
@@ -93,9 +95,10 @@ export class Hud {
     });
     this.passBtn = document.createElement('button');
     this.passBtn.dataset.action = 'pass';
+    this.passBtn.className = 'pass';
     this.passBtn.title = `패스 모드 (단축키 ${PASS_KEY})`;
-    this.passBtn.innerHTML = `<span class="key">${PASS_KEY}</span><span class="nm">패스</span><span class="cost">${data.pass.cost}</span>`;
-    this.passBtn.insertBefore(iconSpan(CARD_ICON.pass, '🏈'), this.passBtn.querySelector('.nm'));
+    this.passBtn.innerHTML = `<i class="fill"></i><span class="key">${PASS_KEY}</span><span class="nm">패스</span><span class="cost">${data.pass.cost}</span>`;
+    this.passBtn.insertBefore(iconSpan(CARD_ICON.pass, '🏈'), this.passBtn.querySelector('.nm')).insertAdjacentHTML('beforeend', '<b class="secs"></b>');
     this.passBtn.addEventListener('click', () => { this.togglePass(); this.passBtn.blur(); });
     this.cardBar.appendChild(this.passBtn);
     // 단축키: 1~4 = 카드 선택(같은 키 다시 누르면 해제), Esc = 선택·조준 취소
@@ -145,10 +148,10 @@ export class Hud {
   }
 
   passBlockText(why: PassBlock): string {
-    const c = this.c, p = c.state.pass[0];
+    const c = this.c;
     if (why === 'elixir') return `패스에 엘릭서 ${c.data.pass.cost} 필요`;
     if (why === 'over') return DENY_TEXT.over;
-    return `패스 충전 중 (${Math.ceil((p.needTicks - p.chargeTicks) / c.data.match.hz)}초 남음)`;
+    return `패스 충전 중 (${passMeter(c.state, c.data, 0).secs}초 남음)`;
   }
 
   toast(text: string): void {
@@ -187,12 +190,12 @@ export class Hud {
   update(): void {
     const c = this.c, s = c.state, data: GameData = c.data, hz = data.match.hz;
     const left = Math.max(0, (s.durationTicks - s.tick) / hz);
-    el('score-foe').textContent = String(s.score[1]);
-    el('score-me').textContent = String(s.score[0]);
+    this.score(1, 'foe');
+    this.score(0, 'me');
     el('time').textContent = mmss(left);
     el('final').hidden = !(left <= data.scoring.finalSec && !s.over);
-    this.passBand(0);
-    this.passBand(1);
+    this.foeBand();
+    this.passButton();
     const e = s.elixir[0];
     (el('elixir').firstElementChild as HTMLElement).style.width = `${(e / data.match.elixir.max) * 100}%`;
     el('elixir-n').textContent = e.toFixed(1);
@@ -211,23 +214,35 @@ export class Hud {
     const block = passBlock(s, data);
     if (block !== null && this.passMode) { this.passMode = false; this.aim = null; } // 창이 닫히거나 엘릭서가 모자라면 해제
     this.passBtn.disabled = block !== null;
-    this.passBtn.classList.toggle('poor', block !== null);
     this.passBtn.classList.toggle('sel', this.passMode);
     this.passBtn.classList.toggle('ready', block === null && !this.passMode);
   }
 
-  private passBand(side: Side): void {
-    const c = this.c, hz = c.data.match.hz, p = c.state.pass[side];
-    const band = el(side === 0 ? 'pass-me' : 'pass-foe');
-    const open = p.windowTicks !== null;
-    const frac = open ? p.windowTicks! / (c.data.pass.windowSec * hz) : p.chargeTicks / p.needTicks;
+  /** 점수와 방금 오른 "+N". 오를 때마다 숫자가 튄다. */
+  private score(side: Side, who: 'me' | 'foe'): void {
+    const n = this.c.state.score[side], box = el(`score-${who}`);
+    const g = this.gains[side].feed(n, performance.now());
+    box.textContent = String(n);
+    el(`gain-${who}`).textContent = g.gain > 0 ? `+${g.gain}` : '';
+    if (g.bumped) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); } // 다시 재생
+  }
+
+  /** 상대 패스: 평소엔 작은 띠, 던질 수 있을 때만 빨갛게. */
+  private foeBand(): void {
+    const m = passMeter(this.c.state, this.c.data, 1), open = m.state !== 'charging', band = el('pass-foe');
     band.classList.toggle('open', open);
-    (band.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
-    const who = side === 0 ? '내 패스' : '상대 패스';
-    const secs = Math.ceil((open ? p.windowTicks! : p.needTicks - p.chargeTicks) / hz);
-    (band.lastElementChild as HTMLElement).textContent = open
-      ? `${who} · ${side === 0 ? '던지세요!' : '던지는 중'} ${secs}초`
-      : `${who} · 충전 ${secs}초`;
+    (band.firstElementChild as HTMLElement).style.width = `${m.frac * 100}%`;
+    (band.lastElementChild as HTMLElement).textContent = open ? `🏈 상대 패스 기회! ${m.secs}초` : `상대 패스 ${m.secs}초`;
+  }
+
+  /** 내 패스: 버튼이 차오르고 남은 초를 크게 보여 준다. */
+  private passButton(): void {
+    const m = passMeter(this.c.state, this.c.data, 0), b = this.passBtn;
+    b.classList.toggle('open', m.state === 'ready');
+    b.classList.toggle('short', m.state === 'elixir');
+    b.querySelector<HTMLElement>('.fill')!.style.height = `${m.frac * 100}%`;
+    b.querySelector('.secs')!.textContent = String(m.secs);
+    b.querySelector('.nm')!.textContent = m.state === 'ready' ? '던져!' : m.state === 'elixir' ? '엘릭서 부족' : '패스 충전';
   }
 }
 

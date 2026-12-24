@@ -49,7 +49,7 @@ describe('role look', () => {
   it('angle(id) follows movement; unknown id is undefined', () => {
     const scene = fakeScene();
     const sp = new SpriteLayer(scene as never);
-    sp.sync(ctl([unit(1, 'receiver', 110, 500)], new Map([[1, { x: 100, y: 500 }]])), 0);
+    for (const ms of [0, 500]) sp.sync(ctl([unit(1, 'receiver', 110, 500)], new Map([[1, { x: 100, y: 500 }]])), ms); // 몸을 다 돌릴 시간
     expect(sp.angle(1)).toBeCloseTo(Math.PI / 2);
     expect(sp.angle(99)).toBeUndefined();
   });

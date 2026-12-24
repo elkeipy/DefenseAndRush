@@ -78,7 +78,10 @@ describe('quarter-view buildings', () => {
     expect(last(mine, 'setFrame')).toEqual([0]);
     expect(last(foe, 'setFrame')).toEqual([8]);
     sp.aimTurret(1, 200, 600);
-    sp.sync(c, 16);
+    sp.sync(c, 16); // 한 번에 돌지 않고 중간 방향을 거친다
+    const mid = last(mine, 'setFrame')![0] as number;
+    expect(mid).toBeGreaterThan(0); expect(mid).toBeLessThan(4);
+    sp.sync(c, 500);
     expect(last(mine, 'setFrame')).toEqual([aimFrame(Math.PI / 2)]);
     expect(last(mine, 'setFrame')).toEqual([4]);
   });

@@ -24,7 +24,28 @@ export function pulse(t: number): number {
   return Math.sin(Math.PI * clamp01(t));
 }
 
-/** 1 → 0 (밀려남). */
+/** cur가 target을 지수적으로 따라간다. tauMs가 클수록 느긋하다. 프레임 간격이 달라도 결과가 같다. */
+export function follow(cur: number, target: number, dtMs: number, tauMs: number): number {
+  return target + (cur - target) * Math.exp(-Math.max(0, dtMs) / tauMs);
+}
+
+/** 각도용 follow: 가까운 쪽으로 돈다. */
+export function followAngle(cur: number, target: number, dtMs: number, tauMs: number): number {
+  const tau = 2 * Math.PI;
+  const diff = ((((target - cur + Math.PI) % tau) + tau) % tau) - Math.PI;
+  return follow(cur, cur + diff, dtMs, tauMs);
+}
+
+const SHOVE_OUT = 0.25; // 수치 아님: 밀려나는 구간의 비율(나머지는 되돌아옴)
+/** 밀려났다 돌아오기: 0 → 1(빠르게) → 0(부드럽게). 첫 프레임에 튀지 않는다. */
+export function shove(t: number): number {
+  const c = clamp01(t);
+  if (c < SHOVE_OUT) return Math.sin(((c / SHOVE_OUT) * Math.PI) / 2);
+  const u = (c - SHOVE_OUT) / (1 - SHOVE_OUT);
+  return (1 + Math.cos(Math.PI * u)) / 2;
+}
+
+/** 1 → 0 (반동, 눌림). */
 export function decay(t: number): number {
   const u = 1 - clamp01(t);
   return u * u;

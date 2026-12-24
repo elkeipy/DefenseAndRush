@@ -45,6 +45,8 @@ npm test
 | `tools/client-smoke.ts` | 클라이언트 스모크 테스트 |
 | `prototypes/spike-simultaneous.html` | v2 시제품 (수치의 출발점) |
 
-## 그림 출처
+## 그림·소리 출처
+
+효과음: Kenney (kenney.nl), CC0 — 목록은 `apps/client/public/assets/sound/README.md`. 게임 안에서 🔊 버튼이나 M 키로 끕니다.
 
 그림: Kenney (kenney.nl), CC0 — 자세한 목록은 `apps/client/public/assets/kenney/README.md`. 선수 캐릭터는 Kenney Mini Characters(CC0, 원본 `assets-src/kenney-mini-characters/`)를 `npm run render:chars`로 미리 렌더링한 시트입니다(`apps/client/public/assets/chars/README.md`). 건물은 Kenney Castle Kit(탑 몸체)과 Tower Defense Kit(무기)(CC0, 원본 `assets-src/kenney-castle-kit/`, `assets-src/kenney-tower-defense-kit/`)를 `npm run render:buildings`로 미리 렌더링한 그림입니다(`apps/client/public/assets/bldgs/README.md`).

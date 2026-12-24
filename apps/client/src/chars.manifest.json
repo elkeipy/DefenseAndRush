@@ -16,32 +16,32 @@
   "anims": {
     "idle": {
       "start": 0,
-      "frames": 4,
-      "fps": 3,
+      "frames": 8,
+      "fps": 6,
       "loop": true
     },
     "run": {
-      "start": 4,
-      "frames": 8,
-      "fps": 16,
+      "start": 8,
+      "frames": 16,
+      "fps": 32,
       "loop": true
     },
     "attack": {
-      "start": 12,
-      "frames": 5,
-      "fps": 12,
+      "start": 24,
+      "frames": 8,
+      "fps": 19,
       "loop": false
     },
     "die": {
-      "start": 17,
-      "frames": 5,
-      "fps": 15,
+      "start": 32,
+      "frames": 7,
+      "fps": 21,
       "loop": false
     },
     "jump": {
-      "start": 22,
-      "frames": 5,
-      "fps": 10,
+      "start": 39,
+      "frames": 8,
+      "fps": 16,
       "loop": false
     }
   },
@@ -63,24 +63,24 @@
   },
   "sheets": {
     "male-c": [
-      "chars/male-c_0.png",
-      "chars/male-c_1.png"
+      "chars/male-c_0.webp",
+      "chars/male-c_1.webp"
     ],
     "male-b": [
-      "chars/male-b_0.png",
-      "chars/male-b_1.png"
+      "chars/male-b_0.webp",
+      "chars/male-b_1.webp"
     ],
     "female-b": [
-      "chars/female-b_0.png",
-      "chars/female-b_1.png"
+      "chars/female-b_0.webp",
+      "chars/female-b_1.webp"
     ],
     "male-a": [
-      "chars/male-a_0.png",
-      "chars/male-a_1.png"
+      "chars/male-a_0.webp",
+      "chars/male-a_1.webp"
     ],
     "male-g": [
-      "chars/male-g_0.png",
-      "chars/male-g_1.png"
+      "chars/male-g_0.webp",
+      "chars/male-g_1.webp"
     ]
   },
   "portraits": {

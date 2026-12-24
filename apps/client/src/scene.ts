@@ -12,6 +12,7 @@ import { CHAR } from './chars.ts';
 import { ballHeight, markerPoints, type RoleKind } from './look.ts';
 import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
 import { Fx } from './fx.ts';
+import { SOUND_BASE, SOUND_FILES, eventSounds, soundKey, type Sfx } from './sound.ts';
 
 const ARROW_PX = 70; // 수치 아님: 방향 화살표 표시 길이
 const GUIDE_STEPS = 24; // 수치 아님: 가이드 포물선 분할 수
@@ -54,10 +55,12 @@ export class FieldScene extends Phaser.Scene {
 
   private readonly controller: MatchController;
   private readonly hud: Hud;
+  private readonly sfx: Sfx;
 
-  constructor(controller: MatchController, hud: Hud) { super('field'); this.controller = controller; this.hud = hud; }
+  constructor(controller: MatchController, hud: Hud, sfx: Sfx) { super('field'); this.controller = controller; this.hud = hud; this.sfx = sfx; }
 
   preload(): void {
+    for (const s of SOUND_FILES) this.load.audio(soundKey(s), `${SOUND_BASE}${s}.ogg`);
     for (const a of ASSETS) this.load.image(a.key, ASSET_BASE + a.file);
     // 쿼터뷰 캐릭터 시트(팀 0, 1). 실패하면 SpriteLayer가 탑다운 그림으로 대체한다.
     for (const [ch, files] of Object.entries(CHAR.sheets)) {
@@ -73,7 +76,8 @@ export class FieldScene extends Phaser.Scene {
   create(): void {
     const { width: W, height: H } = this.controller.data.field;
     this.sprites = new SpriteLayer(this);
-    this.fx = new Fx(this, this.sprites);
+    this.sfx.attach(this);
+    this.fx = new Fx(this, this.sprites, name => this.sfx.play(name));
     if (!this.sprites.missing(LOOK.grass)) this.grass = this.add.tileSprite(0, 0, W, H, LOOK.grass).setOrigin(0).setDepth(DEPTH.grass).setTint(GRASS_TINT);
     this.under = this.add.graphics().setDepth(DEPTH.under);
     this.shapes = this.add.graphics().setDepth(DEPTH.shapes);
@@ -89,7 +93,10 @@ export class FieldScene extends Phaser.Scene {
     const cancel = (): void => { this.hud.aim = null; this.routeDraw = null; };
     this.game.canvas.addEventListener('pointercancel', cancel);
     window.addEventListener('blur', cancel);
-    this.controller.on(ev => this.fx.onEvent(ev, this.controller));
+    this.controller.on(ev => {
+      this.fx.onEvent(ev, this.controller);
+      for (const name of eventSounds(ev)) this.sfx.play(name);
+    });
   }
 
   private onDown(x: number, y: number): void {
@@ -312,7 +319,7 @@ export class FieldScene extends Phaser.Scene {
     // 공 비행 중: 모든 유닛의 캐치 영역 (그림 아래 반투명)
     if (s.balls.length) {
       for (const u of s.units) {
-        const p = c.pos(u.id, u.x, u.y);
+        const p = this.sprites.drawn(u.id) ?? c.pos(u.id, u.x, u.y);
         const cr = (data.cards[u.card] as UnitCard).catchPx;
         ug.fillStyle(u.side === 0 ? 0x93c5fd : 0xfca5a5, 0.25).fillCircle(p.x, p.y, cr);
         ug.lineStyle(1, u.side === 0 ? 0x93c5fd : 0xfca5a5, 0.8).strokeCircle(p.x, p.y, cr);
@@ -322,7 +329,7 @@ export class FieldScene extends Phaser.Scene {
     // 유닛: 그림 또는 원 대체. 고리·체력 바·배지는 위
     for (const u of s.units) {
       const card = data.cards[u.card] as UnitCard;
-      const p = c.pos(u.id, u.x, u.y);
+      const p = this.sprites.drawn(u.id) ?? c.pos(u.id, u.x, u.y);
       const drawn = this.sprites.hasUnit(u.id);
       if (!drawn) {
         sg.fillStyle(u.side === 0 ? COLORS.me : COLORS.foe, 1).fillCircle(p.x, p.y, card.r);

@@ -112,7 +112,7 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
           }
         }
       }
-      res.sheets[ch].push(sheet.toDataURL('image/png'));
+      res.sheets[ch].push(sheet.toDataURL('image/webp', 0.95)); // 투명도는 무손실, 색만 손실 압축
     }
     bodyMesh.material = origMat;
   }

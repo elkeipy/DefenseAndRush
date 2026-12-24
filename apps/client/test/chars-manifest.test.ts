@@ -1,19 +1,20 @@
-// 캐릭터 시트 manifest ↔ 실제 PNG 검증: 파일 존재, 크기(PNG 헤더), 동작 구성, 용량 상한.
+// 캐릭터 시트 manifest ↔ 실제 시트 검증: 파일 존재, 크기(WebP 헤더), 동작 구성, 용량 상한.
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import manifest from '../src/chars.manifest.json' with { type: 'json' };
 
 const PUB = join(import.meta.dirname, '..', 'public', 'assets');
-const MAX_SIDE = 2048, MAX_PNG_BYTES = 4 * 1024 * 1024, MAX_GPU_BYTES = 64 * 1024 * 1024;
+const MAX_SIDE = 2048, MAX_FILE_BYTES = 4 * 1024 * 1024, MAX_GPU_BYTES = 64 * 1024 * 1024;
 
 /** 방향 하나의 프레임 수 = 동작 프레임 합 */
 const perDir = (m: { anims: Record<string, { frames: number }> }): number => Object.values(m.anims).reduce((s, a) => s + a.frames, 0);
 
-function pngSize(file: string): { w: number; h: number } {
+/** 투명 WebP(VP8X) 헤더의 캔버스 크기 */
+function webpSize(file: string): { w: number; h: number } {
   const b = readFileSync(file);
-  expect(b.subarray(1, 4).toString()).toBe('PNG');
-  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  expect(b.subarray(8, 16).toString()).toBe('WEBPVP8X');
+  return { w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 };
 }
 
 describe('chars manifest', () => {
@@ -43,7 +44,7 @@ describe('chars manifest', () => {
         for (const f of m.sheets[ch]) {
           const p = join(PUB, f);
           expect(existsSync(p), f).toBe(true);
-          const { w, h } = pngSize(p);
+          const { w, h } = webpSize(p);
           expect(w).toBe(m.cols * m.framePx);
           expect(h).toBe(Math.ceil((m.dirs.length * perDir(m)) / m.cols) * m.framePx);
           expect(Math.max(w, h)).toBeLessThanOrEqual(MAX_SIDE);
@@ -58,9 +59,9 @@ describe('chars manifest', () => {
 
   it('stays within the size budget', () => {
     const dir = join(PUB, 'chars');
-    const pngs = readdirSync(dir).filter(f => f.endsWith('.png'));
-    expect(pngs.reduce((s, f) => s + statSync(join(dir, f)).size, 0)).toBeLessThanOrEqual(MAX_PNG_BYTES);
-    const gpu = Object.values(m.sheets).flat().reduce((s, f) => { const { w, h } = pngSize(join(PUB, f)); return s + w * h * 4; }, 0);
+    const files = readdirSync(dir).filter(f => /\.(png|webp)$/.test(f));
+    expect(files.reduce((s, f) => s + statSync(join(dir, f)).size, 0)).toBeLessThanOrEqual(MAX_FILE_BYTES);
+    const gpu = Object.values(m.sheets).flat().reduce((s, f) => { const { w, h } = webpSize(join(PUB, f)); return s + w * h * 4; }, 0);
     expect(gpu).toBeLessThanOrEqual(MAX_GPU_BYTES);
   });
 });

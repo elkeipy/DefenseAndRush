@@ -1,6 +1,6 @@
 // 캐릭터 시트 렌더링 도구: `npm run render:chars [-- --preview]`
 // assets-src/kenney-mini-characters의 GLB를 헤드리스 Chrome + three.js로 쿼터뷰 렌더링해
-// apps/client/public/assets/chars/*.png 와 apps/client/src/chars.manifest.json 을 만든다.
+// apps/client/public/assets/chars/*(시트 WebP, 초상화 PNG) 와 apps/client/src/chars.manifest.json 을 만든다.
 import http from 'node:http';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,8 +54,8 @@ else {
   const sheets: Record<string, string[]> = {};
   for (const ch of chars) {
     sheets[ch] = res.sheets[ch].map((url, team) => {
-      const f = `chars/${ch}_${team}.png`;
-      writeFileSync(join(OUT_DIR, `${ch}_${team}.png`), png(url));
+      const f = `chars/${ch}_${team}.webp`;
+      writeFileSync(join(OUT_DIR, `${ch}_${team}.webp`), png(url));
       return f;
     });
   }
@@ -80,7 +80,7 @@ else {
 
   if (process.argv.includes('--preview')) {
     // 역할마다 팀 2줄 × 방향 5칸(run 3번째 프레임)
-    const runAt = anims.run.start + 2; // 수치 아님: 달리기 3번째 프레임(다리가 벌어진 자세)
+    const runAt = anims.run.start + 4; // 수치 아님: 달리기 5번째 프레임(다리가 벌어진 자세)
     const rows: { label: string; frames: string[] }[] = [];
     for (const [role, { chars: cs }] of Object.entries(ROLES)) {
       for (const ch of cs) for (const team of [0, 1]) {

@@ -7,6 +7,7 @@ import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
 import { markerSvg, type RoleKind } from './look.ts';
 import { CHAR } from './chars.ts';
 import { BLD } from './bldgs.ts';
+import type { Sfx } from './sound.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
 
@@ -67,8 +68,17 @@ export class Hud {
   private readonly cardBar = el('cards');
   private toastTimer = 0;
 
-  constructor(controller: MatchController) {
+  private readonly sfx: Sfx;
+
+  constructor(controller: MatchController, sfx: Sfx) {
     this.c = controller;
+    this.sfx = sfx;
+    const mute = el<HTMLButtonElement>('mute');
+    const showMute = (): void => { mute.textContent = sfx.muted ? '🔇' : '🔊'; mute.title = sfx.muted ? '소리 켜기 (M)' : '소리 끄기 (M)'; };
+    const toggleMute = (): void => { sfx.toggle(); showMute(); };
+    showMute();
+    mute.addEventListener('click', () => { toggleMute(); mute.blur(); });
+    window.addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMute(); }); // 한글 입력 상태에서도 되도록 자판 위치로 본다
     const data = controller.data;
     CARD_KEYS.forEach((k, i) => {
       const card = data.cards[k];
@@ -118,6 +128,7 @@ export class Hud {
   /** 카드 선택 토글 (버튼 클릭·단축키 공용) */
   private select(k: CardKey): void {
     if (this.c.state.over || this.c.paused) return;
+    this.sfx.play('tap');
     this.selected = this.selected === k ? null : k;
     this.aim = null;
     this.passMode = false;
@@ -129,6 +140,7 @@ export class Hud {
     const why = passBlock(this.c.state, this.c.data);
     if (why !== null) { this.toast(this.passBlockText(why)); return; }
     this.passMode = true;
+    this.sfx.play('tap');
     this.selected = null;
   }
 

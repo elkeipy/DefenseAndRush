@@ -8,6 +8,7 @@ import { LOOK, SIDE_TINT } from './assets.ts';
 import { fallOut } from './anim.ts';
 import { CHAR } from './chars.ts';
 import { ballHeight } from './look.ts';
+import { SHOT_SOUND, type SoundName } from './sound.ts';
 import { DEPTH, type SpriteLayer, type SyncResult } from './sprites.ts';
 
 interface Shot { ms: number; arc: number; size: number; boom: number; sparks: number }
@@ -67,7 +68,9 @@ export class Fx {
   private readonly sprites: SpriteLayer;
   private live = new Set<Obj>();
 
-  constructor(scene: Phaser.Scene, sprites: SpriteLayer) { this.scene = scene; this.sprites = sprites; }
+  private readonly play: (name: SoundName) => void;
+
+  constructor(scene: Phaser.Scene, sprites: SpriteLayer, play: (name: SoundName) => void = () => {}) { this.scene = scene; this.sprites = sprites; this.play = play; }
 
   get count(): number { return this.live.size; }
 
@@ -107,6 +110,7 @@ export class Fx {
   onSync(r: SyncResult): void {
     for (const p of r.removedUnits) {
       this.ghost(p);
+      this.play('down');
       this.smoke({ x: p.x, y: p.y - CHEST_PX }, 12, SMOKE_MS); // 수치 아님: 연기 크기
     }
     for (const p of r.removedBuildings) {
@@ -115,6 +119,7 @@ export class Fx {
       this.fireball(p, big, BOOM_MS);
       this.ring(p, SPARK_COLOR, big * 1.6, 4, BOOM_MS); // 수치 아님: 파괴 충격파
       this.shake(p.kind === 'king' ? SHAKE.king : SHAKE.tower);
+      this.play(p.kind === 'king' ? 'kingDown' : 'bldDown');
     }
     for (const p of r.landings) this.dust(p, 5, 12); // 수치 아님: 착지 먼지 크기·퍼짐
     for (const p of r.spawned) this.dust(p, 6, 18); // 수치 아님: 배치 먼지 크기·퍼짐
@@ -140,13 +145,16 @@ export class Fx {
     if (fromB) {
       this.sprites.aimTurret(ev.fromId, to.x, to.y);
       this.sprites.recoil(ev.fromId, this.scene.time.now);
+      this.play(SHOT_SOUND[fromB.kind]);
       const from = { x: fromB.x, y: fromB.y };
       this.shell(this.sprites.muzzle(ev.fromId) ?? fromB, hitAt, ev.side, SHOT[fromB.kind], () => { // 쿼터뷰면 포구에서 출발
         this.sprites.knock(ev.toId, from, this.scene.time.now);
+        this.play('boom');
         this.impact(ev, hitAt, from, SHOT[fromB.kind].sparks);
       });
       return;
     }
+    this.play(tb ? 'hitBuilding' : 'hit');
     this.impact(ev, hitAt, fromU ?? hitAt, MELEE_SPARKS);
     if (fromU) {
       const now = this.scene.time.now;

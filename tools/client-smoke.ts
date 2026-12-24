@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SOUND_FILES } from '../apps/client/src/sound.ts';
 
 const url = process.argv[2] ?? 'http://localhost:5173/?speed=20';
 const out = process.argv[3] ?? join(tmpdir(), 'dr-smoke');
@@ -20,9 +21,9 @@ page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
 page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
 // 그림 파일 요청이 하나라도 실패하면 스모크 실패. Vite 개발 서버는 없는 파일에 index.html(200)을 주므로 형식도 본다.
 page.on('response', r => {
-  if (!/\/assets\/(kenney|chars|bldgs)\//.test(r.url()) || !r.url().endsWith('.png')) return; // Kenney 그림 + 캐릭터·건물 시트·초상화
+  if (!/\/assets\/(kenney|chars|bldgs|sound)\/.+\.(png|webp|ogg)$/.test(r.url())) return; // 그림·시트·초상화·효과음
   const type = r.headers()['content-type'] ?? '';
-  if (r.status() >= 400 || !type.startsWith('image/')) errors.push(`asset ${r.status()} ${type}: ${r.url()}`);
+  if (r.status() >= 400 || !/^(image|audio)\/|ogg/.test(type)) errors.push(`asset ${r.status()} ${type}: ${r.url()}`);
 });
 
 let failed = false;
@@ -82,12 +83,31 @@ await shot('1-start');
 const objStart = await objCount();
 check('start', objStart > 0, `objects ${objStart}`);
 
+// 효과음: 파일이 모두 풀렸고(디코딩), 사건에 맞춰 재생되고, 음소거하면 멈춘다
+type SndWin = { __game: { cache: { audio: { getKeys(): string[] } }; sound: { play(k: string, o?: unknown): boolean } }; __snd: string[] };
+const sounds = await page.evaluate(() => {
+  const w = globalThis as unknown as SndWin, play = w.__game.sound.play.bind(w.__game.sound);
+  w.__snd = [];
+  w.__game.sound.play = (k, o) => { w.__snd.push(k); return play(k, o); };
+  return w.__game.cache.audio.getKeys().length;
+});
+check('sounds loaded', sounds === SOUND_FILES.length, `${sounds}/${SOUND_FILES.length}`);
+const playedCount = () => page.evaluate(() => (globalThis as unknown as SndWin).__snd.length);
+
 // 2. guard 배치
 await waitElixir(3);
 await page.click('button[data-card=guard]');
 await clickField(220, 560);
 const guard = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'guard') ?? null, 5000);
 check('deploy guard', !!guard, JSON.stringify((await st()).units.filter(u => u.side === 0)));
+
+check('deploy plays a sound', (await playedCount()) > 0);
+await page.keyboard.press('m');
+const mutedAt = await playedCount();
+await page.waitForTimeout(600);
+check('mute silences the game', (await playedCount()) === mutedAt && (await page.textContent('#mute')) === '🔇');
+await page.click('#mute');
+check('unmute by button', (await page.textContent('#mute')) === '🔊');
 
 // 3. 탭 → 공격 모드로 전환 (대기 중 위치는 상태 좌표 그대로)
 if (guard) {

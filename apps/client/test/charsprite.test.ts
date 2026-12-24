@@ -89,8 +89,8 @@ describe('character sheet units', () => {
 
   it('a removed character reports its sheet, direction and flip', () => {
     const scene = fakeScene(), sp = new SpriteLayer(scene as never);
-    sp.sync(ctl([mk(1, 'receiver', 90, 500)], new Map([[1, { x: 100, y: 500 }]])), 0);
-    const r = sp.sync(ctl([]), MOTION.DROP_MS);
+    for (const ms of [0, 500]) sp.sync(ctl([mk(1, 'receiver', 90, 500)], new Map([[1, { x: 100, y: 500 }]])), ms); // 몸을 다 돌릴 시간
+    const r = sp.sync(ctl([]), 500 + MOTION.DROP_MS);
     expect(r.removedUnits[0].char).toMatch(/^ch_/);
     expect(r.removedUnits[0].dir).toBe(2);
     expect(r.removedUnits[0].flip).toBe(true);

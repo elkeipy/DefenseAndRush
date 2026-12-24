@@ -1,5 +1,5 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(PNG 4MB, GPU 64MB): 캐릭터 5명 × 팀 2 = 시트 10장, 프레임 72px, 방향당 27프레임(96px·30프레임은 초과).
+// 용량 상한(파일 4MB, GPU 64MB): 캐릭터 5명 × 팀 2 = 시트 10장(WebP), 프레임 72px, 방향당 47프레임.
 
 export type Role = 'guard' | 'receiver' | 'lineman' | 'qb';
 
@@ -22,11 +22,11 @@ export const SHIRT: Record<string, { col: number; row: number }> = {
 
 export interface AnimDef { name: 'idle' | 'run' | 'attack' | 'die' | 'jump'; src: string; frames: number; loop: boolean }
 export const ANIMS: AnimDef[] = [
-  { name: 'idle', src: 'idle', frames: 4, loop: true },
-  { name: 'run', src: 'sprint', frames: 8, loop: true },
-  { name: 'attack', src: 'attack-melee-right', frames: 5, loop: false },
-  { name: 'die', src: 'die', frames: 5, loop: false },
-  { name: 'jump', src: 'jump', frames: 5, loop: false },
+  { name: 'idle', src: 'idle', frames: 8, loop: true },
+  { name: 'run', src: 'sprint', frames: 16, loop: true },
+  { name: 'attack', src: 'attack-melee-right', frames: 8, loop: false },
+  { name: 'die', src: 'die', frames: 7, loop: false },
+  { name: 'jump', src: 'jump', frames: 8, loop: false },
 ];
 
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */

@@ -3,6 +3,7 @@ import { applyOverride, gameData, type GameData } from '@dr/data';
 import { MatchController } from './controller.ts';
 import { FieldScene } from './scene.ts';
 import { Hud } from './hud.ts';
+import { Sfx } from './sound.ts';
 
 declare global { interface Window { __dr: MatchController; __game: Phaser.Game } }
 
@@ -38,7 +39,10 @@ if (import.meta.env.DEV) {
 
 const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) || 1, speed });
 window.__dr = controller;
-const hud = new Hud(controller);
+let store: Pick<Storage, 'getItem' | 'setItem'> = { getItem: () => null, setItem: () => {} };
+try { store = window.localStorage; } catch { /* 저장소가 막힌 브라우저: 음소거를 기억하지 않는다 */ }
+const sfx = new Sfx(store);
+const hud = new Hud(controller, sfx);
 hud.showMenu(); // 난이도를 고르면 경기가 시작된다
 
 const game = new Phaser.Game({
@@ -48,7 +52,7 @@ const game = new Phaser.Game({
   height: data.field.height,
   backgroundColor: '#0f172a',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [new FieldScene(controller, hud)],
+  scene: [new FieldScene(controller, hud, sfx)],
 });
 window.__game = game; // 스모크가 씬 표시 오브젝트 수를 읽는다
 game.events.on(Phaser.Core.Events.POST_STEP, (_t: number, delta: number) => {

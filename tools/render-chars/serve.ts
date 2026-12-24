@@ -11,7 +11,7 @@ export function servePath(root: string, allowed: string[], url: string): string 
   } catch { return null; } // 잘못된 % 인코딩, 없는 파일
 }
 
-// 다시 렌더할 때 지울 이전 출력: PNG만(README 같은 사람이 쓴 파일은 남긴다)
+// 다시 렌더할 때 지울 이전 출력: 그림(PNG·WebP)만(README 같은 사람이 쓴 파일은 남긴다)
 export function staleOutputs(names: string[]): string[] {
-  return names.filter(n => n.endsWith('.png'));
+  return names.filter(n => n.endsWith('.png') || n.endsWith('.webp'));
 }

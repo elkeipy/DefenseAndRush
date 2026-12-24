@@ -72,6 +72,9 @@ export const UNIT_SCALE: Record<'guard' | 'receiver' | 'lineman', number> = {
 export const UNIT_SPRITE_BASE = 0.8;
 
 /** 캐릭터 시트 텍스처 키(캐릭터 이름 + 팀). 파일 목록은 chars.manifest.json. */
+/** 날아가는 공 시트의 텍스처 키(tools/render-ball.ts). */
+export const BALL_KEY = 'ball_spiral';
+
 export const charKey = (ch: string, side: 0 | 1): string => `ch_${ch}_${side}`;
 
 export const assetDef = (key: string): AssetDef | undefined => ASSETS.find(a => a.key === key);

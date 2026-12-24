@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ballHeight, ballScale, diffIds, facing, markerPoints, resolveTexture, roleVariant, variantFor, walkBob } from '../src/look.ts';
+import { ballHeight, diffIds, facing, markerPoints, resolveTexture, roleVariant, variantFor, walkBob } from '../src/look.ts';
 
 describe('variantFor', () => {
   it('is in range and stable per id', () => {
@@ -30,18 +30,13 @@ describe('facing', () => {
   });
 });
 
-describe('ballHeight / ballScale', () => {
+describe('ballHeight', () => {
   it('ballHeight follows sin(πf) and clamps f', () => {
     expect(ballHeight(0, 50)).toBeCloseTo(0);
     expect(ballHeight(0.5, 50)).toBeCloseTo(50);
     expect(ballHeight(1, 50)).toBeCloseTo(0);
     expect(ballHeight(1.5, 50)).toBeCloseTo(0);
     expect(ballHeight(-0.5, 50)).toBeCloseTo(0);
-  });
-  it('ballScale grows with height', () => {
-    expect(ballScale(0, 50, 0.4)).toBe(1);
-    expect(ballScale(50, 50, 0.4)).toBeCloseTo(1.4);
-    expect(ballScale(10, 0, 0.4)).toBe(1);
   });
 });
 

@@ -32,12 +32,6 @@ export function ballHeight(f: number, arcPx: number): number {
   return Math.max(0, Math.sin(Math.PI * t) * arcPx);
 }
 
-/** 높이에 따른 공 그림 배율. */
-export function ballScale(h: number, arcPx: number, grow: number): number {
-  if (arcPx <= 0) return 1;
-  return 1 + (grow * h) / arcPx;
-}
-
 export function diffIds(prev: Iterable<number>, next: Iterable<number>): { added: number[]; removed: number[] } {
   const p = new Set(prev);
   const n = new Set(next);

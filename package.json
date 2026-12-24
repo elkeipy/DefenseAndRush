@@ -14,7 +14,8 @@
     "sim": "node tools/match-sim.ts",
     "smoke": "node tools/client-smoke.ts",
     "render:chars": "node tools/render-chars.ts",
-    "render:buildings": "node tools/render-buildings.ts"
+    "render:buildings": "node tools/render-buildings.ts",
+    "render:ball": "node tools/render-ball.ts"
   },
   "engines": {
     "node": ">=24"

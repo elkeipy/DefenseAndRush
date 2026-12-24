@@ -25,6 +25,7 @@ npm test
 | `npm run sim -- --games 200 --seed 1` | 봇 대결 측정 (승률, 패스 통계, 역전 비율). `--balance <파일 \| JSON>`, 난이도 `--ai0`/`--ai1` `normal\|hard` |
 | `npm run smoke` | 헤드리스 Edge/Chrome 스모크 테스트 (dev 서버를 띄운 상태에서) |
 | `npm run render:chars -- --preview` | 캐릭터 시트 다시 만들기(헤드리스 Chrome + three.js), 미리보기는 임시 폴더 |
+| `npm run render:ball` | 나선 회전 공 시트 다시 만들기(직접 계산, 브라우저 없음) |
 | `npm run render:buildings -- --preview` | 건물 몸체·무기 그림 다시 만들기(높이 한도 넘으면 실패), 미리보기는 임시 폴더 |
 
 ### 개발용 주소 인자 (dev 서버에서만, 배포 빌드에서는 무시됨)

@@ -6,12 +6,13 @@ import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Building, t
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, type RouteDraw } from './input.ts';
-import { ASSETS, ASSET_BASE, LOOK, charKey } from './assets.ts';
+import { ASSETS, ASSET_BASE, BALL_KEY, LOOK, charKey } from './assets.ts';
 import { passMeter } from './meter.ts';
 import { BLD, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
-import { ballHeight, markerPoints, type RoleKind } from './look.ts';
-import { DEPTH, SpriteLayer, ballArc } from './sprites.ts';
+import { BALL_SHEET, ballPose, ballTrail, flightHeight } from './ball.ts';
+import { markerPoints, type RoleKind } from './look.ts';
+import { DEPTH, SpriteLayer } from './sprites.ts';
 import { Fx } from './fx.ts';
 import { SOUND_BASE, SOUND_FILES, eventSounds, soundKey, type Sfx } from './sound.ts';
 
@@ -64,6 +65,7 @@ export class FieldScene extends Phaser.Scene {
   preload(): void {
     for (const s of SOUND_FILES) this.load.audio(soundKey(s), `${SOUND_BASE}${s}.ogg`);
     for (const a of ASSETS) this.load.image(a.key, ASSET_BASE + a.file);
+    this.load.spritesheet(BALL_KEY, 'assets/' + BALL_SHEET.file, { frameWidth: BALL_SHEET.framePx, frameHeight: BALL_SHEET.framePx });
     // 쿼터뷰 캐릭터 시트(팀 0, 1). 실패하면 SpriteLayer가 탑다운 그림으로 대체한다.
     for (const [ch, files] of Object.entries(CHAR.sheets)) {
       files.forEach((file, side) => this.load.spritesheet(charKey(ch, side as Side), 'assets/' + file, { frameWidth: CHAR.framePx, frameHeight: CHAR.framePx }));
@@ -169,7 +171,7 @@ export class FieldScene extends Phaser.Scene {
       for (let i = 0; i < GUIDE_STEPS; i += 2) {
         const pt = (k: number): { x: number; y: number } => {
           const f = k / GUIDE_STEPS;
-          return { x: q.x + (landing.x - q.x) * f, y: q.y + (landing.y - q.y) * f - Math.sin(f * Math.PI) * data.pass.arcPx };
+          return { x: q.x + (landing.x - q.x) * f, y: q.y + (landing.y - q.y) * f - flightHeight(data, 0, f) };
         };
         const p0 = pt(i), p1 = pt(i + 1);
         g.lineBetween(p0.x, p0.y, p1.x, p1.y);
@@ -351,14 +353,13 @@ export class FieldScene extends Phaser.Scene {
       this.bar(p.x, (this.sprites.topY(u.id) ?? p.y - card.r) - 6, 22, u.hp / u.maxHp); // 캐릭터면 머리 위
     }
 
-    // 공: 낙하 원(위), 그림자(아래), 공 그림 또는 타원 대체
+    // 공: 낙하 원(위), 그림자(아래), 흰 꼬리, 공 그림 또는 타원 대체
     for (const b of s.balls) {
-      const f = Math.min(1, (b.t + c.alpha) / b.T);
-      const x = b.x0 + (b.x1 - b.x0) * f, y = b.y0 + (b.y1 - b.y0) * f;
-      const h = ballHeight(f, ballArc(c, b.bounce));
+      const { x, y, h } = ballPose(data, b, c.alpha);
       const col = b.side === 0 ? 0xfde047 : 0xfca5a5;
       g.lineStyle(2, col, 0.9).strokeCircle(b.x1, b.y1, data.pass.fallPx);
-      ug.fillStyle(0x000000, 0.33).fillEllipse(x, y, 12, 6);
+      ug.fillStyle(0x000000, 0.33).fillEllipse(x, y, 20, 9);
+      for (const p of ballTrail(data, b, c.alpha)) sg.lineStyle(p.w, 0xffffff, p.a).lineBetween(p.x0, p.y0, p.x1, p.y1);
       if (!this.sprites.hasBall(b.id)) sg.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14 + h / 10, 8 + h / 20);
     }
 

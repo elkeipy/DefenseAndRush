@@ -3,11 +3,12 @@ import type Phaser from 'phaser';
 import type { CardKey, UnitCard } from '@dr/data';
 import { qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
-import { LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
+import { ballPose } from './ball.ts';
+import { BALL_KEY, LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
 import { BLD, aimFrame, bodyKey, topOffset, weaponKey, weaponOffset } from './bldgs.ts';
 import { CHAR, charFor, dirFrame, frameIndex, pickAnim, type OneShot } from './chars.ts';
 import { decay, dropIn, follow, followAngle, pulse, shove, sway } from './anim.ts';
-import { ballHeight, ballScale, diffIds, facing, resolveTexture, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
+import { diffIds, facing, resolveTexture, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
 
 /** 그리기 층(depth). 아래에서 위로. */
 export const DEPTH = {
@@ -20,8 +21,6 @@ const BOB_MS = 320; // 수치 아님: 걷기 흔들림 주기
 const FLASH_MS = 100; // 수치 아님: 피격 번쩍임 시간
 const BLD_FILL = 1.2; // 수치 아님: 받침 그림 폭 = 시뮬 지름 × 이 값
 const TILE_PX = 64; // 수치 아님: TD 타일 원본 크기
-const BALL_GROW = 0.4; // 수치 아님: 최고점에서 공 그림 배율 증가분
-const BALL_SPIN = 0.012; // 수치 아님: 비행 중 공 회전 속도(rad/ms)
 const QB_SCALE = 1.1; // 수치 아님: QB 헬멧 그림 배율
 const DROP_PX = 18; // 수치 아님: 배치 낙하 시작 높이
 const LUNGE_PX = 5; // 수치 아님: 근접 공격 찌르기 거리
@@ -84,7 +83,7 @@ interface UnitSpr {
 interface QbSpr { img: Phaser.GameObjects.Image; char: boolean; shot: OneShot | null }
 /** sheet면 base = 쿼터뷰 몸체, head = 16방향 무기. 아니면 탑다운 받침+머리(편 색조). */
 interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean; hitAt: number | null; recoilAt: number | null; /** 화면에 그리는 무기 각 */ aim: number; sheet: boolean; kind: Building['kind'] }
-interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: number; y1: number; spin: number }
+interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: number; y1: number }
 
 /** 이번 프레임에 사라진 대상과 공 착지점. Fx가 효과를 낸다. */
 export interface SyncResult {
@@ -289,18 +288,15 @@ export class SpriteLayer {
     for (const b of s.balls) {
       let e = this.balls.get(b.id);
       if (!e) {
-        e = { img: this.image(LOOK.ball, DEPTH.ball), bounce: b.bounce, x1: b.x1, y1: b.y1, spin: 0 };
+        e = { img: this.image(BALL_KEY, DEPTH.ball) ?? this.image(LOOK.ball, DEPTH.ball), bounce: b.bounce, x1: b.x1, y1: b.y1 };
         this.balls.set(b.id, e);
       }
       if (b.bounce !== e.bounce) { out.landings.push({ x: e.x1, y: e.y1 }); e.bounce = b.bounce; }
       e.x1 = b.x1; e.y1 = b.y1;
       if (!e.img) continue;
-      const f = Math.min(1, (b.t + c.alpha) / b.T);
-      const x = b.x0 + (b.x1 - b.x0) * f, y = b.y0 + (b.y1 - b.y0) * f;
-      const arc = ballArc(c, b.bounce);
-      const h = ballHeight(f, arc);
-      e.spin += BALL_SPIN * (1000 / 60); // 수치 아님: 프레임당 회전량(60fps 기준)
-      e.img.setPosition(x, y - h).setScale(ballScale(h, arc, BALL_GROW)).setRotation(e.spin);
+      const p = ballPose(data, b, c.alpha);
+      e.img.setPosition(p.x, p.y - p.h).setRotation(p.rotation);
+      if (e.img.texture.key === BALL_KEY) e.img.setFrame(p.frame).setScale(p.scale); // 시트가 없으면 납작한 공 그림을 방향만 맞춰 쓴다
     }
 
     // QB: 캐릭터 시트(우리 편 뒷모습, 상대 앞모습) 또는 헬멧 그림
@@ -423,6 +419,3 @@ export class SpriteLayer {
   }
 }
 
-export function ballArc(c: MatchController, bounce: number): number {
-  return bounce === 0 ? c.data.pass.arcPx : c.data.pass.bounces.arcPx[bounce - 1] ?? 0;
-}

@@ -1,41 +1,97 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(파일 4MB, GPU 64MB): 캐릭터 5명 × 팀 2 = 시트 10장(WebP), 프레임 72px, 방향당 47프레임.
+// 용량 상한(파일 4MB, GPU 64MB): 역할 4 × 팀 2 = 시트 8장(WebP), 프레임 72px, 방향당 80프레임이 최대.
 
 export type Role = 'guard' | 'receiver' | 'lineman' | 'qb';
 
-/** 역할별 캐릭터(원본 파일 이름 character-<이름>.glb). 유닛 id로 고른다. QB는 수비수 캐릭터를 같이 쓴다(시트 공유). */
-export const ROLES: Record<Role, { chars: string[] }> = {
-  guard: { chars: ['male-c', 'male-b'] },
-  receiver: { chars: ['female-b', 'male-a'] },
-  lineman: { chars: ['male-g'] },
-  qb: { chars: ['male-b'] },
-};
+/** 모든 역할이 같이 쓰는 몸(원본 파일 character-<이름>.glb). 역할은 장비·체형·얼굴로 가른다. */
+export const BASE_CHAR = 'male-b';
+/** 몸의 팔레트 칸(col,row — 행은 위에서부터). 수염 칸은 신발·멜빵도 쓰므로 머리에만 칠한다. */
+export const CELLS = { shirt: { col: 15, row: 2 }, skin: { col: 5, row: 2 }, beard: { col: 1, row: 2 } };
 
-/** 캐릭터별 셔츠 칸(팔레트 col,row — 행은 위에서부터). 없으면 도구가 후보를 출력하고 멈춘다. */
-export const SHIRT: Record<string, { col: number; row: number }> = {
-  'male-c': { col: 1, row: 1 }, // 경찰 셔츠(파랑)
-  'male-b': { col: 15, row: 2 }, // 주황 셔츠
-  'female-b': { col: 1, row: 3 }, // 노랑 윗옷
-  'male-a': { col: 9, row: 2 }, // 초록 셔츠
-  'male-g': { col: 5, row: 3 }, // 연보라 셔츠
-};
+/** 헬멧: 반지름 r, 껍데기·줄 색, 줄 수, 줄 폭 배율, 얼굴 보호대 줄 수와 색. */
+export interface Helmet { r: number; shell: string; stripe: string; stripes: 1 | 2; stripeW: number; bars: number; mask: string }
+/** 어깨 패드: 중심까지 거리 x, 크기 w·h·d, 높이 y. */
+export interface Pads { x: number; w: number; h: number; d: number; y: number; color: string; trim: string }
+/** beard가 null이면 수염을 뗀다. scale은 체형만(화면 크기는 게임의 CHAR_SCALE). */
+export interface Look { scale: [number, number, number]; skin: string; beard: string | null; helmet: Helmet; pads: Pads | null }
 
-export interface AnimDef { name: 'idle' | 'run' | 'attack' | 'die' | 'jump'; src: string; frames: number; loop: boolean }
+export const TEAMS: Record<0 | 1, string> = { 0: '#3b82f6', 1: '#ef4444' };
+const DARK = ['#1e3a8a', '#991b1b'];
+const WHITE = '#f8fafc', GOLD = '#fbbf24', STEEL = '#e5e7eb';
+
+/** 역할과 팀의 생김새. */
+export function look(role: Role, team: 0 | 1): Look {
+  const c = TEAMS[team];
+  switch (role) {
+    case 'guard': return {
+      scale: [1, 1, 1], skin: '#b87a4b', beard: '#3b2a20',
+      helmet: { r: 0.235, shell: c, stripe: WHITE, stripes: 1, stripeW: 1, bars: 2, mask: STEEL },
+      pads: { x: 0.195, w: 0.23, h: 0.125, d: 0.27, y: 0.29, color: c, trim: WHITE },
+    };
+    case 'receiver': return {
+      scale: [0.86, 1.04, 0.9], skin: '#7a4a2b', beard: null,
+      helmet: { r: 0.222, shell: WHITE, stripe: c, stripes: 1, stripeW: 3.6, bars: 1, mask: c },
+      pads: null,
+    };
+    case 'lineman': return {
+      scale: [1.12, 1, 1.12], skin: '#f0b48a', beard: '#c2562d',
+      helmet: { r: 0.238, shell: DARK[team], stripe: GOLD, stripes: 2, stripeW: 1, bars: 3, mask: STEEL },
+      pads: { x: 0.2, w: 0.25, h: 0.15, d: 0.3, y: 0.285, color: c, trim: GOLD },
+    };
+    case 'qb': return {
+      scale: [1, 1, 1], skin: '#f0b48a', beard: null,
+      helmet: { r: 0.232, shell: GOLD, stripe: c, stripes: 1, stripeW: 1.6, bars: 1, mask: STEEL },
+      pads: { x: 0.15, w: 0.16, h: 0.08, d: 0.2, y: 0.29, color: WHITE, trim: c },
+    };
+  }
+}
+export const ROLES: Role[] = ['guard', 'receiver', 'lineman', 'qb'];
+
+/** 자세 키: [진행도 0~1, x, y, z(도)]. 오른팔은 z가 작을수록(왼팔은 클수록) 위로, y가 클수록(왼팔은 작을수록) 앞으로. */
+export type PoseKey = [number, number, number, number];
+export interface AnimDef {
+  name: 'idle' | 'run' | 'attack' | 'die' | 'jump' | 'carry' | 'throw' | 'cheer';
+  /** 바탕 동작(원본 이름) */
+  src: string; frames: number; loop: boolean;
+  /** 길이를 바꿀 때(ms) */
+  ms?: number;
+  /** 바탕 동작 대신 쓸 뼈 자세 */
+  pose?: Record<string, PoseKey[]>;
+  /** 몸 전체가 뛰어오르는 높이 */
+  hop?: number;
+  /** 바탕 동작의 위아래 출렁임 배율 */
+  bounce?: number;
+  /** 끝날 때까지 몸을 옮기고(앞으로, 위로) 줄이는 정도. 쓰러진 몸이 프레임 안에 들어오게 한다 */
+  settle?: { forward: number; up: number; scale: number };
+  /** 오른손에 공을 든다 */
+  ball?: boolean;
+}
 export const ANIMS: AnimDef[] = [
   { name: 'idle', src: 'idle', frames: 8, loop: true },
-  { name: 'run', src: 'sprint', frames: 16, loop: true },
+  { name: 'run', src: 'sprint', frames: 16, loop: true, bounce: 0.8 },
   { name: 'attack', src: 'attack-melee-right', frames: 8, loop: false },
-  { name: 'die', src: 'die', frames: 7, loop: false },
+  { name: 'die', src: 'die', frames: 7, loop: false, settle: { forward: 0.26, up: 0.08, scale: 0.6 } },
   { name: 'jump', src: 'jump', frames: 8, loop: false },
+  // 달리기 그대로, 오른팔만 공을 옆구리에 낀다(프레임·빠르기가 run과 같아 걸음이 이어진다)
+  { name: 'carry', src: 'sprint', frames: 16, loop: true, bounce: 0.8, ball: true, pose: { 'arm-right': [[0, 0, 28, 22], [0.5, 0, 34, 16], [1, 0, 28, 22]] } },
+  // 공이 이미 떠난 순간부터 재생된다: 치켜든 자세에서 바로 휘두르고 마무리
+  { name: 'throw', src: 'idle', frames: 8, loop: false, ms: 420, pose: {
+    'arm-right': [[0, 0, -35, -32], [0.15, 0, 5, -38], [0.35, 0, 70, -10], [0.6, 0, 62, 42], [1, 0, 0, 45]],
+    'arm-left': [[0, 0, -65, 5], [0.35, 0, -20, -40], [1, 0, 0, -45]],
+    torso: [[0, -8, -38, 0], [0.15, 0, -10, 0], [0.35, 14, 28, 0], [0.6, 14, 30, 0], [1, 0, 0, 0]],
+  } },
+  { name: 'cheer', src: 'jump', frames: 9, loop: true, ms: 400, hop: 0.12, pose: {
+    'arm-right': [[0, 0, 15, -12], [0.5, 0, 0, -45], [1, 0, 15, -12]], // 헬멧이 커서 머리 옆으로 벌려야 보인다
+    'arm-left': [[0, 0, -15, 12], [0.5, 0, 0, 45], [1, 0, -15, 12]],
+  } },
 ];
 
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N'] as const;
 export const FRAME_PX = 72;
-export const COLS = 15;
+export const COLS = 20;
 export const ELEVATION_DEG = 50;
-/** 프레임 한 칸에 담는 세계 높이(모델 키 약 0.8 + 점프 여유). */
-export const VIEW_H = 1.0;
+/** 프레임 한 칸에 담는 세계 높이(헬멧 쓴 키 + 달리기 출렁임 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
+export const VIEW_H = 1.06;
 /** 카메라가 바라보는 높이(세계 y). 발이 프레임 아래쪽에 오게 한다. */
 export const LOOK_Y = 0.4;
-export const TEAMS: Record<0 | 1, string> = { 0: '#3b82f6', 1: '#ef4444' };

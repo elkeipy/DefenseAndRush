@@ -33,15 +33,26 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }
 
-/** 칸 안 픽셀의 색상·채도를 hex 색으로 바꾸고 밝기는 그대로 둔다(그라데이션 유지). 알파와 칸 밖은 그대로. */
-export function recolorCell(rgba: Uint8ClampedArray, width: number, cell: Cell, hex: string): void {
+const lightness = (r: number, g: number, b: number): number => (Math.max(r, g, b) + Math.min(r, g, b)) / 510;
+
+/**
+ * 칸 안 픽셀의 색상·채도를 hex 색으로 바꾸고 밝기는 그대로 둔다(그라데이션 유지). 알파와 칸 밖은 그대로.
+ * matchLight면 칸의 평균 밝기도 hex에 맞춘다(어두운 피부·수염처럼 밝기 자체가 달라야 할 때).
+ */
+export function recolorCell(rgba: Uint8ClampedArray, width: number, cell: Cell, hex: string, matchLight = false): void {
   const { h, s } = hexHs(hex);
   const r = cellRect(cell.col, cell.row);
+  let gain = 1;
+  if (matchLight) {
+    let sum = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) { const i = (y * width + x) * 4; sum += lightness(rgba[i], rgba[i + 1], rgba[i + 2]); }
+    const n = parseInt(hex.replace('#', ''), 16);
+    if (sum > 0) gain = lightness((n >> 16) & 255, (n >> 8) & 255, n & 255) / (sum / (r.w * r.h));
+  }
   for (let y = r.y; y < r.y + r.h; y++) {
     for (let x = r.x; x < r.x + r.w; x++) {
       const i = (y * width + x) * 4;
-      const R = rgba[i] / 255, G = rgba[i + 1] / 255, B = rgba[i + 2] / 255;
-      const l = (Math.max(R, G, B) + Math.min(R, G, B)) / 2;
+      const l = Math.min(1, lightness(rgba[i], rgba[i + 1], rgba[i + 2]) * gain);
       const [nr, ng, nb] = hslToRgb(h, s, l);
       rgba[i] = nr; rgba[i + 1] = ng; rgba[i + 2] = nb;
     }

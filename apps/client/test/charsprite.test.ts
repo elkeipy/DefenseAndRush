@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { gameData as data } from '@dr/data';
 import { DEPTH, MOTION, SpriteLayer } from '../src/sprites.ts';
 import { CHAR, oneShotMs } from '../src/chars.ts';
+import { LOOK } from '../src/assets.ts';
 import type { MatchController } from '../src/controller.ts';
 
 type Call = [string, ...unknown[]];
@@ -96,13 +97,42 @@ describe('character sheet units', () => {
     expect(r.removedUnits[0].flip).toBe(true);
   });
 
-  it('the QB is a character when sheets exist, and throwAnim plays attack', () => {
+  it('the QB is a character when sheets exist, and throwAnim plays throw', () => {
     const scene = fakeScene(), sp = new SpriteLayer(scene as never), c = ctl([]);
     sp.sync(c, 0);
     const qb0 = scene.images.find(i => i.texture.key.startsWith('ch_') && i.texture.key.endsWith('_0'))!;
     expect(qb0).toBeTruthy();
     sp.throwAnim(0, 500);
     sp.sync(c, 510);
-    expect(inSpan(last(qb0, 'setFrame')[0] as number, span('attack', 4))).toBe(true);
+    expect(inSpan(last(qb0, 'setFrame')[0] as number, span('throw', 4))).toBe(true);
+  });
+
+  it('a carrier runs with the ball drawn in the sheet; the loose ball picture shows only in other motions', () => {
+    const scene = fakeScene(), sp = new SpriteLayer(scene as never);
+    const u = { ...mk(1, 'receiver', 100, 490), carrier: true };
+    const c = ctl([u], new Map([[1, { x: 100, y: 500 }]]));
+    sp.sync(c, 100);
+    const img = unitImg(scene);
+    const ball = () => scene.images.find(i => i.texture.key === LOOK.ball);
+    expect(inSpan(last(img, 'setFrame')[0] as number, span('carry', 4))).toBe(true);
+    expect(ball() ? last(ball()!, 'setVisible') : [false]).toEqual([false]);
+    sp.jump(1, 200); // 캐치 점프: 시트에 공이 없으니 따로 그린다
+    sp.sync(c, 210);
+    expect(last(ball()!, 'setVisible')).toEqual([true]);
+    sp.sync(c, 200 + oneShotMs('jump') + 1);
+    expect(last(ball()!, 'setVisible')).toEqual([false]);
+  });
+
+  it('a touchdown cheer plays on the scorer and on the QB, then ends', () => {
+    const scene = fakeScene(), sp = new SpriteLayer(scene as never), c = ctl([mk(1, 'receiver')]);
+    sp.sync(c, 0);
+    const qb0 = scene.images.filter(i => i.texture.key.startsWith('ch_') && i.texture.key.endsWith('_0'))[1];
+    sp.cheer(0, 1, 1000);
+    sp.sync(c, 1000 + MOTION.CHEER_MS - 20);
+    expect(inSpan(last(scene.images[0], 'setFrame')[0] as number, span('cheer', 4))).toBe(true);
+    expect(inSpan(last(qb0, 'setFrame')[0] as number, span('cheer', 4))).toBe(true);
+    sp.sync(c, 1000 + MOTION.CHEER_MS + 1);
+    expect(inSpan(last(scene.images[0], 'setFrame')[0] as number, span('idle', 4))).toBe(true);
+    expect(inSpan(last(qb0, 'setFrame')[0] as number, span('idle', 4))).toBe(true);
   });
 });

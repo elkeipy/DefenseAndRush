@@ -186,6 +186,13 @@ describe('character animations in effects', () => {
     fx.onEvent({ type: 'thrown', side: 1, x1: 0, y1: 0, power: 1 }, c);
     expect(sides).toEqual([1]);
   });
+  it('a touchdown makes the scorer and the scoring side QB cheer', () => {
+    const { sprites, fx, c } = setup([mk(1)]);
+    const got: number[][] = [];
+    sprites.cheer = (side: 0 | 1, id: number) => { got.push([side, id]); };
+    fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, c);
+    expect(got).toEqual([[0, 1]]);
+  });
   it('clear() destroys a running character ghost', () => {
     const { scene, sprites, fx } = setup([mk(1)], false);
     const before = scene.images.length;

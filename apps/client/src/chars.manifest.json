@@ -1,10 +1,11 @@
 {
   "version": 1,
   "framePx": 72,
-  "cols": 15,
+  "viewH": 1.06,
+  "cols": 20,
   "foot": {
     "x": 36,
-    "y": 55
+    "y": 53
   },
   "dirs": [
     "S",
@@ -43,44 +44,56 @@
       "frames": 8,
       "fps": 16,
       "loop": false
+    },
+    "carry": {
+      "start": 47,
+      "frames": 16,
+      "fps": 32,
+      "loop": true
+    },
+    "throw": {
+      "start": 63,
+      "frames": 8,
+      "fps": 19,
+      "loop": false
+    },
+    "cheer": {
+      "start": 71,
+      "frames": 9,
+      "fps": 23,
+      "loop": true
     }
   },
   "roles": {
     "guard": [
-      "male-c",
-      "male-b"
+      "guard"
     ],
     "receiver": [
-      "female-b",
-      "male-a"
+      "receiver"
     ],
     "lineman": [
-      "male-g"
+      "lineman"
     ],
     "qb": [
-      "male-b"
+      "qb"
     ]
   },
   "sheets": {
-    "male-c": [
-      "chars/male-c_0.webp",
-      "chars/male-c_1.webp"
+    "guard": [
+      "chars/guard_0.webp",
+      "chars/guard_1.webp"
     ],
-    "male-b": [
-      "chars/male-b_0.webp",
-      "chars/male-b_1.webp"
+    "receiver": [
+      "chars/receiver_0.webp",
+      "chars/receiver_1.webp"
     ],
-    "female-b": [
-      "chars/female-b_0.webp",
-      "chars/female-b_1.webp"
+    "lineman": [
+      "chars/lineman_0.webp",
+      "chars/lineman_1.webp"
     ],
-    "male-a": [
-      "chars/male-a_0.webp",
-      "chars/male-a_1.webp"
-    ],
-    "male-g": [
-      "chars/male-g_0.webp",
-      "chars/male-g_1.webp"
+    "qb": [
+      "chars/qb_0.webp",
+      "chars/qb_1.webp"
     ]
   },
   "portraits": {

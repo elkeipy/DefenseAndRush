@@ -135,7 +135,7 @@ await page.waitForTimeout(300); // 배치 낙하 연출이 끝난 뒤
 await shot('1c-markers'); // 역할 표식: ⬡ 수비수(공격 전환 = 노란 테두리), ▲ 리시버
 // 캐릭터 시트가 실제로 불러와졌는지(텍스처 존재)
 const sheets = await page.evaluate(() => { const g = (globalThis as unknown as { __game: { textures: { getTextureKeys(): string[] } } }).__game; return g.textures.getTextureKeys().filter(k => k.startsWith('ch_')).length; });
-check('character sheets loaded', sheets >= 2, `ch_ textures ${sheets}`);
+check('character sheets loaded', sheets === 8, `ch_ textures ${sheets}`);
 await page.waitForTimeout(1500);
 await shot('1d-chars'); // 쿼터뷰 캐릭터: 팀 색, 방향, 앞뒤 정렬, 머리 위 체력 바
 // 쿼터뷰 건물: 몸체 3종 × 팀 2 + 무기 시트 3종 × 팀 2 = 12장

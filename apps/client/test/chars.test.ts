@@ -20,7 +20,7 @@ describe('dirFrame', () => {
 });
 
 describe('frameIndex', () => {
-  const anims: CharAnim[] = ['idle', 'run', 'attack', 'die', 'jump'];
+  const anims: CharAnim[] = ['idle', 'run', 'attack', 'die', 'jump', 'carry', 'throw', 'cheer'];
   it('stays inside the direction block for any time', () => {
     for (const a of anims) for (let d = 0; d < 5; d++) for (const t of [-100, 0, 37, 999, 10000]) {
       const i = frameIndex(a, d, 0, t);
@@ -45,6 +45,17 @@ describe('pickAnim', () => {
     expect(pickAnim(true, shot, 1001)).toEqual(shot);
     expect(pickAnim(true, shot, 1000 + oneShotMs('attack') + 1)).toEqual({ anim: 'run', startMs: 0 });
     expect(pickAnim(false, null, 5)).toEqual({ anim: 'idle', startMs: 0 });
+  });
+  it('a ball carrier uses the carry run, moving or not, after any one-shot', () => {
+    const shot = { anim: 'jump' as CharAnim, startMs: 1000 };
+    expect(pickAnim(true, shot, 1001, true)).toEqual(shot);
+    expect(pickAnim(true, null, 5, true)).toEqual({ anim: 'carry', startMs: 0 });
+    expect(pickAnim(false, null, 5, true)).toEqual({ anim: 'carry', startMs: 0 });
+  });
+  it('a one-shot with its own length repeats a loop until then', () => {
+    const shot = { anim: 'cheer' as CharAnim, startMs: 1000, ms: oneShotMs('cheer') * 2 };
+    expect(pickAnim(true, shot, 1000 + oneShotMs('cheer') * 1.5)).toEqual(shot);
+    expect(pickAnim(true, shot, 1000 + oneShotMs('cheer') * 2 + 1).anim).toBe('run');
   });
 });
 

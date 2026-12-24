@@ -3,7 +3,7 @@
 import manifest from './chars.manifest.json' with { type: 'json' };
 import { variantFor } from './look.ts';
 
-export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'jump';
+export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'jump' | 'carry' | 'throw' | 'cheer';
 export type CharRole = 'guard' | 'receiver' | 'lineman' | 'qb';
 interface AnimSpan { start: number; frames: number; fps: number; loop: boolean }
 
@@ -12,6 +12,8 @@ const anims = manifest.anims as Record<CharAnim, AnimSpan>;
 /** manifest 요약: 프레임 크기, 발 위치, 방향당 프레임 수, 동작, 역할별 캐릭터, 시트 파일. */
 export const CHAR = {
   framePx: manifest.framePx,
+  /** 프레임 한 칸의 세계 높이. 그릴 때 이 값을 곱해 화면 크기를 맞춘다 */
+  viewH: manifest.viewH,
   foot: manifest.foot,
   perDir: Object.values(anims).reduce((s, a) => s + a.frames, 0),
   anims,
@@ -38,10 +40,13 @@ export function oneShotMs(anim: CharAnim): number {
   return (a.frames / a.fps) * 1000;
 }
 
-/** 한 번 재생 동작이 끝나지 않았으면 그것, 아니면 움직임에 따라 달리기/대기(위상 연속을 위해 startMs 0). */
-export function pickAnim(moving: boolean, oneShot: { anim: CharAnim; startMs: number } | null, nowMs: number): { anim: CharAnim; startMs: number } {
-  if (oneShot && nowMs - oneShot.startMs < oneShotMs(oneShot.anim)) return oneShot;
-  return { anim: moving ? 'run' : 'idle', startMs: 0 };
+/** 한 번 재생할 동작. ms가 있으면 그 시간 동안(반복 동작을 여러 번), 없으면 동작 길이만큼. */
+export interface OneShot { anim: CharAnim; startMs: number; ms?: number }
+
+/** 한 번 재생 동작이 끝나지 않았으면 그것, 아니면 공을 들었는지·움직이는지에 따라(위상 연속을 위해 startMs 0). */
+export function pickAnim(moving: boolean, oneShot: OneShot | null, nowMs: number, carrying = false): OneShot {
+  if (oneShot && nowMs - oneShot.startMs < (oneShot.ms ?? oneShotMs(oneShot.anim))) return oneShot;
+  return { anim: carrying ? 'carry' : moving ? 'run' : 'idle', startMs: 0 };
 }
 
 /** 시트 안 프레임 번호. 반복 동작은 감고, 한 번 재생은 마지막 프레임에 멈춘다. */

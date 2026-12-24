@@ -24,15 +24,16 @@ describe('chars manifest', () => {
     roles: Record<string, string[]>; sheets: Record<string, string[]>; portraits: Record<string, string>;
   };
 
-  it('has five directions and the five animations, back to back without overlap', () => {
+  it('has five directions and the eight animations, back to back without overlap', () => {
     expect(m.dirs).toEqual(['S', 'SE', 'E', 'NE', 'N']);
-    expect(Object.keys(m.anims).sort()).toEqual(['attack', 'die', 'idle', 'jump', 'run']);
+    expect(Object.keys(m.anims).sort()).toEqual(['attack', 'carry', 'cheer', 'die', 'idle', 'jump', 'run', 'throw']);
     const spans = Object.values(m.anims).map(a => [a.start, a.start + a.frames]).sort((a, b) => a[0] - b[0]);
     let at = 0;
     for (const [s, e] of spans) { expect(s).toBe(at); at = e; }
     expect(at).toBe(perDir(m));
-    expect(m.anims.idle.loop && m.anims.run.loop).toBe(true);
-    expect(m.anims.attack.loop || m.anims.die.loop || m.anims.jump.loop).toBe(false);
+    expect(m.anims.idle.loop && m.anims.run.loop && m.anims.carry.loop && m.anims.cheer.loop).toBe(true);
+    expect(m.anims.attack.loop || m.anims.die.loop || m.anims.jump.loop || m.anims.throw.loop).toBe(false);
+    expect([m.anims.carry.frames, m.anims.carry.fps]).toEqual([m.anims.run.frames, m.anims.run.fps]); // 공을 잡아도 걸음이 이어진다
     expect(m.foot.x).toBeGreaterThan(0); expect(m.foot.y).toBeLessThanOrEqual(m.framePx);
   });
 
@@ -51,6 +52,11 @@ describe('chars manifest', () => {
         }
       }
     }
+  });
+
+  it('no two roles share a sheet (each wears its own gear)', () => {
+    const all = Object.values(m.roles).flat();
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it('has a portrait per role', () => {

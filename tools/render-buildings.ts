@@ -79,7 +79,7 @@ else {
 }
 
 if (process.argv.includes('--preview') && !res.error) {
-  const ch = { url: `/apps/client/public/assets/${charManifest.sheets['male-a'][0]}`, framePx: charManifest.framePx, foot: charManifest.foot };
+  const ch = { url: `/apps/client/public/assets/${charManifest.sheets.guard[0]}`, framePx: charManifest.framePx, foot: charManifest.foot };
   const url = await page.evaluate(([k, c, rs, ds, h]) => (window as unknown as { preview(k: unknown, c: number, r: number, d: readonly number[], h: unknown): Promise<string> }).preview(k, c, rs, ds, h), [res.kinds, COLS, RES, [0, 2, 4, 8, 12], ch] as const);
   writeFileSync(PREVIEW, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
   console.log(`미리보기: ${PREVIEW}`);

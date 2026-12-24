@@ -101,6 +101,7 @@ export class Fx {
       const f = c.data.field;
       const center = { x: f.width / 2, y: f.height / 2 };
       this.banner(center, 'TOUCHDOWN!', ev.side);
+      this.sprites.cheer(ev.side, ev.unitId, this.scene.time.now);
       this.confetti(center);
       if (!c.state.over) this.shake(SHAKE.td);
     }

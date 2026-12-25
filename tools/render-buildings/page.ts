@@ -186,7 +186,7 @@ async function compose(k: KindRes, team: number, dir: number, cols: number): Pro
 }
 
 /** 미리보기: 종류×팀 줄마다 무기 방향 몇 개, 맨 앞에 크기 비교용 캐릭터. 아래에 실제 게임 크기 줄. */
-async function preview(kinds: Record<string, KindRes>, cols: number, res: number, dirs: number[], ch: { url: string; framePx: number; foot: Pt }): Promise<string> {
+async function preview(kinds: Record<string, KindRes>, cols: number, res: number, dirs: number[], ch: { url: string; frame: { x: number; y: number; w: number; h: number }; x: number; y: number; scale: number }): Promise<string> {
   const pad = 12, labelW = 150, cell = 150;
   const rows: { label: string; team: number; kind: string }[] = [];
   for (const kind of Object.keys(kinds)) for (const team of [0, 1]) rows.push({ label: `${kind} ${team === 0 ? '파랑' : '빨강'}`, team, kind });
@@ -197,7 +197,7 @@ async function preview(kinds: Record<string, KindRes>, cols: number, res: number
   g.fillStyle = '#2f9e57'; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif';
   const chImg = await loadImage(ch.url);
-  const drawCh = (x: number, footY: number, s: number) => g.drawImage(chImg, 0, 0, ch.framePx, ch.framePx, x - ch.foot.x * s, footY - ch.foot.y * s, ch.framePx * s, ch.framePx * s);
+  const drawCh = (x: number, footY: number, res: number) => { const s = res * ch.scale, f = ch.frame; g.drawImage(chImg, f.x, f.y, f.w, f.h, x + ch.x * s, footY + ch.y * s, f.w * s, f.h * s); };
   for (let r = 0; r < rows.length; r++) {
     const y = pad + r * (cell + pad), footY = y + cell - 16;
     g.fillText(rows[r].label, pad, y + cell / 2);

@@ -37,7 +37,7 @@ describe('servePath', () => {
 });
 
 describe('staleOutputs', () => {
-  it('지울 대상은 PNG뿐이다(README 등은 남긴다)', () => {
-    expect(staleOutputs(['README.md', 'male-a_0.png', 'male-a_1.webp', 'portrait_qb.png', 'notes.txt'])).toEqual(['male-a_0.png', 'male-a_1.webp', 'portrait_qb.png']);
+  it('지울 대상은 만든 그림과 배치 파일뿐이다(README 등은 남긴다)', () => {
+    expect(staleOutputs(['README.md', 'male-a_0.png', 'male-a_1.webp', 'portrait_qb.png', 'guard.json', 'notes.txt'])).toEqual(['male-a_0.png', 'male-a_1.webp', 'portrait_qb.png', 'guard.json']);
   });
 });

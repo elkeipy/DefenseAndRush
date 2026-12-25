@@ -20,7 +20,7 @@ function stub(key: string): Stub {
   });
   return o as unknown as Stub;
 }
-function setup(units: unknown[], buildings: unknown[] = [], finish = true) {
+function setup(units: unknown[], buildings: unknown[] = [], finish = true, res = 1) {
   const images: Stub[] = [], texts: string[] = [], rects: Stub[] = [], circles: Stub[] = [], cam: Call[] = [], slow: number[][] = [];
   const main = new Proxy({}, { get: (_t, p: string) => (...a: unknown[]) => { cam.push([p, ...a]); } });
   const scene = {
@@ -38,7 +38,7 @@ function setup(units: unknown[], buildings: unknown[] = [], finish = true) {
     data, alpha: 0, prev: new Map(), pos: (_i: number, x: number, y: number) => ({ x, y }), slowMo: (ms: number, k: number) => { slow.push([ms, k]); },
     state: { units, buildings, balls: [], over: null },
   } as unknown as MatchController;
-  const sprites = new SpriteLayer(scene as never), fx = new Fx(scene as never, sprites);
+  const sprites = new SpriteLayer(scene as never), fx = new Fx(scene as never, sprites, () => {}, () => res);
   sprites.sync(c, 0); sprites.sync(c, 1000);
   return { scene, images, texts, rects, circles, cam, slow, c, sprites, fx };
 }
@@ -133,6 +133,13 @@ describe('catch burst', () => {
     const t = setup([unit(1, 0, 100, 200)]);
     t.fx.onEvent(caught(0, data.scoring.longPassYards), t.c);
     expect(t.texts).toContain('LONG PASS!');
+  });
+  it('zooms around the screen resolution and shakes by the same field distance', () => {
+    const at = (res: number) => { const t = setup([unit(1, 0, 100, 200)], [], false, res); t.fx.onEvent(caught(0), t.c); t.fx.clear(); return (n: string) => t.cam.filter(k => k[0] === n).map(k => k[n === 'shake' ? 2 : 1] as number); };
+    const one = at(1), two = at(2);
+    expect(two('setZoom')).toEqual(one('setZoom').map(z => z * 2));
+    expect(two('zoomTo')).toEqual([2]);
+    expect(two('shake')[0] * 2 * 2).toBeCloseTo(one('shake')[0]); // Phaser: 폭 = 세기 × 카메라 폭(2배) × 확대(2배)
   });
   it('clear() restores the camera zoom', () => {
     const t = setup([unit(1, 0, 100, 200)], [], false);

@@ -1,68 +1,37 @@
 /// <reference lib="dom" />
-// 브라우저 쪽 렌더러: GLB를 불러 팀 색·얼굴 색을 칠하고 역할 장비를 붙여, 방향·동작별 프레임을 시트 캔버스에 찍는다.
+// 브라우저 쪽 렌더러: 뼈대 모델에 새 몸과 장비를 입혀 방향·동작별 프레임을 그리고, 빈 가장자리를 잘라 시트에 채운다.
 // render-chars.ts(Node)가 이 페이지를 열고 window.renderChars(...)를 부른다.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { AnimDef, Look, PoseKey } from './config.ts';
-import { football, helmet, pads } from './gear.ts';
-import { recolorCell, uvCell, type Cell } from './palette.ts';
+import { dress, outline, sky } from './body.ts';
+import type { AnimDef, Look, PoseKey, Role } from './config.ts';
+import { football } from './gear.ts';
+import { packBest, trimBox, type Box } from './pack.ts';
 
 export interface RenderReq {
-  base: string; cells: { shirt: Cell; skin: Cell; beard: Cell };
-  /** 시트마다 하나: 이름, 셔츠 색, 생김새 */
-  sheets: { key: string; shirt: string; look: Look }[];
-  anims: AnimDef[];
-  dirs: number; framePx: number; cols: number; elevationDeg: number; viewH: number; lookY: number;
+  base: string; role: Role;
+  /** 팀 0, 1의 생김새 */
+  looks: [Look, Look];
+  /** 모든 동작. draw가 false면 번호만 차지하고 그리지 않는다 */
+  anims: (AnimDef & { draw: boolean })[];
+  dirs: number; framePx: number; maxSide: number; elevationDeg: number; viewH: number; lookY: number;
 }
-export interface RenderRes { error?: string; foot: { x: number; y: number }; fps: Record<string, number>; sheets: Record<string, string> }
+type Rect = { x: number; y: number; w: number; h: number };
+/** Phaser 아틀라스(JSON hash)의 프레임 */
+export interface AtlasFrame { frame: Rect; rotated: false; trimmed: true; spriteSourceSize: Rect; sourceSize: { w: number; h: number } }
+export interface RenderRes { error?: string; foot: { x: number; y: number }; fps: Record<string, number>; sheets: string[]; size: { w: number; h: number }; frames: Record<string, AtlasFrame> }
 
 const BASE = '/assets-src/kenney-mini-characters/';
-const HEAD_AT = [0, 0.525, 0.005] as const; // 헬멧 중심(기본 자세의 머리)
 const BALL_AT = [-0.285, 0.29, 0.1] as const; // 공 중심(carry 첫 자세, 모델 좌표)
+const LINE = 0.0085; // 외곽선 두께(세계 길이)
+const SS = 3; // 이 배로 크게 그린 뒤 줄인다(계단·반짝임 줄이기)
+const GAP = 2; // 시트에서 프레임 사이 여백(옆 그림이 번져 보이지 않게)
 
 async function loadImage(src: string): Promise<HTMLImageElement> {
   const img = new Image();
   img.src = src;
   await img.decode();
   return img;
-}
-
-/** 팔레트 칸을 칠한 재질. */
-function painted(orig: THREE.MeshStandardMaterial, palette: HTMLImageElement, paint: { cell: Cell; hex: string; light: boolean }[]): THREE.MeshStandardMaterial {
-  const c = document.createElement('canvas');
-  c.width = palette.width; c.height = palette.height;
-  const g = c.getContext('2d')!;
-  g.drawImage(palette, 0, 0);
-  const px = g.getImageData(0, 0, c.width, c.height);
-  for (const p of paint) recolorCell(px.data, c.width, p.cell, p.hex, p.light);
-  g.putImageData(px, 0, 0);
-  const mat = orig.clone();
-  mat.map = orig.map!.clone();
-  mat.map.source = new THREE.Source(c); // clone()은 원본과 이미지를 공유한다
-  mat.map.needsUpdate = true;
-  return mat;
-}
-
-/** 한 팔레트 칸을 쓰는 삼각형을 지운다(수염 떼기). */
-function dropCell(mesh: THREE.Mesh, cell: Cell): void {
-  const uv = mesh.geometry.getAttribute('uv'), idx = mesh.geometry.getIndex()!;
-  const keep: number[] = [];
-  for (let i = 0; i < idx.count; i += 3) {
-    const v = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
-    const c = uvCell(uv.getX(v[0]), uv.getY(v[0]));
-    if (c.col !== cell.col || c.row !== cell.row) keep.push(...v);
-  }
-  mesh.geometry.setIndex(keep);
-}
-
-/** 헬멧 밖으로 나온 머리 꼭짓점(모서리·귀)을 헬멧 안쪽으로 누른다. */
-function tuckHead(mesh: THREE.Mesh, r: number): void {
-  const pos = mesh.geometry.getAttribute('position'), c = new THREE.Vector3(...HEAD_AT), v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i).sub(c);
-    if (v.length() > r) { v.setLength(r).add(c); pos.setXYZ(i, v.x, v.y, v.z); }
-  }
-  pos.needsUpdate = true;
 }
 
 const RAD = Math.PI / 180;
@@ -94,62 +63,53 @@ function buildClip(base: THREE.AnimationClip, a: AnimDef): THREE.AnimationClip {
   return new THREE.AnimationClip(a.name, sec, tracks);
 }
 
-/** 시트에서 (x, y)에 놓인 프레임의 가장자리에 그림이 닿았는지(잘림). */
-function touchesEdge(sheet: ImageData, x: number, y: number, n: number): boolean {
-  const at = (i: number, j: number): boolean => sheet.data[((y + j) * sheet.width + x + i) * 4 + 3] > 0;
-  for (let i = 0; i < n; i++) if (at(i, 0) || at(i, n - 1) || at(0, i) || at(n - 1, i)) return true;
-  return false;
+function lights(scene: THREE.Scene): void {
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a5a48, 0.7));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 2.05);
+  sun.position.set(1.6, 4, 2.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.radius = 5;
+  sun.shadow.normalBias = 0.02;
+  Object.assign(sun.shadow.camera, { left: -0.8, right: 0.8, top: 0.9, bottom: -0.8, near: 0.1, far: 10 });
+  const rim = new THREE.DirectionalLight(0xbfe0ff, 0.7); // 뒤에서 비추는 테두리 빛
+  rim.position.set(-3, 2.5, -3);
+  scene.add(sun, rim);
 }
 
+/** 역할 하나의 두 팀 시트. 두 팀은 프레임 배치를 같이 쓴다. */
 async function renderChars(req: RenderReq): Promise<RenderRes> {
-  const res: RenderRes = { foot: { x: 0, y: 0 }, fps: {}, sheets: {} };
-  const palette = await loadImage(BASE + 'Textures/colormap.png');
+  const n = req.framePx, res: RenderRes = { foot: { x: 0, y: 0 }, fps: {}, sheets: [], size: { w: 0, h: 0 }, frames: {} };
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setSize(req.framePx, req.framePx);
+  renderer.setSize(n * SS, n * SS, false);
   renderer.setClearColor(0, 0);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const environment = new THREE.PMREMGenerator(renderer).fromScene(sky(), 0.02).texture;
   const half = req.viewH / 2;
   const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 100);
-  const el = (req.elevationDeg * Math.PI) / 180;
+  const el = req.elevationDeg * RAD;
   cam.position.set(0, req.lookY + Math.sin(el) * 20, Math.cos(el) * 20);
   cam.lookAt(0, req.lookY, 0);
   cam.updateMatrixWorld();
   const foot = new THREE.Vector3(0, 0, 0).project(cam);
-  res.foot = { x: Math.round(((foot.x + 1) / 2) * req.framePx), y: Math.round(((1 - foot.y) / 2) * req.framePx) };
+  res.foot = { x: Math.round(((foot.x + 1) / 2) * n), y: Math.round(((1 - foot.y) / 2) * n) };
 
-  const total = req.anims.reduce((s, a) => s + a.frames, 0) * req.dirs;
-  const rows = Math.ceil(total / req.cols);
   const loader = new GLTFLoader();
   const clipped = new Set<string>();
+  const small = document.createElement('canvas');
+  small.width = small.height = n;
+  const sctx = small.getContext('2d', { willReadFrequently: true })!;
+  sctx.imageSmoothingQuality = 'high';
+  const drawn: { index: number; px: ImageData[]; box: Box }[] = []; // 프레임마다 두 팀 그림과 합친 영역
 
-  for (const { key, shirt, look } of req.sheets) {
-    const gltf = await loader.loadAsync(`${BASE}character-${req.base}.glb`); // 장비와 색이 시트마다 달라 새로 불러온다
-    const model = gltf.scene;
-    let body: THREE.Mesh | null = null, head: THREE.Mesh | null = null;
-    model.traverse(o => {
-      o.frustumCulled = false;
-      if (!(o as THREE.Mesh).isMesh) return;
-      if (o.name.startsWith('body')) body = o as THREE.Mesh;
-      if (o.name.startsWith('head')) head = o as THREE.Mesh;
-    });
-    const bones = { head: model.getObjectByName('head'), torso: model.getObjectByName('torso'), arm: model.getObjectByName('arm-right') };
-    if (!body || !head || !bones.head || !bones.torso || !bones.arm) return { ...res, error: `${req.base}: 몸·머리·뼈를 찾지 못함` };
-    const bodyMesh = body as THREE.Mesh, headMesh = head as THREE.Mesh;
-
-    // 색: 셔츠는 팀 색(밝기 유지), 피부는 몸과 머리 모두, 수염은 머리만
-    const skin = { cell: req.cells.skin, hex: look.skin, light: true };
-    const orig = bodyMesh.material as THREE.MeshStandardMaterial;
-    bodyMesh.material = painted(orig, palette, [skin, { cell: req.cells.shirt, hex: shirt, light: false }]);
-    headMesh.material = painted(orig, palette, look.beard ? [skin, { cell: req.cells.beard, hex: look.beard, light: true }] : [skin]);
-    if (!look.beard) dropCell(headMesh, req.cells.beard);
-    tuckHead(headMesh, look.helmet.r * 0.94);
-
-    // 장비: 기본 자세에서 뼈에 붙인다
-    const wear = (o: THREE.Object3D, bone: THREE.Object3D): void => { model.add(o); model.updateMatrixWorld(true); bone.attach(o); };
-    const h = helmet(look.helmet);
-    h.position.set(...HEAD_AT);
-    wear(h, bones.head);
-    if (look.pads) wear(pads(look.pads), bones.torso);
+  for (const team of [0, 1] as const) {
+    const look = req.looks[team];
+    const gltf = await loader.loadAsync(`${BASE}character-${req.base}.glb`); // 몸이 팀마다 달라 새로 불러온다
+    const model = gltf.scene, hand = model.getObjectByName('arm-right');
+    if (!hand) return { ...res, error: `${req.base}: 오른팔 뼈 없음` };
+    model.updateMatrixWorld(true);
+    dress(model, req.role, team, look);
 
     const mixer = new THREE.AnimationMixer(model);
     const clips = new Map<string, THREE.AnimationClip>();
@@ -168,56 +128,75 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
       mixer.setTime(0);
       ball.position.set(...BALL_AT);
       ball.rotation.x = -0.25;
-      wear(ball, bones.arm);
+      model.add(ball);
+      model.updateMatrixWorld(true);
+      hand.attach(ball);
       mixer.stopAllAction();
     }
+    outline(model, LINE);
+    model.traverse(o => {
+      o.frustumCulled = false;
+      if (o instanceof THREE.Mesh && o.visible && (o.material as THREE.Material).side !== THREE.BackSide) o.castShadow = o.receiveShadow = true;
+    });
     const root = new THREE.Group();
     root.add(model);
     model.scale.set(...look.scale);
-
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x446644, 2.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.position.set(3, 8, 5);
-    scene.add(sun, root);
+    scene.environment = environment;
+    lights(scene);
+    scene.add(root);
 
-    const sheet = document.createElement('canvas');
-    sheet.width = req.cols * req.framePx; sheet.height = rows * req.framePx;
-    const sctx = sheet.getContext('2d')!;
-    const drawn: { x: number; y: number; name: string }[] = [];
-    let index = 0;
+    let index = 0, k = 0;
     for (let d = 0; d < req.dirs; d++) {
       root.rotation.y = (d * Math.PI) / 4;
       for (const a of req.anims) {
+        if (!a.draw) { index += a.frames; continue; }
         const clip = clips.get(a.name)!;
         ball.visible = !!a.ball;
         mixer.stopAllAction();
         mixer.clipAction(clip).reset().play();
-        for (let f = 0; f < a.frames; f++) {
+        for (let f = 0; f < a.frames; f++, index++, k++) {
           const t = a.loop ? (clip.duration * f) / a.frames : (clip.duration * f) / Math.max(1, a.frames - 1);
           mixer.setTime(Math.min(t, clip.duration - 1e-4));
           renderer.render(scene, cam);
-          const x = (index % req.cols) * req.framePx, y = Math.floor(index / req.cols) * req.framePx;
-          sctx.drawImage(renderer.domElement, x, y);
-          drawn.push({ x, y, name: `${key}/${a.name}/${d}` });
-          index++;
+          sctx.clearRect(0, 0, n, n);
+          sctx.drawImage(renderer.domElement, 0, 0, n, n);
+          const px = sctx.getImageData(0, 0, n, n), b = trimBox(px.data, n);
+          if (b.x0 === 0 || b.y0 === 0 || b.x1 === n || b.y1 === n) clipped.add(`${req.role}_${team}/${a.name}/${d}`);
+          if (team === 0) drawn.push({ index, px: [px], box: b });
+          else {
+            const e = drawn[k], c = e.box;
+            e.px.push(px);
+            e.box = { x0: Math.min(b.x0, c.x0), y0: Math.min(b.y0, c.y0), x1: Math.max(b.x1, c.x1), y1: Math.max(b.y1, c.y1) };
+          }
         }
       }
     }
-    const px = sctx.getImageData(0, 0, sheet.width, sheet.height);
-    for (const f of drawn) if (touchesEdge(px, f.x, f.y, req.framePx)) clipped.add(f.name);
-    res.sheets[key] = sheet.toDataURL('image/webp', 0.9); // 투명도는 무손실, 색만 손실 압축
   }
-  if (clipped.size) res.error = `프레임 밖으로 잘린 그림(이름/동작/방향): ${[...clipped].join(' ')}`;
+  if (clipped.size) return { ...res, error: `프레임 밖으로 잘린 그림(이름/동작/방향): ${[...clipped].join(' ')}` };
+
+  const pack = packBest(drawn.map(({ box: b }) => ({ w: b.x1 - b.x0, h: b.y1 - b.y0 })), req.maxSide, GAP);
+  if (!pack) return { ...res, error: `${req.role}: 시트 한 장(${req.maxSide}px)에 다 들어가지 않음` };
+  res.size = { w: pack.width, h: pack.height };
+  for (const team of [0, 1]) {
+    const sheet = document.createElement('canvas');
+    sheet.width = pack.width; sheet.height = pack.height;
+    const g = sheet.getContext('2d')!;
+    drawn.forEach(({ px, box: b }, i) => g.putImageData(px[team], pack.at[i].x - b.x0, pack.at[i].y - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0));
+    res.sheets.push(sheet.toDataURL('image/webp', 0.9)); // 투명도는 무손실, 색만 손실 압축
+  }
+  drawn.forEach(({ index, box: b }, i) => {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    res.frames[index] = { frame: { ...pack.at[i], w, h }, rotated: false, trimmed: true, spriteSourceSize: { x: b.x0, y: b.y0, w, h }, sourceSize: { w: n, h: n } };
+  });
   return res;
 }
 
-/** 시트에서 프레임 하나를 잘라 PNG dataURL로. */
-async function crop(sheetUrl: string, index: number, framePx: number, cols: number): Promise<string> {
-  const img = await loadImage(sheetUrl);
+/** 시트에서 프레임 하나를 원래 크기의 PNG dataURL로. */
+async function crop(sheetUrl: string, { frame: f, spriteSourceSize: at, sourceSize }: AtlasFrame): Promise<string> {
   const c = document.createElement('canvas');
-  c.width = framePx; c.height = framePx;
-  c.getContext('2d')!.drawImage(img, (index % cols) * framePx, Math.floor(index / cols) * framePx, framePx, framePx, 0, 0, framePx, framePx);
+  c.width = sourceSize.w; c.height = sourceSize.h;
+  c.getContext('2d')!.drawImage(await loadImage(sheetUrl), f.x, f.y, f.w, f.h, at.x, at.y, f.w, f.h);
   return c.toDataURL('image/png');
 }
 

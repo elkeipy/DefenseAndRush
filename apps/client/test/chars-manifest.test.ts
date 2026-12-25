@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import manifest from '../src/chars.manifest.json' with { type: 'json' };
 
 const PUB = join(import.meta.dirname, '..', 'public', 'assets');
-const MAX_SIDE = 2048, MAX_FILE_BYTES = 4 * 1024 * 1024, MAX_GPU_BYTES = 64 * 1024 * 1024;
+const MAX_SIDE = 2048, MAX_FILE_BYTES = 8 * 1024 * 1024, MAX_GPU_BYTES = 80 * 1024 * 1024;
 
 /** 방향 하나의 프레임 수 = 동작 프레임 합 */
 const perDir = (m: { anims: Record<string, { frames: number }> }): number => Object.values(m.anims).reduce((s, a) => s + a.frames, 0);
@@ -17,11 +17,13 @@ function webpSize(file: string): { w: number; h: number } {
   return { w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 };
 }
 
+type Box = { x: number; y: number; w: number; h: number };
+
 describe('chars manifest', () => {
   const m = manifest as unknown as {
-    framePx: number; cols: number; foot: { x: number; y: number }; dirs: string[];
+    framePx: number; foot: { x: number; y: number }; dirs: string[];
     anims: Record<string, { start: number; frames: number; fps: number; loop: boolean }>;
-    roles: Record<string, string[]>; sheets: Record<string, string[]>; portraits: Record<string, string>;
+    roles: Record<string, string[]>; sheets: Record<string, string[]>; atlas: Record<string, string>; portraits: Record<string, string>;
   };
 
   it('has five directions and the eight animations, back to back without overlap', () => {
@@ -37,22 +39,29 @@ describe('chars manifest', () => {
     expect(m.foot.x).toBeGreaterThan(0); expect(m.foot.y).toBeLessThanOrEqual(m.framePx);
   });
 
-  it('every role character has two team sheets of the right size', () => {
+  const UNIT = ['idle', 'run', 'attack', 'die', 'jump', 'carry', 'cheer'], QB = ['idle', 'throw', 'cheer'];
+  it('every role has two team sheets and an atlas with every frame it plays', () => {
     for (const role of ['guard', 'receiver', 'lineman', 'qb']) {
       expect(m.roles[role]?.length).toBeGreaterThan(0);
       for (const ch of m.roles[role]) {
-        expect(m.sheets[ch]).toHaveLength(2);
-        for (const f of m.sheets[ch]) {
-          const p = join(PUB, f);
-          expect(existsSync(p), f).toBe(true);
-          const { w, h } = webpSize(p);
-          expect(w).toBe(m.cols * m.framePx);
-          expect(h).toBe(Math.ceil((m.dirs.length * perDir(m)) / m.cols) * m.framePx);
-          expect(Math.max(w, h)).toBeLessThanOrEqual(MAX_SIDE);
+        const sizes = m.sheets[ch].map(f => webpSize(join(PUB, f)));
+        expect(sizes).toHaveLength(2);
+        expect(sizes[0]).toEqual(sizes[1]); // 두 팀이 같은 배치를 쓴다
+        expect(Math.max(sizes[0].w, sizes[0].h)).toBeLessThanOrEqual(MAX_SIDE);
+        const { frames } = JSON.parse(readFileSync(join(PUB, m.atlas[ch]), 'utf8')) as { frames: Record<string, { frame: Box; spriteSourceSize: Box; sourceSize: { w: number; h: number } }> };
+        for (const anim of role === 'qb' ? QB : UNIT) for (let d = 0; d < m.dirs.length; d++) for (let k = 0; k < m.anims[anim].frames; k++) {
+          const e = frames[String(d * perDir(m) + m.anims[anim].start + k)];
+          expect(e, `${ch} ${anim} ${d} ${k}`).toBeTruthy();
+          expect(e.frame.x + e.frame.w).toBeLessThanOrEqual(sizes[0].w);
+          expect(e.frame.y + e.frame.h).toBeLessThanOrEqual(sizes[0].h);
+          expect(e.sourceSize).toEqual({ w: m.framePx, h: m.framePx });
+          expect(e.spriteSourceSize.x + e.spriteSourceSize.w).toBeLessThan(m.framePx); // 가장자리에 닿으면 잘린 그림
         }
       }
     }
   });
+
+  it('frames are at least twice the drawn size of a normal unit', () => expect(m.framePx).toBeGreaterThanOrEqual(144));
 
   it('no two roles share a sheet (each wears its own gear)', () => {
     const all = Object.values(m.roles).flat();

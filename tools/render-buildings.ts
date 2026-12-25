@@ -11,7 +11,7 @@ import { gameData } from '@dr/data';
 import { servePath, staleOutputs } from './render-chars/serve.ts';
 import { ELEVATION_DEG, TEAMS } from './render-chars/config.ts';
 import { BLD_FILL, BODY_ACCENT, BODY_SQUASH, BUILD, COLS, DIRS, KINDS, LIMIT, RES, VARIATION, WEAPON_ACCENT, WEAPON_FIT, WEAPON_YAW0, type BldKind } from './render-buildings/config.ts';
-import charManifest from '../apps/client/src/chars.manifest.json' with { type: 'json' };
+import { CHAR } from '../apps/client/src/chars.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT_DIR = join(ROOT, 'apps', 'client', 'public', 'assets', 'bldgs');
@@ -79,7 +79,8 @@ else {
 }
 
 if (process.argv.includes('--preview') && !res.error) {
-  const ch = { url: `/apps/client/public/assets/${charManifest.sheets.guard[0]}`, framePx: charManifest.framePx, foot: charManifest.foot };
+  const f = JSON.parse(readFileSync(join(ROOT, 'apps/client/public/assets', CHAR.atlas.guard), 'utf8')).frames['0'];
+  const ch = { url: `/apps/client/public/assets/${CHAR.sheets.guard[0]}`, frame: f.frame, x: f.spriteSourceSize.x - CHAR.foot.x, y: f.spriteSourceSize.y - CHAR.foot.y, scale: CHAR.scale };
   const url = await page.evaluate(([k, c, rs, ds, h]) => (window as unknown as { preview(k: unknown, c: number, r: number, d: readonly number[], h: unknown): Promise<string> }).preview(k, c, rs, ds, h), [res.kinds, COLS, RES, [0, 2, 4, 8, 12], ch] as const);
   writeFileSync(PREVIEW, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
   console.log(`미리보기: ${PREVIEW}`);

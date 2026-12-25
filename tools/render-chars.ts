@@ -1,6 +1,6 @@
 // 캐릭터 시트 렌더링 도구: `npm run render:chars [-- --preview]`
 // assets-src/kenney-mini-characters의 GLB를 헤드리스 Chrome + three.js로 쿼터뷰 렌더링해
-// apps/client/public/assets/chars/*(시트 WebP, 초상화 PNG) 와 apps/client/src/chars.manifest.json 을 만든다.
+// apps/client/public/assets/chars/*(시트 WebP, 배치 JSON, 초상화 PNG) 와 apps/client/src/chars.manifest.json 을 만든다.
 import http from 'node:http';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,8 @@ import { extname, join } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { chromium, type Page } from 'playwright-core';
 import { servePath, staleOutputs } from './render-chars/serve.ts';
-import { ANIMS, BASE_CHAR, CELLS, COLS, DIRS, ELEVATION_DEG, FRAME_PX, LOOK_Y, ROLES, TEAMS, VIEW_H, look, type Role } from './render-chars/config.ts';
+import type { AtlasFrame, RenderReq, RenderRes } from './render-chars/page.ts';
+import { ANIMS, BASE_CHAR, DIRS, ELEVATION_DEG, FRAME_PX, LOOK_Y, ROLES, VIEW_H, look, plays, type Role } from './render-chars/config.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT_DIR = join(ROOT, 'apps', 'client', 'public', 'assets', 'chars');
@@ -30,7 +31,8 @@ const server = http.createServer((req, res) => {
 await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
 const port = (server.address() as { port: number }).port;
 
-const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const MAX_SIDE = 2048; // 휴대폰 GPU가 모두 받는 텍스처 크기
+const args = ['--enable-gpu', '--enable-unsafe-swiftshader']; // GPU가 없으면 소프트웨어로 그린다
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args }).catch(() => chromium.launch({ channel: 'msedge', headless: true, args }));
 const open = async (): Promise<Page> => {
   const page = await browser.newPage();
@@ -42,61 +44,65 @@ const open = async (): Promise<Page> => {
 
 const SIDES = [0, 1] as const;
 const req = {
-  base: BASE_CHAR, cells: CELLS, anims: ANIMS, dirs: DIRS.length, framePx: FRAME_PX, cols: COLS,
+  base: BASE_CHAR, dirs: DIRS.length, framePx: FRAME_PX, maxSide: MAX_SIDE,
   elevationDeg: ELEVATION_DEG, viewH: VIEW_H, lookY: LOOK_Y,
 };
-type Res = { error?: string; foot: { x: number; y: number }; fps: Record<string, number>; sheets: Record<string, string> };
 // 역할마다 탭 하나씩 동시에 그린다
 const pages = await Promise.all(ROLES.map(open));
 const parts = await Promise.all(ROLES.map((r, i) => {
-  const sheets = SIDES.map(t => ({ key: `${r}_${t}`, shirt: TEAMS[t], look: look(r, t) }));
-  return pages[i].evaluate(q => (window as unknown as { renderChars(r: unknown): Promise<Res> }).renderChars(q), { ...req, sheets });
+  const q: RenderReq = { ...req, role: r, looks: [look(r, 0), look(r, 1)], anims: ANIMS.map(a => ({ ...a, draw: plays(r, a.name) })) };
+  return pages[i].evaluate(q => (window as unknown as { renderChars(r: unknown): Promise<RenderRes> }).renderChars(q), q);
 }));
 const page = pages[0];
 const errors = parts.map(p => p.error).filter(Boolean);
-const res: Res = { ...parts[0], error: errors.length ? errors.join('\n') : undefined, sheets: Object.assign({}, ...parts.map(p => p.sheets)) };
+const { foot, fps } = parts[0];
+const part = Object.fromEntries(ROLES.map((r, i) => [r, parts[i]])) as Record<Role, RenderRes>;
 let failed = false;
-if (res.error) { console.error(res.error); failed = true; }
+if (errors.length) { console.error(errors.join('\n')); failed = true; }
 else {
   const png = (url: string): Buffer => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
   mkdirSync(OUT_DIR, { recursive: true });
   for (const f of staleOutputs(readdirSync(OUT_DIR))) rmSync(join(OUT_DIR, f)); // README는 남긴다
-  const sheets: Record<string, string[]> = {};
+  const sheets: Record<string, string[]> = {}, atlas: Record<string, string> = {};
   for (const role of ROLES) {
     sheets[role] = SIDES.map(team => {
-      writeFileSync(join(OUT_DIR, `${role}_${team}.webp`), png(res.sheets[`${role}_${team}`]));
+      writeFileSync(join(OUT_DIR, `${role}_${team}.webp`), png(part[role].sheets[team]));
       return `chars/${role}_${team}.webp`;
     });
+    const { size, frames } = part[role];
+    writeFileSync(join(OUT_DIR, `${role}.json`), JSON.stringify({ frames, meta: { size, scale: '1' } }) + '\n');
+    atlas[role] = `chars/${role}.json`;
   }
   // 동작 시작 프레임과 fps
   const anims: Record<string, { start: number; frames: number; fps: number; loop: boolean }> = {};
   let start = 0;
-  for (const a of ANIMS) { anims[a.name] = { start, frames: a.frames, fps: res.fps[a.name], loop: a.loop }; start += a.frames; }
+  for (const a of ANIMS) { anims[a.name] = { start, frames: a.frames, fps: fps[a.name], loop: a.loop }; start += a.frames; }
   // 초상화: 파랑 팀, 아래(S) 방향 대기 첫 프레임
   const portraits: Partial<Record<Role, string>> = {};
-  const cut = (url: string, i: number): Promise<string> => page.evaluate(([u, n, fp, c]) => (window as unknown as { crop(u: string, i: number, fp: number, c: number): Promise<string> }).crop(u, n, fp, c), [url, i, FRAME_PX, COLS] as const);
+  const cut = (role: Role, team: 0 | 1, i: number): Promise<string> => page.evaluate(([u, f]) => (window as unknown as { crop(u: string, f: AtlasFrame): Promise<string> }).crop(u, f), [part[role].sheets[team], part[role].frames[i]] as const);
   for (const role of ROLES) {
-    writeFileSync(join(OUT_DIR, `portrait_${role}.png`), png(await cut(res.sheets[`${role}_0`], 0)));
+    writeFileSync(join(OUT_DIR, `portrait_${role}.png`), png(await cut(role, 0, 0)));
     portraits[role] = `chars/portrait_${role}.png`;
   }
   const manifest = {
-    version: 1, framePx: FRAME_PX, viewH: VIEW_H, cols: COLS, foot: res.foot, dirs: DIRS,
-    anims, roles: Object.fromEntries(ROLES.map(r => [r, [r]])), sheets, portraits,
+    version: 1, framePx: FRAME_PX, viewH: VIEW_H, foot, dirs: DIRS,
+    anims, roles: Object.fromEntries(ROLES.map(r => [r, [r]])), sheets, atlas, portraits,
   };
   writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
-  console.log(`시트 ${ROLES.length * SIDES.length}장, 발 위치 ${JSON.stringify(res.foot)} → ${OUT_DIR}`);
+  const area = ROLES.reduce((s, r) => s + part[r].size.w * part[r].size.h * SIDES.length, 0);
+  console.log(`시트 ${ROLES.length * SIDES.length}장(${ROLES.map(r => `${r} ${part[r].size.w}×${part[r].size.h}`).join(', ')}), GPU ${((area * 4) / 1048576).toFixed(1)}MB, 발 위치 ${JSON.stringify(foot)} → ${OUT_DIR}`);
 
   if (process.argv.includes('--preview')) {
     // 역할·팀마다 대기 3방향, 달리기·공 들고 달리기 5방향. 그다음 던지기(QB)와 세리머니(리시버) 전체 프레임
     const at = (anim: string, dir: number, f: number): number => dir * start + anims[anim].start + f; // start = 방향당 프레임 수
     const rows: { label: string; frames: string[] }[] = [];
-    const row = async (key: string, label: string, list: number[]): Promise<void> => { rows.push({ label: `${key} ${label}`, frames: await Promise.all(list.map(i => cut(res.sheets[key], i))) }); };
+    const row = async (role: Role, team: 0 | 1, label: string, list: number[]): Promise<void> => { rows.push({ label: `${role}_${team} ${label}`, frames: await Promise.all(list.map(i => cut(role, team, i))) }); };
     const all = DIRS.map((_, d) => d);
-    for (const role of ROLES) for (const t of SIDES) await row(`${role}_${t}`, '대기·run·carry', [...[0, 2, 4].map(d => at('idle', d, 0)), ...all.map(d => at('run', d, 4)), ...all.map(d => at('carry', d, 4))]);
+    for (const role of ROLES) for (const t of SIDES) await row(role, t, role === 'qb' ? '대기' : '대기·run·carry', role === 'qb' ? all.map(d => at('idle', d, 0)) : [...[0, 2, 4].map(d => at('idle', d, 0)), ...all.map(d => at('run', d, 4)), ...all.map(d => at('carry', d, 4))]);
     const seq = (anim: string, d: number): number[] => Array.from({ length: anims[anim].frames }, (_, f) => at(anim, d, f));
-    for (const d of [0, 4]) await row(`qb_${d ? 0 : 1}`, 'throw', seq('throw', d));
-    for (const d of [0, 4]) await row('receiver_0', 'cheer', seq('cheer', d));
-    await row('lineman_0', 'cheer', seq('cheer', 4));
+    for (const d of [0, 4]) await row('qb', d ? 0 : 1, 'throw', seq('throw', d));
+    for (const d of [0, 4]) await row('receiver', 0, 'cheer', seq('cheer', d));
+    for (const a of ['cheer', 'die', 'attack']) await row('lineman', 0, a, seq(a, a === 'cheer' ? 4 : 2));
     const url = await page.evaluate(([r, fp]) => (window as unknown as { preview(r: unknown, fp: number): Promise<string> }).preview(r, fp), [rows, FRAME_PX] as const);
     writeFileSync(PREVIEW, png(url));
     console.log(`미리보기: ${PREVIEW}`);

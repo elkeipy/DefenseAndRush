@@ -9,16 +9,20 @@ interface AnimSpan { start: number; frames: number; fps: number; loop: boolean }
 
 const anims = manifest.anims as Record<CharAnim, AnimSpan>;
 
+const FRAME_DRAW_PX = 72; // 수치 아님: 세계 높이 1을 화면에 그리는 크기
+
 /** manifest 요약: 프레임 크기, 발 위치, 방향당 프레임 수, 동작, 역할별 캐릭터, 시트 파일. */
 export const CHAR = {
   framePx: manifest.framePx,
-  /** 프레임 한 칸의 세계 높이. 그릴 때 이 값을 곱해 화면 크기를 맞춘다 */
-  viewH: manifest.viewH,
+  /** 그림 배율: 프레임 크기가 달라도 화면 크기는 같다 */
+  scale: (FRAME_DRAW_PX * manifest.viewH) / manifest.framePx,
   foot: manifest.foot,
   perDir: Object.values(anims).reduce((s, a) => s + a.frames, 0),
   anims,
   roles: manifest.roles as Record<CharRole, string[]>,
   sheets: manifest.sheets as Record<string, string[]>, // [팀 0, 팀 1]
+  /** 시트 안 프레임 위치(두 팀 공통). 프레임 이름 = frameIndex 번호 */
+  atlas: manifest.atlas as Record<string, string>,
   portraits: manifest.portraits as Record<CharRole, string>,
 };
 

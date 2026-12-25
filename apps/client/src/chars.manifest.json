@@ -1,11 +1,10 @@
 {
   "version": 1,
-  "framePx": 72,
+  "framePx": 144,
   "viewH": 1.06,
-  "cols": 20,
   "foot": {
-    "x": 36,
-    "y": 53
+    "x": 72,
+    "y": 107
   },
   "dirs": [
     "S",
@@ -95,6 +94,12 @@
       "chars/qb_0.webp",
       "chars/qb_1.webp"
     ]
+  },
+  "atlas": {
+    "guard": "chars/guard.json",
+    "receiver": "chars/receiver.json",
+    "lineman": "chars/lineman.json",
+    "qb": "chars/qb.json"
   },
   "portraits": {
     "guard": "chars/portrait_guard.png",

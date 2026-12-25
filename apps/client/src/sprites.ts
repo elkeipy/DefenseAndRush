@@ -40,9 +40,9 @@ const RUN_REF = 60; // 수치 아님: 달리기 동작을 원래 속도로 재�
 const RUN_RATE = [0.6, 1.25] as const; // 수치 아님: 걸음 속도 한계
 const JUMP_SCALE = 0.35; // 수치 아님: 캐치 점프 배율 증가분
 const SWAY_RAD = 0.12; // 수치 아님: 달릴 때 좌우 흔들림 각도(탑다운 그림 전용)
-/** 캐릭터 시트 역할 배율(72px 프레임, 캐릭터 키 약 45px 기준). */
+/** 캐릭터 시트 역할 배율(1 = 캐릭터 키 약 45px). */
 const CHAR_SCALE: Record<UnitKind, number> = { receiver: 0.95, guard: 1.0, lineman: 1.25 }; // 수치 아님: 화면 키 약 43/45/56px
-const QB_CHAR_SCALE = 1.0 * CHAR.viewH; // 수치 아님: QB 캐릭터 배율
+const QB_CHAR_SCALE = 1.0 * CHAR.scale; // 수치 아님: QB 캐릭터 배율
 const DEPTH_SPREAD = 0.05; // 수치 아님: 화면 아래일수록 앞에 그리는 깊이 폭(unit~shapes 사이)
 const CHEST = 0.3; // 수치 아님: 공 든 높이 = 프레임 높이 × 배율 × 이 값(발 위)
 const WEAPON_ABOVE = 0.0001; // 수치 아님: 무기를 자기 몸체 바로 위 층에
@@ -187,7 +187,7 @@ export class SpriteLayer {
       const hitK = fade(e.hitAt, nowMs, MOTION.HIT_MS), wide = 1 + HIT_WIDE * hitK, flat = 1 - HIT_FLAT * hitK;
       if (e.char) {
         // 쿼터뷰 캐릭터: 회전 대신 방향 프레임, 발밑 기준, 화면 아래일수록 앞
-        const sc = CHAR_SCALE[kind] * CHAR.viewH * drop.scale * (1 + jump * JUMP_SCALE);
+        const sc = CHAR_SCALE[kind] * CHAR.scale * drop.scale * (1 + jump * JUMP_SCALE);
         e.scale = sc;
         e.rot = 0;
         const a = pickAnim(running, e.shot, nowMs, u.carrier);

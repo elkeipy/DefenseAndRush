@@ -70,7 +70,10 @@ export class Fx {
 
   private readonly play: (name: SoundName) => void;
 
-  constructor(scene: Phaser.Scene, sprites: SpriteLayer, play: (name: SoundName) => void = () => {}) { this.scene = scene; this.sprites = sprites; this.play = play; }
+  /** 지금 화면 배율(view.ts). 카메라 확대의 기준값이다 */
+  private readonly res: () => number;
+
+  constructor(scene: Phaser.Scene, sprites: SpriteLayer, play: (name: SoundName) => void = () => {}, res: () => number = () => 1) { this.scene = scene; this.sprites = sprites; this.play = play; this.res = res; }
 
   get count(): number { return this.live.size; }
 
@@ -89,8 +92,8 @@ export class Fx {
         c.slowMo(...SLOW);
         this.shake(SHAKE.catch);
         const cam = this.scene.cameras.main; // 순간 확대했다가 부드럽게 돌아온다
-        cam.setZoom(ZOOM[0]);
-        cam.zoomTo(1, ZOOM[1], 'Cubic.easeOut', true);
+        cam.setZoom(ZOOM[0] * this.res());
+        cam.zoomTo(this.res(), ZOOM[1], 'Cubic.easeOut', true);
       }
     } else if (ev.type === 'tackled') {
       const p = this.unitPos(c, ev.unitId);
@@ -130,7 +133,7 @@ export class Fx {
   clear(): void {
     for (const o of this.live) { this.scene.tweens.killTweensOf(o); o.destroy(); }
     this.live.clear();
-    this.scene.cameras.main.setZoom(1);
+    this.scene.cameras.main.setZoom(this.res());
     this.scene.cameras.main.resetFX(); // 다시 하기 직전에 시작된 흔들림(왕 타워 파괴)도 멈춘다
   }
 
@@ -184,7 +187,7 @@ export class Fx {
   }
 
   private shake([ms, k]: readonly [number, number]): void {
-    this.scene.cameras.main.shake(ms, k);
+    this.scene.cameras.main.shake(ms, k / this.res() ** 2); // Phaser의 흔들림 폭은 카메라 폭 × 확대에 비례한다
   }
 
   /** 맞은 쪽 반응: 번쩍임·눌림(SpriteLayer), 때린 반대쪽으로 튀는 파편, 피해 숫자. */
@@ -328,7 +331,7 @@ export class Fx {
   private label(p: Pt, s: string, side: 0 | 1, px: number, color: string = TEXT_COLOR[side]): Phaser.GameObjects.Text | null {
     if (this.full()) return null;
     return this.track(this.scene.add.text(p.x, p.y, s, {
-      fontFamily: 'sans-serif', fontSize: `${px}px`, fontStyle: 'bold', color, stroke: '#000', strokeThickness: 3, // 수치 아님: 외곽선 굵기
+      fontFamily: 'sans-serif', fontSize: `${px}px`, fontStyle: 'bold', color, stroke: '#000', strokeThickness: 3, resolution: this.res(), // 수치 아님: 외곽선 굵기
     }).setOrigin(0.5).setDepth(DEPTH.text));
   }
 

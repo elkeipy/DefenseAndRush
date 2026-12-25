@@ -1,18 +1,16 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(파일 4MB, GPU 64MB): 역할 4 × 팀 2 = 시트 8장(WebP), 프레임 72px, 방향당 80프레임이 최대.
+// 용량 상한(파일 8MB, GPU 80MB): 역할 4 × 팀 2 = 시트 8장(WebP). 프레임은 144px로 그린 뒤 빈 가장자리를 잘라 채운다.
 
 export type Role = 'guard' | 'receiver' | 'lineman' | 'qb';
 
-/** 모든 역할이 같이 쓰는 몸(원본 파일 character-<이름>.glb). 역할은 장비·체형·얼굴로 가른다. */
+/** 뼈대와 동작을 가져오는 모델(원본 파일 character-<이름>.glb). 몸은 body.ts가 새로 만든다. */
 export const BASE_CHAR = 'male-b';
-/** 몸의 팔레트 칸(col,row — 행은 위에서부터). 수염 칸은 신발·멜빵도 쓰므로 머리에만 칠한다. */
-export const CELLS = { shirt: { col: 15, row: 2 }, skin: { col: 5, row: 2 }, beard: { col: 1, row: 2 } };
 
 /** 헬멧: 반지름 r, 껍데기·줄 색, 줄 수, 줄 폭 배율, 얼굴 보호대 줄 수와 색. */
 export interface Helmet { r: number; shell: string; stripe: string; stripes: 1 | 2; stripeW: number; bars: number; mask: string }
 /** 어깨 패드: 중심까지 거리 x, 크기 w·h·d, 높이 y. */
 export interface Pads { x: number; w: number; h: number; d: number; y: number; color: string; trim: string }
-/** beard가 null이면 수염을 뗀다. scale은 체형만(화면 크기는 게임의 CHAR_SCALE). */
+/** beard가 null이면 수염이 없다. scale은 체형만(화면 크기는 게임의 CHAR_SCALE). */
 export interface Look { scale: [number, number, number]; skin: string; beard: string | null; helmet: Helmet; pads: Pads | null }
 
 export const TEAMS: Record<0 | 1, string> = { 0: '#3b82f6', 1: '#ef4444' };
@@ -46,6 +44,8 @@ export function look(role: Role, team: 0 | 1): Look {
   }
 }
 export const ROLES: Role[] = ['guard', 'receiver', 'lineman', 'qb'];
+/** 역할이 게임에서 쓰는 동작인지. 쓰지 않는 동작은 그리지 않는다. */
+export const plays = (role: Role, anim: AnimDef['name']): boolean => (role === 'qb' ? ['idle', 'throw', 'cheer'].includes(anim) : anim !== 'throw');
 
 /** 자세 키: [진행도 0~1, x, y, z(도)]. 오른팔은 z가 작을수록(왼팔은 클수록) 위로, y가 클수록(왼팔은 작을수록) 앞으로. */
 export type PoseKey = [number, number, number, number];
@@ -88,8 +88,8 @@ export const ANIMS: AnimDef[] = [
 
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N'] as const;
-export const FRAME_PX = 72;
-export const COLS = 20;
+/** 화면에 그리는 크기(72px)의 2배 */
+export const FRAME_PX = 144;
 export const ELEVATION_DEG = 50;
 /** 프레임 한 칸에 담는 세계 높이(헬멧 쓴 키 + 달리기 출렁임 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
 export const VIEW_H = 1.06;

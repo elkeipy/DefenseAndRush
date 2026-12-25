@@ -50,4 +50,4 @@ npm test
 
 효과음: Kenney (kenney.nl), CC0 — 목록은 `apps/client/public/assets/sound/README.md`. 게임 안에서 🔊 버튼이나 M 키로 끕니다.
 
-그림: Kenney (kenney.nl), CC0 — 자세한 목록은 `apps/client/public/assets/kenney/README.md`. 선수 캐릭터는 Kenney Mini Characters(CC0, 원본 `assets-src/kenney-mini-characters/`)에 도형으로 만든 헬멧·어깨 패드·공을 입혀 `npm run render:chars`로 미리 렌더링한 시트입니다(`apps/client/public/assets/chars/README.md`). 건물은 Kenney Castle Kit(탑 몸체)과 Tower Defense Kit(무기)(CC0, 원본 `assets-src/kenney-castle-kit/`, `assets-src/kenney-tower-defense-kit/`)를 `npm run render:buildings`로 미리 렌더링한 그림입니다(`apps/client/public/assets/bldgs/README.md`).
+그림: Kenney (kenney.nl), CC0 — 자세한 목록은 `apps/client/public/assets/kenney/README.md`. 선수 캐릭터는 도형으로 만든 몸·장비를 Kenney Mini Characters(CC0, 원본 `assets-src/kenney-mini-characters/`)의 뼈대와 동작에 붙여 `npm run render:chars`로 미리 렌더링한 시트입니다(`apps/client/public/assets/chars/README.md`). 건물은 Kenney Castle Kit(탑 몸체)과 Tower Defense Kit(무기)(CC0, 원본 `assets-src/kenney-castle-kit/`, `assets-src/kenney-tower-defense-kit/`)를 `npm run render:buildings`로 미리 렌더링한 그림입니다(`apps/client/public/assets/bldgs/README.md`).

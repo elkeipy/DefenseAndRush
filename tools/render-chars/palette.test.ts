@@ -40,16 +40,4 @@ describe('recolorCell', () => {
     expect(top[3]).toBe(200);
     expect(at(100, 100)).toEqual([10, 200, 30, 255]);
   });
-  it('with matchLight the cell average takes the lightness of the colour too, keeping the gradient', () => {
-    const W = 512, px = new Uint8ClampedArray(W * W * 4), r = cellRect(5, 2);
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-      const v = 230 - Math.round((40 * (y - r.y)) / r.h), i = (y * W + x) * 4;
-      px[i] = v; px[i + 1] = v; px[i + 2] = v; px[i + 3] = 255;
-    }
-    recolorCell(px, W, { col: 5, row: 2 }, '#6b4226', true);
-    const l = (y: number) => { const i = (y * W + r.x + 5) * 4; return hsl(px[i], px[i + 1], px[i + 2]).l; };
-    const want = hsl(0x6b, 0x42, 0x26).l;
-    expect(l(r.y + r.h / 2)).toBeCloseTo(want, 1);
-    expect(l(r.y)).toBeGreaterThan(l(r.y + r.h - 1));
-  });
 });

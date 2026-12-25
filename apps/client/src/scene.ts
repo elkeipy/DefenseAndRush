@@ -14,6 +14,7 @@ import { BALL_SHEET, ballPose, ballTrail, flightHeight } from './ball.ts';
 import { markerPoints, type RoleKind } from './look.ts';
 import { DEPTH, SpriteLayer } from './sprites.ts';
 import { Fx } from './fx.ts';
+import { FrameGuard, pickRes } from './view.ts';
 import { SOUND_BASE, SOUND_FILES, eventSounds, soundKey, type Sfx } from './sound.ts';
 
 const ARROW_PX = 70; // 수치 아님: 방향 화살표 표시 길이
@@ -46,6 +47,11 @@ export class FieldScene extends Phaser.Scene {
   private g!: Phaser.GameObjects.Graphics;
   private sprites!: SpriteLayer;
   private fx!: Fx;
+  /** 화면 배율: 캔버스 = 필드 × res, 카메라가 그만큼 확대한다 */
+  private res = 1;
+  private want = 0;
+  private guard: FrameGuard | null = null;
+  private lastFrame = 0;
   private grass: Phaser.GameObjects.TileSprite | null = null;
   private lastState: unknown = null;
   /** 리시버 경로 그리기 중: 배치 지점과 지금까지 남긴 점 */
@@ -68,7 +74,7 @@ export class FieldScene extends Phaser.Scene {
     this.load.spritesheet(BALL_KEY, 'assets/' + BALL_SHEET.file, { frameWidth: BALL_SHEET.framePx, frameHeight: BALL_SHEET.framePx });
     // 쿼터뷰 캐릭터 시트(팀 0, 1). 실패하면 SpriteLayer가 탑다운 그림으로 대체한다.
     for (const [ch, files] of Object.entries(CHAR.sheets)) {
-      files.forEach((file, side) => this.load.spritesheet(charKey(ch, side as Side), 'assets/' + file, { frameWidth: CHAR.framePx, frameHeight: CHAR.framePx }));
+      files.forEach((file, side) => this.load.atlas(charKey(ch, side as Side), 'assets/' + file, 'assets/' + CHAR.atlas[ch]));
     }
     // 쿼터뷰 건물: 몸체 그림 + 16방향 무기 시트(팀 0, 1). 실패하면 탑다운 받침+머리로 대체한다.
     for (const [kind, k] of Object.entries(BLD.kinds) as [BldKind, (typeof BLD.kinds)[BldKind]][]) {
@@ -81,7 +87,9 @@ export class FieldScene extends Phaser.Scene {
     const { width: W, height: H } = this.controller.data.field;
     this.sprites = new SpriteLayer(this);
     this.sfx.attach(this);
-    this.fx = new Fx(this, this.sprites, name => this.sfx.play(name));
+    this.fx = new Fx(this, this.sprites, name => this.sfx.play(name), () => this.res);
+    this.fitRes();
+    this.scale.on('resize', () => this.fitRes());
     if (!this.sprites.missing(LOOK.grass)) this.grass = this.add.tileSprite(0, 0, W, H, LOOK.grass).setOrigin(0).setDepth(DEPTH.grass).setTint(GRASS_TINT);
     this.under = this.add.graphics().setDepth(DEPTH.under);
     this.shapes = this.add.graphics().setDepth(DEPTH.shapes);
@@ -101,6 +109,24 @@ export class FieldScene extends Phaser.Scene {
       this.fx.onEvent(ev, this.controller);
       for (const name of eventSounds(ev)) this.sfx.play(name);
     });
+  }
+
+  /** 화면 크기가 바뀌면 배율을 다시 고르고 속도도 다시 잰다. */
+  private fitRes(): void {
+    const want = pickRes(this.scale.displaySize.width, window.devicePixelRatio, this.controller.data.field.width);
+    if (this.guard && Math.abs(want - this.want) < 0.01) return; // 수치 아님: 우리가 바꾼 크기에도 resize가 온다
+    this.want = want;
+    this.guard = new FrameGuard(want);
+    this.setRes(want);
+  }
+
+  private setRes(res: number): void {
+    const { width: W, height: H } = this.controller.data.field, cam = this.cameras.main;
+    this.res = res;
+    this.scale.setGameSize(Math.round(W * res), Math.round(H * res));
+    cam.zoomEffect.reset(); // 확대 연출 중이면 옛 배율로 돌아가지 않게 끊는다
+    cam.setZoom(res).centerOn(W / 2, H / 2);
+    for (const t of this.pool) t.setResolution(res);
   }
 
   private onDown(x: number, y: number): void {
@@ -252,7 +278,7 @@ export class FieldScene extends Phaser.Scene {
   private label(text: string, x: number, y: number, px: number, color = '#fff'): void {
     let t = this.pool[this.used];
     if (!t) {
-      t = this.add.text(0, 0, '', { fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(DEPTH.text);
+      t = this.add.text(0, 0, '', { fontFamily: 'sans-serif', resolution: this.res }).setOrigin(0.5).setDepth(DEPTH.text);
       this.pool.push(t);
     }
     this.used++;
@@ -273,6 +299,9 @@ export class FieldScene extends Phaser.Scene {
   }
 
   update(): void {
+    const at = performance.now(), slower = this.guard?.feed(at - this.lastFrame);
+    this.lastFrame = at;
+    if (slower) this.setRes(slower);
     const c = this.controller;
     const { data, state: s } = c;
     const W = data.field.width, H = data.field.height, M = mid(data);

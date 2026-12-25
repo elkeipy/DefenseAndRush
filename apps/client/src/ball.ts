@@ -3,7 +3,7 @@
 import type { GameData } from '@dr/data';
 
 /** 시트 배치. 줄 순서: 기울기(앞쪽 끝이 화면 안쪽 −90° → 카메라 쪽 +90°) × 긴 축 회전 한 바퀴. */
-export const BALL_SHEET = { file: 'ball/spiral.png', framePx: 48, cols: 20, tilts: 25, rolls: 16 } as const;
+export const BALL_SHEET = { file: 'ball/spiral.png', framePx: 80, cols: 20, tilts: 25, rolls: 16 } as const;
 /** 프레임 절반 폭 ÷ 공 절반 길이(가장자리 여유). */
 export const BALL_PAD = 1.05;
 

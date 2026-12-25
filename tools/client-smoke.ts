@@ -15,7 +15,7 @@ const FIELD_W = 440; // 논리 필드 크기 (Phaser Scale.FIT)
 const FIELD_H = 720;
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ channel: 'chrome', headless: true }));
-const page = await browser.newPage({ viewport: { width: 700, height: 900 } });
+const page = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
 const errors: string[] = [];
 page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
 page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
@@ -246,6 +246,7 @@ await fillElixir();
 await page.keyboard.press('1');
 await clickField(220, 500);
 const catcher = await waitFor(async () => (await st()).units.find(u => u.side === 0) ?? null, 3000, 50);
+const baseZoom = await zoomNow(); // 화면 배율(view.ts)
 const punched = await page.evaluate(id => {
   const w = globalThis as unknown as { __dr: { listeners: ((e: unknown) => void)[] }; __game: { scene: { scenes: { cameras: { main: { zoom: number } } }[] } } };
   for (const fn of w.__dr.listeners) fn({ type: 'caught', side: 0, unitId: id, catcherSide: 0, yards: 50, pts: 30, intercepted: false, bounces: 0 });
@@ -253,7 +254,7 @@ const punched = await page.evaluate(id => {
 }, catcher?.id ?? -1);
 await page.waitForTimeout(120);
 await shot('6-catch');
-check('catch zooms in and settles back', punched > 1 && !!(await waitFor(async () => (await zoomNow()) === 1, 3000)), `zoom ${punched}`);
+check('catch zooms in and settles back', punched > baseZoom && !!(await waitFor(async () => (await zoomNow()) === baseZoom, 3000)), `zoom ${baseZoom} → ${punched}`);
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');

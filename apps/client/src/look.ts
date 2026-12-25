@@ -53,6 +53,9 @@ export function resolveTexture(key: string, exists: (k: string) => boolean): str
   return exists(key) ? key : null;
 }
 
+/** 선수를 그리는 크기. 충돌·캐치·사거리는 시뮬 수치라 바뀌지 않는다. */
+export const UNIT_SIZE = 0.65; // 수치 아님: 화면에 보이는 크기만
+
 export type RoleKind = 'guard' | 'receiver' | 'lineman';
 
 const JERSEY_N = 5; // 수치 아님: 유니폼 그림 수(변형 0~4), 리시버는 소매 없는 그림(5~9)

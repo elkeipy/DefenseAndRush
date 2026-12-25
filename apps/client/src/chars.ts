@@ -1,7 +1,7 @@
 // 쿼터뷰 캐릭터 시트에서 프레임 고르기 — Phaser 없이 테스트하는 순수 함수.
 // 시트 구성은 tools/render-chars.ts가 만든 chars.manifest.json을 따른다.
 import manifest from './chars.manifest.json' with { type: 'json' };
-import { variantFor } from './look.ts';
+import { UNIT_SIZE, variantFor } from './look.ts';
 
 export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'jump' | 'carry' | 'throw' | 'cheer';
 export type CharRole = 'guard' | 'receiver' | 'lineman' | 'qb';
@@ -9,7 +9,7 @@ interface AnimSpan { start: number; frames: number; fps: number; loop: boolean }
 
 const anims = manifest.anims as Record<CharAnim, AnimSpan>;
 
-const FRAME_DRAW_PX = 72; // 수치 아님: 세계 높이 1을 화면에 그리는 크기
+const FRAME_DRAW_PX = 72 * UNIT_SIZE; // 수치 아님: 세계 높이 1을 화면에 그리는 크기
 
 /** manifest 요약: 프레임 크기, 발 위치, 방향당 프레임 수, 동작, 역할별 캐릭터, 시트 파일. */
 export const CHAR = {

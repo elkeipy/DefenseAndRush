@@ -2,6 +2,8 @@
 // 파일은 apps/client/public/assets/kenney/ 아래에 있고, 출처·라이선스는 그 폴더의 README.md에 있다.
 // 그림을 바꾸려면 public/assets/에 파일을 넣고 여기 경로만 바꾸면 된다.
 
+import { UNIT_SIZE } from './look.ts';
+
 export interface AssetDef {
   key: string;
   file: string;
@@ -69,7 +71,7 @@ export const UNIT_SCALE: Record<'guard' | 'receiver' | 'lineman', number> = {
 };
 
 /** 선수 그림(어깨 폭 31px)을 시뮬 반경(9~14px)에 맞추는 공통 배율. */
-export const UNIT_SPRITE_BASE = 0.8;
+export const UNIT_SPRITE_BASE = 0.8 * UNIT_SIZE;
 
 /** 캐릭터 시트 텍스처 키(캐릭터 이름 + 팀). 파일 목록은 chars.manifest.json. */
 /** 날아가는 공 시트의 텍스처 키(tools/render-ball.ts). */

@@ -1,5 +1,5 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(파일 8MB, GPU 80MB): 역할 4 × 팀 2 = 시트 8장(WebP). 프레임은 144px로 그린 뒤 빈 가장자리를 잘라 채운다.
+// 용량 상한(파일 8MB, GPU 80MB): 역할 4 × 팀 2 = 시트 8장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
 
 export type Role = 'guard' | 'receiver' | 'lineman' | 'qb';
 
@@ -88,8 +88,8 @@ export const ANIMS: AnimDef[] = [
 
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N'] as const;
-/** 화면에 그리는 크기(72px)의 2배 */
-export const FRAME_PX = 144;
+/** 화면에 그리는 칸(배율 1 = 약 50px, 라인맨 약 62px)의 2배 남짓 */
+export const FRAME_PX = 120;
 export const ELEVATION_DEG = 50;
 /** 프레임 한 칸에 담는 세계 높이(헬멧 쓴 키 + 달리기 출렁임 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
 export const VIEW_H = 1.06;

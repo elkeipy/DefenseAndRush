@@ -8,9 +8,9 @@ export const BALL_SHEET = { file: 'ball/spiral.png', framePx: 80, cols: 20, tilt
 export const BALL_PAD = 1.05;
 
 export const SPIN_REV = 4; // 수치 아님: 초당 회전 수. 실제(약 10)보다 느려야 회전이 보인다
-const HALF_LEN = 16; // 수치 아님: 화면에 그리는 공의 절반 길이(px)
+const HALF_LEN = 12; // 수치 아님: 화면에 그리는 공의 절반 길이(px)
 const GROW = 0.25; // 수치 아님: 최고점에서 커지는 비율
-const RELEASE_PX = 18; // 수치 아님: 손을 떠나는 높이
+const RELEASE_PX = 12; // 수치 아님: 손을 떠나는 높이
 const PITCH = 1.4; // 수치 아님: 앞쪽 끝이 오르내리는 정도 강조
 const WOBBLE = 0.06; // 수치 아님: 나선 흔들림 크기(rad)
 const WOBBLE_REV = 2.2; // 수치 아님: 흔들림 초당 횟수

@@ -14,7 +14,7 @@ const m = manifest as unknown as {
   res: number; dirs: number; cols: number; portrait: string;
   kinds: Record<string, {
     body: { files: string[]; w: number; h: number; anchor: Pt; mount: Pt };
-    weapon: { files: string[]; framePx: number; anchor: Pt };
+    weapon: { files: string[]; framePx: number; anchor: Pt; muzzle: { side: number; depth: number; up: number } };
     topPx: number;
   }>;
 };
@@ -71,6 +71,15 @@ describe('bldgs manifest', () => {
       expect(inside(body.mount, body.w, body.h), k).toBe(true);
       expect(body.mount.y, k).toBeLessThan(body.anchor.y);
       expect(inside(weapon.anchor, weapon.framePx, weapon.framePx), k).toBe(true);
+    }
+  });
+
+  it('포구가 무기 그림 안에 있다(어느 쪽을 겨눠도)', () => {
+    for (const k of KINDS) {
+      const { framePx, anchor, muzzle } = m.kinds[k].weapon;
+      expect(muzzle.side, k).toBeGreaterThan(5);
+      expect(anchor.x + muzzle.side * m.res, k).toBeLessThanOrEqual(framePx);
+      expect(anchor.y - (muzzle.depth + muzzle.up) * m.res, k).toBeGreaterThanOrEqual(0);
     }
   });
 

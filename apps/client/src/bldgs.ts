@@ -6,7 +6,8 @@ export type BldKind = 'king' | 'tower' | 'card';
 type Pt = { x: number; y: number };
 interface KindInfo {
   body: { files: string[]; w: number; h: number; anchor: Pt; mount: Pt };
-  weapon: { files: string[]; framePx: number; anchor: Pt };
+  /** muzzle(게임 px): 옆을 겨눌 때 가로, 위를 겨눌 때 세로 거리와 포구 높이 */
+  weapon: { files: string[]; framePx: number; anchor: Pt; muzzle: { side: number; depth: number; up: number } };
   topPx: number;
 }
 
@@ -32,6 +33,12 @@ export function aimFrame(ang: number): number {
 export function weaponOffset(kind: BldKind): Pt {
   const b = BLD.kinds[kind].body;
   return { x: (b.mount.x - b.anchor.x) / BLD.res, y: (b.mount.y - b.anchor.y) / BLD.res };
+}
+
+/** 건물 좌표 → ang(위 0, 시계 +)을 겨눈 포구(게임 px). */
+export function muzzleOffset(kind: BldKind, ang: number): Pt {
+  const o = weaponOffset(kind), m = BLD.kinds[kind].weapon.muzzle;
+  return { x: o.x + Math.sin(ang) * m.side, y: o.y - Math.cos(ang) * m.depth - m.up };
 }
 
 /** 건물 좌표에서 그림 꼭대기까지 높이(게임 px). */

@@ -3,7 +3,7 @@
 // render-chars.ts(Node)가 이 페이지를 열고 window.renderChars(...)를 부른다.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { dress, outline, sky } from './body.ts';
+import { dress, lights, outline, sky } from './body.ts';
 import type { AnimDef, Look, PoseKey, Role } from './config.ts';
 import { football } from './gear.ts';
 import { packBest, trimBox, type Box } from './pack.ts';
@@ -61,20 +61,6 @@ function buildClip(base: THREE.AnimationClip, a: AnimDef): THREE.AnimationClip {
     tracks.push(new THREE.VectorKeyframeTrack('root.position', times, vals));
   }
   return new THREE.AnimationClip(a.name, sec, tracks);
-}
-
-function lights(scene: THREE.Scene): void {
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a5a48, 0.7));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.05);
-  sun.position.set(1.6, 4, 2.6);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.radius = 5;
-  sun.shadow.normalBias = 0.02;
-  Object.assign(sun.shadow.camera, { left: -0.8, right: 0.8, top: 0.9, bottom: -0.8, near: 0.1, far: 10 });
-  const rim = new THREE.DirectionalLight(0xbfe0ff, 0.7); // 뒤에서 비추는 테두리 빛
-  rim.position.set(-3, 2.5, -3);
-  scene.add(sun, rim);
 }
 
 /** 역할 하나의 두 팀 시트. 두 팀은 프레임 배치를 같이 쓴다. */

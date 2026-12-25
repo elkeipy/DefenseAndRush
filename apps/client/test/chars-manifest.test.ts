@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import manifest from '../src/chars.manifest.json' with { type: 'json' };
+import { CHAR } from '../src/chars.ts';
+import { MAX_RES } from '../src/view.ts';
 
 const PUB = join(import.meta.dirname, '..', 'public', 'assets');
 const MAX_SIDE = 2048, MAX_FILE_BYTES = 8 * 1024 * 1024, MAX_GPU_BYTES = 80 * 1024 * 1024;
@@ -61,7 +63,11 @@ describe('chars manifest', () => {
     }
   });
 
-  it('frames are at least twice the drawn size of a normal unit', () => expect(m.framePx).toBeGreaterThanOrEqual(144));
+  it('frames hold twice the drawn size of a normal unit, but not wastefully more', () => {
+    const drawn = m.framePx * CHAR.scale; // 배율 1인 선수를 그리는 칸 크기(게임 px)
+    expect(m.framePx / drawn).toBeGreaterThanOrEqual(MAX_RES);
+    expect(m.framePx / drawn).toBeLessThan(MAX_RES * 1.5);
+  });
 
   it('no two roles share a sheet (each wears its own gear)', () => {
     const all = Object.values(m.roles).flat();

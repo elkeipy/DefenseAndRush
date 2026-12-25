@@ -11,7 +11,7 @@ import { passMeter } from './meter.ts';
 import { BLD, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
 import { BALL_SHEET, ballPose, ballTrail, flightHeight } from './ball.ts';
-import { markerPoints, type RoleKind } from './look.ts';
+import { UNIT_SIZE, markerPoints, type RoleKind } from './look.ts';
 import { DEPTH, SpriteLayer } from './sprites.ts';
 import { Fx } from './fx.ts';
 import { FrameGuard, pickRes } from './view.ts';
@@ -25,10 +25,11 @@ const PASS_HINT_DY = 24; // 수치 아님: 패스 모드 안내 문구 위치(�
 const GRASS_TINT = 0xb8ccb8; // 수치 아님: 밝은 잔디를 눌러 오버레이가 잘 보이게 하는 색조
 const ROUTE_GAP_PX = 12; // 수치 아님: 경로를 그릴 때 점을 남기는 최소 간격
 const DASH_PX = 6; // 수치 아님: 점선 칸 길이
-const QB_RING_PX = 17; // 수치 아님: 상대 QB 패스 기회 고리 반지름(발밑)
-const MY_RING = { r: 25, dy: -15 } as const; // 수치 아님: 내 QB 고리 반지름과 높이(몸 전체를 두른다)
+const QB_RING_PX = 12; // 수치 아님: 상대 QB 패스 기회 고리 반지름(발밑)
+const MY_RING = { r: 17, dy: -10 } as const; // 수치 아님: 내 QB 고리 반지름과 높이(몸 전체를 두른다)
 const QB_PULSE_MS = 150; // 수치 아님: QB 고리 깜빡임 속도
-const MARK_SCALE = 1.8; // 수치 아님: 발밑 역할 표식 반지름 = 유닛 반경 × 이 값
+const MARK_SCALE = 1.8 * UNIT_SIZE; // 수치 아님: 발밑 역할 표식 반지름 = 유닛 반경 × 이 값
+const BAR_W = 16; // 수치 아님: 선수 체력 바 폭
 const MARK_ALPHA = 0.7; // 수치 아님: 표식 채움 투명도
 const COLORS = {
   grass: 0x2f9e57, stripe: 0x000000,
@@ -333,7 +334,7 @@ export class FieldScene extends Phaser.Scene {
         sg.fillStyle(on ? 0xfde047 : 0x9ca3af, 1).fillCircle(q.x, q.y, 9);
         this.label('QB', q.x, q.y, 10, '#000');
       } else if (on) {
-        ug.fillStyle(0xfde047, 0.85).fillCircle(q.x, q.y, 13);
+        ug.fillStyle(0xfde047, 0.85).fillCircle(q.x, q.y, 13 * UNIT_SIZE);
         // 헬멧 위에 깜빡이는 굵은 고리
         const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.time.now / QB_PULSE_MS)); // 수치 아님: 알파 0.55~1
         const y = side === 0 ? q.y + MY_RING.dy : q.y, r = side === 0 ? MY_RING.r : QB_RING_PX;
@@ -377,9 +378,9 @@ export class FieldScene extends Phaser.Scene {
       } else {
         this.roleMark(u.card as RoleKind, u.side, p, card.r, this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), u.card === 'guard' && u.mode === 'atk');
       }
-      if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, card.r + 2);
-      if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, card.r + 6);
-      this.bar(p.x, (this.sprites.topY(u.id) ?? p.y - card.r) - 6, 22, u.hp / u.maxHp); // 캐릭터면 머리 위
+      if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, drawn ? (card.r + 2) * UNIT_SIZE : card.r + 2);
+      if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, drawn ? (card.r + 6) * UNIT_SIZE : card.r + 6);
+      this.bar(p.x, (this.sprites.topY(u.id) ?? p.y - card.r) - 5, BAR_W, u.hp / u.maxHp); // 캐릭터면 머리 위
     }
 
     // 공: 낙하 원(위), 그림자(아래), 흰 꼬리, 공 그림 또는 타원 대체
@@ -387,7 +388,7 @@ export class FieldScene extends Phaser.Scene {
       const { x, y, h } = ballPose(data, b, c.alpha);
       const col = b.side === 0 ? 0xfde047 : 0xfca5a5;
       g.lineStyle(2, col, 0.9).strokeCircle(b.x1, b.y1, data.pass.fallPx);
-      ug.fillStyle(0x000000, 0.33).fillEllipse(x, y, 20, 9);
+      ug.fillStyle(0x000000, 0.33).fillEllipse(x, y, 15, 7);
       for (const p of ballTrail(data, b, c.alpha)) sg.lineStyle(p.w, 0xffffff, p.a).lineBetween(p.x0, p.y0, p.x1, p.y1);
       if (!this.sprites.hasBall(b.id)) sg.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14 + h / 10, 8 + h / 20);
     }

@@ -12,13 +12,13 @@ export const HEAD_AT = [0, 0.525, 0.005] as const; // 머리·헬멧 중심(기�
 
 type V3 = [number, number, number];
 type Mat = THREE.MeshPhysicalMaterial;
-const mat = (color: THREE.ColorRepresentation, o: THREE.MeshPhysicalMaterialParameters = {}): Mat => new THREE.MeshPhysicalMaterial({ color, roughness: 0.75, envMapIntensity: 0.45, ...o });
-const put = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
+export const mat = (color: THREE.ColorRepresentation, o: THREE.MeshPhysicalMaterialParameters = {}): Mat => new THREE.MeshPhysicalMaterial({ color, roughness: 0.75, envMapIntensity: 0.45, ...o });
+export const put = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
 /** 외곽선을 두르지 않는 작은 조각(눈·번호 등). */
-const noLine = <T extends THREE.Object3D>(o: T): T => { o.userData.noLine = true; return o; };
-const ball = (rx: number, ry: number, rz: number, m: THREE.Material): THREE.Mesh => { const k = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m); k.scale.set(rx, ry, rz); return k; };
+export const noLine = <T extends THREE.Object3D>(o: T): T => { o.userData.noLine = true; return o; };
+export const ball = (rx: number, ry: number, rz: number, m: THREE.Material): THREE.Mesh => { const k = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m); k.scale.set(rx, ry, rz); return k; };
 /** 옆모습 [반지름, 높이]를 돌려 만든 덩어리. */
-const lathe = (pts: [number, number][], m: THREE.Material): THREE.Mesh => new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 36), m);
+export const lathe = (pts: [number, number][], m: THREE.Material): THREE.Mesh => new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 36), m);
 
 function numberTexture(text: string, edge: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -170,4 +170,19 @@ export function sky(): THREE.Scene {
   window.lookAt(0, 0, 0);
   s.add(window);
   return s;
+}
+
+/** 해(그림자)·하늘빛·뒤에서 비추는 테두리 빛. 세계 단위는 선수 키 약 0.75. */
+export function lights(scene: THREE.Scene): void {
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a5a48, 0.7));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 2.05);
+  sun.position.set(1.6, 4, 2.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.radius = 5;
+  sun.shadow.normalBias = 0.02;
+  Object.assign(sun.shadow.camera, { left: -0.8, right: 0.8, top: 0.9, bottom: -0.8, near: 0.1, far: 10 });
+  const rim = new THREE.DirectionalLight(0xbfe0ff, 0.7); // 뒤에서 비추는 테두리 빛
+  rim.position.set(-3, 2.5, -3);
+  scene.add(sun, rim);
 }

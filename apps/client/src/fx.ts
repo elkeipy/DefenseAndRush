@@ -7,7 +7,7 @@ import type { MatchController } from './controller.ts';
 import { LOOK, SIDE_TINT } from './assets.ts';
 import { fallOut } from './anim.ts';
 import { CHAR } from './chars.ts';
-import { ballHeight } from './look.ts';
+import { UNIT_SIZE, ballHeight } from './look.ts';
 import { SHOT_SOUND, type SoundName } from './sound.ts';
 import { DEPTH, type SpriteLayer, type SyncResult } from './sprites.ts';
 
@@ -26,7 +26,7 @@ const RING_R = 10; // 수치 아님: 고리 처음 반지름
 const SPARK_MS = 280; // 수치 아님: 파편 시간
 const SPARK_PX = 26; // 수치 아님: 파편이 튀는 거리
 const MELEE_SPARKS = 5; // 수치 아님: 근접 타격 파편 수
-const CHEST_PX = 16; // 수치 아님: 선수 몸통 높이(발 위)
+const CHEST_PX = 16 * UNIT_SIZE; // 수치 아님: 선수 몸통 높이(발 위)
 const DMG_PX = 12; // 수치 아님: 피해 숫자 크기
 const DMG_MS = 520; // 수치 아님: 피해 숫자 시간
 const DMG_COLOR = ['#fca5a5', '#ffffff'] as const; // 수치 아님: 피해 숫자 색 [내가 맞음, 상대가 맞음]
@@ -115,7 +115,7 @@ export class Fx {
     for (const p of r.removedUnits) {
       this.ghost(p);
       this.play('down');
-      this.smoke({ x: p.x, y: p.y - CHEST_PX }, 12, SMOKE_MS); // 수치 아님: 연기 크기
+      this.smoke({ x: p.x, y: p.y - CHEST_PX }, 12 * UNIT_SIZE, SMOKE_MS); // 수치 아님: 연기 크기
     }
     for (const p of r.removedBuildings) {
       const big = p.kind === 'king' ? 60 : 38; // 수치 아님: 건물 파괴 폭발 반지름
@@ -234,7 +234,7 @@ export class Fx {
 
   /** 캐치 글자: 튀어나오듯 커졌다가 떠오르며 사라진다. */
   private pop(p: Pt, s: string, side: 0 | 1, px: number): void {
-    const y = p.y - CHEST_PX - 34; // 수치 아님: 머리 위
+    const y = p.y - CHEST_PX - 34 * UNIT_SIZE; // 수치 아님: 머리 위
     const o = this.label({ x: p.x, y }, s, side, px);
     if (!o) return;
     o.setScale(0.2); // 수치 아님: 처음 크기

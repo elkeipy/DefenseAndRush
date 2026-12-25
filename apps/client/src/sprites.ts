@@ -5,10 +5,10 @@ import { qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { ballPose } from './ball.ts';
 import { BALL_KEY, LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
-import { BLD, aimFrame, bodyKey, topOffset, weaponKey, weaponOffset } from './bldgs.ts';
+import { BLD, aimFrame, bodyKey, muzzleOffset, topOffset, weaponKey, weaponOffset } from './bldgs.ts';
 import { CHAR, charFor, dirFrame, frameIndex, pickAnim, type OneShot } from './chars.ts';
 import { decay, dropIn, follow, followAngle, pulse, shove, sway } from './anim.ts';
-import { diffIds, facing, resolveTexture, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
+import { diffIds, facing, resolveTexture, UNIT_SIZE, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
 
 /** 그리기 층(depth). 아래에서 위로. */
 export const DEPTH = {
@@ -21,7 +21,7 @@ const BOB_MS = 320; // 수치 아님: 걷기 흔들림 주기
 const FLASH_MS = 100; // 수치 아님: 피격 번쩍임 시간
 const BLD_FILL = 1.2; // 수치 아님: 받침 그림 폭 = 시뮬 지름 × 이 값
 const TILE_PX = 64; // 수치 아님: TD 타일 원본 크기
-const QB_SCALE = 1.1; // 수치 아님: QB 헬멧 그림 배율
+const QB_SCALE = 1.1 * UNIT_SIZE; // 수치 아님: QB 헬멧 그림 배율
 const DROP_PX = 18; // 수치 아님: 배치 낙하 시작 높이
 const LUNGE_PX = 5; // 수치 아님: 근접 공격 찌르기 거리
 const KNOCK_PX = 10; // 수치 아님: 맞고 밀려나는 거리
@@ -30,7 +30,6 @@ const HIT_FLAT = 0.24; // 수치 아님: 맞는 순간 위아래로 눌리는 �
 const RATTLE_PX = 2.5; // 수치 아님: 맞은 건물이 좌우로 떨리는 폭
 const RATTLE_MS = 45; // 수치 아님: 떨림 주기
 const RECOIL_PX = 6; // 수치 아님: 쏜 뒤 무기가 밀리는 거리
-const MUZZLE_PX = 9; // 수치 아님: 무기 중심에서 포구까지 거리
 const GLIDE_MS = 45; // 수치 아님: 그림이 시뮬 위치를 따라가는 느긋함(출발·정지·방향 전환이 부드러워진다)
 const SNAP_PX = 50; // 수치 아님: 이보다 멀면 따라가지 않고 바로 옮긴다(터치다운 뒤 순간이동)
 const TURN_MS = 60; // 수치 아님: 몸을 돌리는 느긋함
@@ -40,8 +39,8 @@ const RUN_REF = 60; // 수치 아님: 달리기 동작을 원래 속도로 재�
 const RUN_RATE = [0.6, 1.25] as const; // 수치 아님: 걸음 속도 한계
 const JUMP_SCALE = 0.35; // 수치 아님: 캐치 점프 배율 증가분
 const SWAY_RAD = 0.12; // 수치 아님: 달릴 때 좌우 흔들림 각도(탑다운 그림 전용)
-/** 캐릭터 시트 역할 배율(1 = 캐릭터 키 약 45px). */
-const CHAR_SCALE: Record<UnitKind, number> = { receiver: 0.95, guard: 1.0, lineman: 1.25 }; // 수치 아님: 화면 키 약 43/45/56px
+/** 캐릭터 시트 역할 배율(UNIT_SIZE에 더해). */
+const CHAR_SCALE: Record<UnitKind, number> = { receiver: 0.95, guard: 1.0, lineman: 1.25 }; // 수치 아님: 화면 키 약 28/29/37px
 const QB_CHAR_SCALE = 1.0 * CHAR.scale; // 수치 아님: QB 캐릭터 배율
 const DEPTH_SPREAD = 0.05; // 수치 아님: 화면 아래일수록 앞에 그리는 깊이 폭(unit~shapes 사이)
 const CHEST = 0.3; // 수치 아님: 공 든 높이 = 프레임 높이 × 배율 × 이 값(발 위)
@@ -217,9 +216,9 @@ export class SpriteLayer {
           const r = (data.cards[u.card] as UnitCard).r;
           if (e.char) {
             const lift = CHAR.framePx * e.scale * CHEST;
-            e.carry.setVisible(true).setPosition(p.x + Math.sin(e.face) * r * 0.6, p.y - lift - Math.cos(e.face) * r * 0.3).setRotation(e.face).setScale(0.7); // 수치 아님: 가슴 앞, 공 크기
+            e.carry.setVisible(true).setPosition(p.x + Math.sin(e.face) * r * 0.6 * UNIT_SIZE, p.y - lift - Math.cos(e.face) * r * 0.3 * UNIT_SIZE).setRotation(e.face).setScale(0.7 * UNIT_SIZE); // 수치 아님: 가슴 앞, 공 크기
           } else {
-            e.carry.setVisible(true).setPosition(p.x + Math.sin(e.face) * r, p.y - Math.cos(e.face) * r).setRotation(e.face).setScale(0.8); // 수치 아님: 들고 있는 공 크기
+            e.carry.setVisible(true).setPosition(p.x + Math.sin(e.face) * r * UNIT_SIZE, p.y - Math.cos(e.face) * r * UNIT_SIZE).setRotation(e.face).setScale(0.8 * UNIT_SIZE); // 수치 아님: 들고 있는 공 크기
           }
         }
       } else e.carry?.setVisible(false);
@@ -404,8 +403,8 @@ export class SpriteLayer {
   muzzle(id: number): Pt | undefined {
     const e = this.blds.get(id), p = this.last.get(id);
     if (!e?.sheet || !p) return undefined;
-    const o = weaponOffset(e.kind);
-    return { x: p.x + o.x + Math.sin(e.ang) * MUZZLE_PX, y: p.y + o.y - Math.cos(e.ang) * MUZZLE_PX };
+    const o = muzzleOffset(e.kind, e.ang);
+    return { x: p.x + o.x, y: p.y + o.y };
   }
 
   hasBuilding(id: number): boolean { const e = this.blds.get(id); return !!e?.base; }

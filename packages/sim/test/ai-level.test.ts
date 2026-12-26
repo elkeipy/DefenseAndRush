@@ -71,6 +71,43 @@ describe('hard AI', () => {
       expect(thrown).toBeGreaterThan(N);
     }
   });
+  test('expert steals: a receiver lands on the spot after the reaction time; hard never does', () => {
+    const y1 = 200, run = (level: 'hard' | 'expert', patch: object): { tick: number; x: number; y: number }[] => {
+      const d = applyOverride(data, { ai: { [level]: { deployChance: 0, ...patch } } });
+      const s = fresh(); s.elixir = [10, 10];
+      s.balls = [{ id: 99, side: 0, x0: 220, y0: 706, x1: 130, y1, t: 0, T: 40, bounce: 0, qbY: 706 }];
+      const ai = createAi(1, 7, level), got: { tick: number; x: number; y: number }[] = [];
+      for (let i = 0; i < 40; i++) for (const x of aiInputs(ai, s, d)) if (x.type === 'deploy') got.push({ tick: i, x: x.x, y: x.y });
+      return got;
+    };
+    expect(run('expert', { interceptChance: 1 })).toEqual([{ tick: Math.round(data.ai.expert.interceptReactSec * data.match.hz), x: 130, y: y1 }]);
+    expect(run('expert', { interceptChance: 0 })).toEqual([]);
+    expect(run('hard', {})).toEqual([]);
+  });
+  test('expert leaves a pass alone when it lands outside its half, or when it cannot pay', () => {
+    const d = applyOverride(data, { ai: { expert: { deployChance: 0, interceptChance: 1 } } });
+    for (const [y1, elixir] of [[600, 10], [200, data.cards.receiver.cost - 1]] as const) {
+      const s = fresh(); s.elixir = [10, elixir];
+      s.balls = [{ id: 99, side: 0, x0: 220, y0: 706, x1: 130, y1, t: 0, T: 40, bounce: 0, qbY: 706 }];
+      const ai = createAi(1, 7, 'expert');
+      for (let i = 0; i < 40; i++) expect(aiInputs(ai, s, d)).toEqual([]);
+    }
+  });
+  test('expert beats hard clearly from both sides without rejected input', () => {
+    const N = 40;
+    for (const side of [0, 1] as const) {
+      let wins = 0;
+      const denied: SimEvent[] = [];
+      for (let g = 0; g < N; g++) {
+        const s = fresh(g + 1);
+        const ais = ([0, 1] as const).map(k => createAi(k, (g + 1) * 2 + 1 + k, k === side ? 'expert' : 'hard'));
+        while (!s.over) for (const e of stepMatch(s, data, ais.flatMap(a => aiInputs(a, s, data)))) if (e.type === 'denied') denied.push(e);
+        if (s.over.winner === side) wins++;
+      }
+      expect(denied).toEqual([]);
+      expect(wins / N).toBeGreaterThan(0.65);
+    }
+  });
   test('each level reads its own numbers', () => {
     const s = fresh(); s.elixir = [10, 10];
     expect(deploys(s, 600, applyOverride(data, { ai: { hard: { deployChance: 0 } } }))).toEqual([]);

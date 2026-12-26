@@ -1,6 +1,6 @@
 # 캐릭터 행동 정리
 
-선수와 건물이 스스로 어떻게 움직이고 싸우는지 정리한 문서입니다. 기준: `balanceVersion 2026.12.26-c`.
+선수와 건물이 스스로 어떻게 움직이고 싸우는지 정리한 문서입니다. 기준: `balanceVersion 2026.12.26-d`.
 수치의 원본은 [`packages/data/src/cards.json`](../packages/data/src/cards.json), 행동 코드는 [`packages/sim/src/combat.ts`](../packages/sim/src/combat.ts)(이동·전투)와 [`pass.ts`](../packages/sim/src/pass.ts)(공)입니다. 둘을 바꾸면 이 문서도 고칩니다.
 
 ## 한눈에 보기

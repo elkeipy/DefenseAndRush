@@ -1,5 +1,5 @@
 // 봇 대 봇 측정 도구.
-// 사용법: node tools/match-sim.ts [--games N=200] [--seed S=1] [--balance <파일 경로 | 인라인 JSON>] [--ai0 normal|hard] [--ai1 normal|hard]
+// 사용법: node tools/match-sim.ts [--games N=200] [--seed S=1] [--balance <파일 경로 | 인라인 JSON>] [--ai0 normal|hard|expert] [--ai1 normal|hard|expert]
 // 판 i: createMatch(seed+i), 사이드0 AI 시드 (seed+i)*2+1, 사이드1 AI 시드 (seed+i)*2+2 (서로 다른 결정적 시드).
 import { existsSync, readFileSync } from 'node:fs';
 import { gameData, applyOverride } from '@dr/data';
@@ -9,7 +9,7 @@ import type { SimEvent, ComebackClass, MatchSummary, ScoreSource } from '@dr/sim
 
 const args = process.argv.slice(2);
 const KNOWN = ['games', 'seed', 'balance', 'ai0', 'ai1'];
-const USAGE = '사용법: node tools/match-sim.ts [--games N] [--seed S] [--balance <파일 | JSON>] [--ai0 normal|hard] [--ai1 normal|hard]';
+const USAGE = '사용법: node tools/match-sim.ts [--games N] [--seed S] [--balance <파일 | JSON>] [--ai0 normal|hard|expert] [--ai1 normal|hard|expert]';
 for (let i = 0; i < args.length; i += 2) {
   const a = args[i], v = args[i + 1];
   if (!a.startsWith('--') || !KNOWN.includes(a.slice(2))) { console.error(`알 수 없는 인자: ${a}\n${USAGE}`); process.exit(1); }
@@ -28,7 +28,7 @@ if (!Number.isInteger(games) || games < 1 || !Number.isFinite(seed)) {
 
 const levelOf = (name: string): AiLevel => {
   const v = opt(name) ?? 'normal';
-  if (v !== 'normal' && v !== 'hard') { console.error(`--${name}: normal 또는 hard여야 함\n${USAGE}`); process.exit(1); }
+  if (v !== 'normal' && v !== 'hard' && v !== 'expert') { console.error(`--${name}: normal, hard, expert 중 하나여야 함\n${USAGE}`); process.exit(1); }
   return v;
 };
 const levels: [AiLevel, AiLevel] = [levelOf('ai0'), levelOf('ai1')];

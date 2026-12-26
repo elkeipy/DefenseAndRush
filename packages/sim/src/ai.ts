@@ -3,14 +3,17 @@ import { canThrow } from './pass.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { deployFull } from './limit.ts';
+import { safeRoute } from './route.ts';
 import { random, randomInt } from './rng.ts';
 import type { RngHolder } from './rng.ts';
 import type { Input, MatchState, Side } from './types.ts';
 
-export interface AiState extends RngHolder { side: Side; level: AiLevel; thinkTicks: number; throwAtTicks: number | null }
+export interface AiState extends RngHolder { side: Side; level: AiLevel; thinkTicks: number; throwAtTicks: number | null;
+  /** 지켜보는 상대 공: 가로채러 갈지와 나서기까지 남은 틱 */
+  watch: { ballId: number; go: boolean; wait: number } | null }
 
 export function createAi(side: Side, seed: number, level: AiLevel = 'normal'): AiState {
-  return { rng: seed, side, level, thinkTicks: 0, throwAtTicks: null };
+  return { rng: seed, side, level, thinkTicks: 0, throwAtTicks: null, watch: null };
 }
 
 const randomIn = (ai: AiState, r: Range): number => r[0] + random(ai) * (r[1] - r[0]);
@@ -36,6 +39,23 @@ function leadThreat(ai: AiState, s: MatchState): MatchState['units'][number] | n
     if (!best || (u.y - best.y) * forward(u.side) > 0) best = u;
   }
   return best;
+}
+
+/** 상대 패스가 내 진영에 떨어지면 반응 시간 뒤 그 자리에 리시버를 놓는다. 사람도 볼 수 있는 낙하 표시만 쓴다. */
+function interceptInput(ai: AiState, s: MatchState, data: GameData, elixir: number): Input | null {
+  const cfg = cfgOf(ai, data);
+  if (cfg.interceptChance <= 0) return null;
+  const ball = s.balls.find(b => b.side !== ai.side && b.bounce === 0);
+  if (!ball) { ai.watch = null; return null; }
+  if (ai.watch?.ballId !== ball.id) ai.watch = { ballId: ball.id, go: random(ai) < cfg.interceptChance, wait: Math.round(cfg.interceptReactSec * data.match.hz) };
+  if (!ai.watch.go || ai.watch.wait-- > 0) return null;
+  const card: CardKey = 'receiver', c = data.cards[card], f = data.field;
+  const y = worldY(data, ai.side, clamp(worldY(data, ai.side, ball.y1), f.height / 2 + f.deploy.midMarginPx, f.height - f.deploy.backPx));
+  const at = { x: clamp(ball.x1, 0, f.width), y };
+  if (dist(at, { x: ball.x1, y: ball.y1 }) > data.pass.fallPx + c.catchPx) return null; // 내 진영 밖
+  if (elixir < c.cost || deployFull(s, data, ai.side, card)) return null;
+  ai.watch.go = false;
+  return { type: 'deploy', side: ai.side, card, ...at };
 }
 
 /** 배치할 x: 후보 laneSamples개를 뽑아 수비 카드는 가장 앞선 위협에 가까운 곳, 공격 카드는 상대 수비가 적은 줄을 고른다. */
@@ -111,8 +131,11 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
   let elixir = s.elixir[side];
   if (s.over) return out;
 
+  const steal = interceptInput(ai, s, data, elixir);
+  if (steal) { out.push(steal); elixir -= data.cards.receiver.cost; }
+
   ai.thinkTicks--;
-  if (ai.thinkTicks <= 0) {
+  if (ai.thinkTicks <= 0 && !steal) { // 가로채러 나선 틱에는 한도를 넘지 않게 다른 배치를 하지 않는다
     ai.thinkTicks = ticksOf(data, cfg.thinkSec);
     const soon = passSoon(ai, s, data);
     const all = threatCount(ai, s, data) >= cfg.threatMinAttackers ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal;
@@ -127,7 +150,7 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
       // 한도가 찼거나 방어탑 칸이 막혔으면 이번 생각에서는 배치하지 않는다(난수 소비는 같게)
       if (!deployFull(s, data, side, card) && (card !== 'turret' || !cellBlocked(s, data, side, turretCell(data, side, x, y)))) {
         const run = def.kind === 'unit' && def.routeMaxPts > 0 && cfg.routeEndY > 0;
-        out.push({ type: 'deploy', side, card, x, y, ...(run ? { path: [{ x, y: worldY(data, side, cfg.routeEndY) }] } : {}) });
+        out.push({ type: 'deploy', side, card, x, y, ...(run ? { path: cfg.routeAvoid > 0 ? safeRoute(s, data, side, def, { x, y }, cfg.routeEndY, cfg.routeAvoid) : [{ x, y: worldY(data, side, cfg.routeEndY) }] } : {}) });
         elixir -= def.cost;
       }
     }

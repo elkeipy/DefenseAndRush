@@ -82,8 +82,14 @@ export interface AiData {
   lastCallSec: number;
   /** 받을 선수의 경로와 교전 여부를 보고 도착 위치를 예측한다 (false = 곧장 전진한다고 가정) */
   predictMove: boolean;
+  /** 리시버 경로를 그릴 때 예상 피해 1을 거리 몇 px만큼 돌아가서라도 피할지 (0 = 피하지 않고 곧장) */
+  routeAvoid: number;
+  /** 상대 패스가 내 진영에 떨어질 때, 그 자리에 리시버를 놓아 가로채려고 할 확률 (0 = 하지 않음) */
+  interceptChance: number;
+  /** 상대가 던진 뒤 가로채러 나서기까지 걸리는 시간(사람의 반응 시간) */
+  interceptReactSec: number;
 }
-export type AiLevel = 'normal' | 'hard';
+export type AiLevel = 'normal' | 'hard' | 'expert';
 
 export interface GameData {
   meta: Meta; field: Field;

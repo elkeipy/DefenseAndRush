@@ -35,7 +35,7 @@ const limitText = (data: GameData, k: CardKey): string =>
 /** 지금 실행 중인 버전(vite.config.ts가 채운다). 깃 페이지에 새 버전이 올라갔는지 눈으로 확인하는 용도. */
 const BUILD: string = import.meta.env.VITE_BUILD;
 
-const LEVEL_NAME: Record<AiLevel, string> = { normal: '보통', hard: '어려움' };
+const LEVEL_NAME: Record<AiLevel, string> = { normal: '보통', hard: '어려움', expert: '매우 어려움' };
 
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
 const PASS_KEY = String(CARD_KEYS.length + 1); // '5'
@@ -292,9 +292,11 @@ export class Hud {
 function menuHtml(): string {
   return `<div class="card">
   <h2>난이도 선택</h2>
-  <p class="why">어려움도 엘릭서와 규칙은 나와 같습니다</p>
+  <p class="why">난이도가 높아도 엘릭서와 규칙은 나와 같습니다</p>
   <button data-level="normal">${LEVEL_NAME.normal}</button>
   <button data-level="hard" class="hard">${LEVEL_NAME.hard}</button>
+  <button data-level="expert" class="expert">${LEVEL_NAME.expert}</button>
+  <p class="tip">매우 어려움: 수비를 피해 달리고 내 패스를 가로챕니다</p>
   <div class="load"><i></i><span></span></div>
   <p class="ver">${BUILD}</p>
 </div>`;

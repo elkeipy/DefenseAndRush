@@ -24,6 +24,7 @@ const aiLevel: Schema = {
   throwDelaySec: 'range', retryDelaySec: 'pos', angleErrRad: 'nonneg', distErrFrac: 'unit', leadFrac: 'unit',
   laneSamples: 'pos', lanePx: 'pos', skipFull: 'bool', openTargetPx: 'nonneg', passReserveSec: 'nonneg',
   routeEndY: 'nonneg', minThrowYd: 'nonneg', lastCallSec: 'nonneg', predictMove: 'bool',
+  routeAvoid: 'nonneg', interceptChance: 'unit', interceptReactSec: 'nonneg',
 };
 
 const schema: Schema = {
@@ -48,7 +49,7 @@ const schema: Schema = {
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
   match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' } },
-  ai: { normal: aiLevel, hard: aiLevel },
+  ai: { normal: aiLevel, hard: aiLevel, expert: aiLevel },
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

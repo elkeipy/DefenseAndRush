@@ -96,6 +96,9 @@ body {
 }
 #end button:active, #cards button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 #end button.hard { background: var(--red); }
+#end button.expert { background: #5b1fa8; }
+#end button[data-level] { display: block; width: 100%; }
+#end .tip { margin: 12px 0 0; font-size: 12px; }
 #end button.picked { outline: 4px solid var(--gold); transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 #end .load { position: relative; height: 26px; margin-top: 18px; border: 3px solid var(--ink); border-radius: 13px; background: #d9c79a; overflow: hidden; }
 #end .load[hidden] { display: none; }

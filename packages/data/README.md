@@ -12,7 +12,7 @@
 | `pass.json` | 패스: 충전·유효·재충전 시간, 엘릭서 비용, 던지기 거리 한계, 비행 시간식, 착지 후 튕김(거리·시간·높이 배열, 길이 같아야 함), 터치다운 후 리셋 거리, 다이빙을 시작하는 착지 전 시간(`diveSec`) |
 | `scoring.json` | 득점: 야드당 점수(패스·러닝), 터치다운, 타워, 장거리 패스 기준·배율, 막판 시간·배율, 역전 확인 시간 |
 | `match.json` | 경기 시간, 틱 속도 `hz`, 엘릭서(시작값·충전 간격·최대), 한 편의 동시 배치 한도 `limits`(`units` 선수 합계, `turrets` 방어탑) |
-| `ai.json` | 난이도별 AI(`normal`/`hard`, 항목은 같음): 생각 간격, 배치·전환 확률, 위협 판정, 카드 풀(`threatened`/`normal`/`pass`), 배치 구역, 패스 지연·오차, 줄 고르기(`laneSamples`, `lanePx`), 한도 찬 카드 제외(`skipFull`), 빈 선수 우선(`openTargetPx`), 패스 준비(`passReserveSec`, `routeEndY`, `minThrowYd`, `lastCallSec`, `predictMove`). 각 항목의 뜻은 `types.ts`의 `AiData` 주석 |
+| `ai.json` | 난이도별 AI(`normal`/`hard`/`expert`, 항목은 같음): 생각 간격, 배치·전환 확률, 위협 판정, 카드 풀(`threatened`/`normal`/`pass`), 배치 구역, 패스 지연·오차, 줄 고르기(`laneSamples`, `lanePx`), 한도 찬 카드 제외(`skipFull`), 빈 선수 우선(`openTargetPx`), 패스 준비(`passReserveSec`, `routeEndY`, `minThrowYd`, `lastCallSec`, `predictMove`), 위험을 피해 도는 리시버 경로(`routeAvoid`, 0이면 곧장), 상대 패스 가로채기(`interceptChance`, `interceptReactSec`, 0이면 하지 않음). 각 항목의 뜻은 `types.ts`의 `AiData` 주석 |
 
 ## 수치를 바꾸는 절차
 

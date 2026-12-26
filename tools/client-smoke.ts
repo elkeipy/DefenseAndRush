@@ -75,7 +75,7 @@ const thrownBy0 = () => page.evaluate(() => (globalThis as unknown as { __thrown
 await page.waitForTimeout(500); // 그림 로딩·씬 생성 대기
 // 난이도 선택 화면: 고를 때까지 경기가 멈춰 있다
 const levelNow = () => page.evaluate(() => (globalThis as unknown as { __dr: { ai: { level: string } } }).__dr.ai.level);
-check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 2 && (await st()).tick === 0);
+check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 3 && (await st()).tick === 0);
 check('menu shows the running version', /버전 \d+/.test((await page.textContent('#end .ver')) ?? ''));
 await shot('0-menu');
 await page.click('button[data-level=normal]');
@@ -348,18 +348,18 @@ let release = (): void => {};
 const held = new Promise<void>(r => { release = r; });
 await slow.route(/chars\/receiver_1\.webp/, async r => { await held; await r.continue(); });
 await slow.goto(url);
-await slow.click('button[data-level=hard]');
+await slow.click('button[data-level=expert]');
 await slow.waitForTimeout(1500);
 const slowState = () => slow.evaluate(() => {
   const w = globalThis as unknown as { __dr: Dr; __game: { scene: { scenes: { children: { length: number } }[] } } };
-  return { tick: w.__dr.state.tick, objects: w.__game.scene.scenes[0].children.length, menu: !document.getElementById('end')!.hidden, load: document.querySelector('#end .load')?.textContent ?? '' };
+  return { tick: w.__dr.state.tick, objects: w.__game.scene.scenes[0].children.length, level: (w.__dr as unknown as { ai: { level: string } }).ai.level, menu: !document.getElementById('end')!.hidden, load: document.querySelector('#end .load')?.textContent ?? '' };
 });
 const during = await slowState();
 await slow.screenshot({ path: join(out, '8-loading.png') });
 release();
 const begun = await slow.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.tick > 0, null, { timeout: 8000 }).then(() => true, () => false);
 const started = await slowState();
-check('while images load the field is up, the match waits, then starts with the picked level', during.tick === 0 && during.objects === 1 && during.menu && /곧 시작합니다 \d+%/.test(during.load) && begun && !started.menu && started.objects > 10, JSON.stringify({ during, begun, started }));
+check('while images load the field is up, the match waits, then starts with the picked level', during.tick === 0 && during.objects === 1 && during.menu && /곧 시작합니다 \d+%/.test(during.load) && begun && !started.menu && started.level === 'expert' && started.objects > 10, JSON.stringify({ during, begun, started }));
 await slow.close();
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }

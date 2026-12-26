@@ -2,6 +2,10 @@
 
 이 프로젝트의 눈에 띄는 변경을 날짜순(최신 위)으로 적는다. 게임 수치 변경은 `packages/data`의 `balanceVersion`과 함께 적는다.
 
+## 2026-12-26 — 문서 갱신
+
+- `docs/character-behavior.md`(배치 한도, 공 잡는 순서, 점수, AI 난이도 비교), `docs/development-plan.md`(현재 범위·파일 구조·측정값), `docs/defense-rush-plan.html`(패스 20초, 지금 게임 링크, 로드맵·리스크)을 현재 구현에 맞췄다. 게임 변경 없음.
+
 ## 2026-12-26 — 난이도 "매우 어려움" (balanceVersion 2026.12.26-d)
 
 - 새 난이도 `expert`. 엘릭서와 규칙은 사람과 같다. 상대 패스가 자기 진영에 떨어지면 0.6초 뒤 그 자리에 리시버를 놓아 가로챈다(10번 중 7번 시도, `interceptChance`·`interceptReactSec`). 엘릭서가 모자라거나 선수 5명이 차 있으면 못 한다. 패스도 조금 더 일찍 던진다(`minThrowYd` 8 → 5).

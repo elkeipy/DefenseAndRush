@@ -3,11 +3,11 @@ import { gameData, validateGameData, applyOverride } from '../src/index.ts';
 
 test('default data passes and carries the version', () => {
   expect(() => validateGameData(structuredClone(gameData))).not.toThrow();
-  expect(gameData.meta.balanceVersion).toBe('2026.12.26-b');
+  expect(gameData.meta.balanceVersion).toBe('2026.12.26-c');
 });
 test('values match the spec tables', () => {
   expect(gameData.cards.receiver).toMatchObject({ cost: 3, hp: 170, speed: 66, catchPx: 24, catchRank: 2, divePx: 12, carrySpeedMult: 0.8, startMode: 'atk' });
-  expect(gameData.cards.lineman).toMatchObject({ cost: 5, hp: 950, buildingDmgMult: 2, catchPx: 16, divePx: 0 });
+  expect(gameData.cards.lineman).toMatchObject({ cost: 5, hp: 950, buildingDmgMult: 2, mirrorDmgMult: 2, catchPx: 16, divePx: 0 });
   expect(gameData.cards.guard).toMatchObject({ cost: 3, hp: 420, startMode: 'def', aggroPx: 105, leashPx: 140, catchPx: 17, divePx: 0 });
   expect(gameData.cards.turret).toMatchObject({ kind: 'building', cost: 4, hp: 650, rangePx: 125, decayPerSec: 9 });
   expect(gameData.pass).toMatchObject({ chargeSec: 20, windowSec: 10, rechargeSec: 20, cost: 3, minThrowPx: 60, maxThrowPx: 620, fallPx: 14, diveSec: 0.3 });
@@ -39,9 +39,9 @@ test('applyOverride merges partially, validates, marks version once', () => {
   const o = applyOverride(gameData, { pass: { cost: 4 } });
   expect(o.pass.cost).toBe(4);
   expect(o.pass.chargeSec).toBe(20);
-  expect(o.meta.balanceVersion).toBe('2026.12.26-b+override');
+  expect(o.meta.balanceVersion).toBe('2026.12.26-c+override');
   expect(gameData.pass.cost).toBe(3);
-  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.26-b+override');
+  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.26-c+override');
   expect(applyOverride(gameData, { pass: { bounces: { distPx: [10, 10, 10] } } }).pass.bounces.distPx).toEqual([10, 10, 10]);
 });
 test('applyOverride rejects unknown keys and bad values', () => {

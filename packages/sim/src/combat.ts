@@ -86,12 +86,12 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     if (!g) continue;
     const { target, reach } = g;
     if (!target) { moveToward(u, g.to, step); continue; }
-    const bld = isBuilding(target);
+    const mult = isBuilding(target) ? c.buildingDmgMult : target.card === u.card ? c.mirrorDmgMult : 1;
     const d = dist(u, target);
     if (d > reach + REACH_EPS) {
       moveToward(u, target, Math.min(step, d - reach));
     } else if (u.cdTicks <= 0) {
-      hit(s, data, u, target, c.dmg * (bld ? c.buildingDmgMult : 1), events);
+      hit(s, data, u, target, c.dmg * mult, events);
       u.cdTicks = ticksOf(data, c.rateSec);
     }
   }

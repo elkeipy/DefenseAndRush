@@ -106,6 +106,22 @@ describe('combat', () => {
     expect(stalled).toEqual([]);
   });
 
+  test('two linemen settle their fight in about ten seconds; other fights keep the card damage', () => {
+    const fight = (foe: 'lineman' | 'guard'): { sec: number; dmg: number } => {
+      const s = newMatch();
+      s.buildings = s.buildings.filter(x => x.kind === 'king');
+      const a = unit(spawnUnit(s, data, 0, 'lineman', 220, 373)), b = unit(spawnUnit(s, data, 1, foe, 220, 347));
+      let dmg = 0, n = 0;
+      for (; a.hp > 0 && b.hp > 0 && n < 60 * hz; n++) for (const e of stepN(s, 1)) if (e.type === 'hit' && e.fromId === a.id) dmg = e.dmg;
+      return { sec: n / hz, dmg };
+    };
+    const same = fight('lineman');
+    expect(same.dmg).toBe(data.cards.lineman.dmg * data.cards.lineman.mirrorDmgMult);
+    expect(same.sec).toBeGreaterThan(8);
+    expect(same.sec).toBeLessThan(11);
+    expect(fight('guard').dmg).toBe(data.cards.lineman.dmg);
+  });
+
   test('an attacker that reaches a building always hits it', () => {
     const stalled: number[] = [];
     for (let i = 0; i < 40; i++) {

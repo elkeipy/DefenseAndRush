@@ -8,7 +8,7 @@ const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'po
 const unitCard: Schema = {
   name: 'str', icon: 'str', cost: 'pos', kind: 'unitKind', hp: 'pos', speed: 'pos', dmg: 'pos', rateSec: 'pos',
   rangePx: 'pos', aggroPx: 'pos', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
-  catchPx: 'pos', catchRank: 'pos', divePx: 'nonneg', buildingDmgMult: 'pos', defDecayPerSec: 'nonneg', routeMaxPts: 'nonneg',
+  catchPx: 'pos', catchRank: 'pos', divePx: 'nonneg', buildingDmgMult: 'pos', mirrorDmgMult: 'pos', defDecayPerSec: 'nonneg', routeMaxPts: 'nonneg',
 };
 const buildingCard: Schema = {
   name: 'str', icon: 'str', kind: 'buildingKind', cost: 'pos', hp: 'pos', rangePx: 'pos', dmg: 'pos',

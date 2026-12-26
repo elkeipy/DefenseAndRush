@@ -22,6 +22,8 @@ export interface UnitCard {
   hp: number; speed: number; dmg: number; rateSec: number; rangePx: number;
   aggroPx: number; leashPx: number; carrySpeedMult: number; startMode: StartMode; r: number;
   catchPx: number; catchRank: number; buildingDmgMult: number;
+  /** 같은 종류의 선수를 때릴 때 피해 배율 */
+  mirrorDmgMult: number;
   /** 잡는 범위(fallPx + catchPx) 밖으로 이만큼까지 몸을 날려 잡는다 (0 = 다이빙 없음) */
   divePx: number;
   /** 수비 모드일 때 초당 체력 감소 */

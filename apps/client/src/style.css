@@ -96,6 +96,11 @@ body {
 }
 #end button:active, #cards button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 #end button.hard { background: var(--red); }
+#end button.picked { outline: 4px solid var(--gold); transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+#end .load { position: relative; height: 26px; margin-top: 18px; border: 3px solid var(--ink); border-radius: 13px; background: #d9c79a; overflow: hidden; }
+#end .load[hidden] { display: none; }
+#end .load i { position: absolute; inset: 0 auto 0 0; background: var(--gold); transition: width 0.2s; }
+#end .load span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; }
 #end button.sub { background: #6b5b3e; }
 #mute { position: relative; z-index: 11; border: 0; background: none; font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; }
 /* 터치다운 연출. 전체 시간은 touchdown.ts의 SHOW_MS와 맞춘다 */

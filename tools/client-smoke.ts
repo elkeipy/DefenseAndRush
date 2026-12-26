@@ -93,7 +93,7 @@ const sounds = await page.evaluate(() => {
   w.__game.sound.play = (k, o) => { w.__snd.push(k); return play(k, o); };
   return w.__game.cache.audio.getKeys().length;
 });
-check('sounds loaded', sounds === SOUND_FILES.length, `${sounds}/${SOUND_FILES.length}`);
+check('sounds loaded', !!(await waitFor(() => page.evaluate(n => (globalThis as unknown as SndWin).__game.cache.audio.getKeys().length === n, SOUND_FILES.length), 5000)) || sounds === SOUND_FILES.length, `${sounds}/${SOUND_FILES.length}`);
 const playedCount = () => page.evaluate(() => (globalThis as unknown as SndWin).__snd.length);
 
 // 2. guard 배치
@@ -286,6 +286,27 @@ const through = await page.evaluate(() => { const r = document.querySelector('#g
 await page.waitForTimeout(900);
 const tdStill = await tdUp();
 check('touchdown show stays up over two seconds, lets input through, then clears', tdShown && tdStill && through === 'CANVAS' && /\+\d+/.test(tdText) && !!(await waitFor(async () => !(await tdUp()) && (await zoomNow()) === baseZoom, 4000)), JSON.stringify({ tdShown, tdStill, through, tdText }));
+
+// 13. 느린 회선(휴대폰): 그림을 받는 동안 경기장이 보이고, 난이도를 미리 골라도 다 받은 뒤에 시작한다
+const slow = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
+slow.on('pageerror', e => errors.push(`pageerror(slow): ${e.message}`));
+let release = (): void => {};
+const held = new Promise<void>(r => { release = r; });
+await slow.route(/chars\/receiver_1\.webp/, async r => { await held; await r.continue(); });
+await slow.goto(url);
+await slow.click('button[data-level=hard]');
+await slow.waitForTimeout(1500);
+const slowState = () => slow.evaluate(() => {
+  const w = globalThis as unknown as { __dr: Dr; __game: { scene: { scenes: { children: { length: number } }[] } } };
+  return { tick: w.__dr.state.tick, objects: w.__game.scene.scenes[0].children.length, menu: !document.getElementById('end')!.hidden, load: document.querySelector('#end .load')?.textContent ?? '' };
+});
+const during = await slowState();
+await slow.screenshot({ path: join(out, '8-loading.png') });
+release();
+const begun = await slow.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.tick > 0, null, { timeout: 8000 }).then(() => true, () => false);
+const started = await slowState();
+check('while images load the field is up, the match waits, then starts with the picked level', during.tick === 0 && during.objects === 1 && during.menu && /곧 시작합니다 \d+%/.test(during.load) && begun && !started.menu && started.objects > 10, JSON.stringify({ during, begun, started }));
+await slow.close();
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');

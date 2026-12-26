@@ -18,6 +18,7 @@ import { Fx } from './fx.ts';
 import { FrameGuard, pickRes } from './view.ts';
 import { SOUND_BASE, SOUND_FILES, eventSounds, soundKey, type Sfx } from './sound.ts';
 
+const WARM_FRAMES = 3; // 수치 아님: 메뉴 뒤에서 미리 그려 첫 화면이 비지 않게 한다
 const ARROW_PX = 70; // 수치 아님: 방향 화살표 표시 길이
 const GUIDE_STEPS = 24; // 수치 아님: 가이드 포물선 분할 수
 const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
@@ -60,6 +61,10 @@ export class FieldScene extends Phaser.Scene {
   private pool: Phaser.GameObjects.Text[] = [];
   private readonly labelCache = new Map<Phaser.GameObjects.Text, { text: string; px: number; color: string }>();
   private used = 0;
+  /** 그림을 다 받아 그릴 수 있으면 true. 그 전에는 경기장 바탕만 보인다. */
+  private ready = false;
+  /** 다 받은 뒤 경기를 시작하기까지 미리 그려 볼 프레임 수 */
+  private warmUp = WARM_FRAMES;
 
   private readonly controller: MatchController;
   private readonly hud: Hud;
@@ -67,8 +72,27 @@ export class FieldScene extends Phaser.Scene {
 
   constructor(controller: MatchController, hud: Hud, sfx: Sfx) { super('field'); this.controller = controller; this.hud = hud; this.sfx = sfx; }
 
-  preload(): void {
-    for (const s of SOUND_FILES) this.load.audio(soundKey(s), `${SOUND_BASE}${s}.ogg`);
+  /** 경기장 바탕은 받을 파일이 없으므로 바로 보여 주고, 그림은 그 뒤에 받는다(휴대폰에서는 몇 초 걸린다). */
+  create(): void {
+    this.fitRes();
+    this.scale.on('resize', () => this.fitRes());
+    if (!this.textures.exists(FIELD_KEY)) this.textures.addCanvas(FIELD_KEY, fieldCanvas(this.controller.data.field));
+    this.add.image(0, 0, FIELD_KEY).setOrigin(0).setScale(1 / FIELD_RES).setDepth(DEPTH.grass);
+    this.queueImages();
+    // 진행률: 용량의 대부분인 캐릭터 시트가 받아진 비율
+    const sheets = new Map(Object.entries(CHAR.sheets).flatMap(([ch, files]) => files.map((_, side) => [charKey(ch, side as Side), 0] as [string, number])));
+    const got = (file: Phaser.Loader.File, frac: number): void => {
+      if (file.type !== 'image' || !sheets.has(file.key)) return;
+      sheets.set(file.key, frac);
+      this.hud.loading([...sheets.values()].reduce((a, b) => a + b, 0) / sheets.size);
+    };
+    this.load.on(Phaser.Loader.Events.FILE_PROGRESS, got);
+    this.load.on(Phaser.Loader.Events.FILE_LOAD, (f: Phaser.Loader.File) => got(f, 1));
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.setup());
+    this.load.start();
+  }
+
+  private queueImages(): void {
     for (const a of ASSETS) this.load.image(a.key, ASSET_BASE + a.file);
     this.load.spritesheet(BALL_KEY, 'assets/' + BALL_SHEET.file, { frameWidth: BALL_SHEET.framePx, frameHeight: BALL_SHEET.framePx });
     // 쿼터뷰 캐릭터 시트(팀 0, 1). 실패하면 SpriteLayer가 탑다운 그림으로 대체한다.
@@ -82,14 +106,11 @@ export class FieldScene extends Phaser.Scene {
     }
   }
 
-  create(): void {
+  /** 그림을 다 받은 뒤 한 번. 효과음은 경기를 막지 않게 이때부터 뒤에서 받는다. */
+  private setup(): void {
     this.sprites = new SpriteLayer(this);
     this.sfx.attach(this);
     this.fx = new Fx(this, this.sprites, name => this.sfx.play(name), () => this.res);
-    this.fitRes();
-    this.scale.on('resize', () => this.fitRes());
-    if (this.sprites.missing(FIELD_KEY)) this.textures.addCanvas(FIELD_KEY, fieldCanvas(this.controller.data.field));
-    this.add.image(0, 0, FIELD_KEY).setOrigin(0).setScale(1 / FIELD_RES).setDepth(DEPTH.grass);
     this.under = this.add.graphics().setDepth(DEPTH.under);
     this.shapes = this.add.graphics().setDepth(DEPTH.shapes);
     this.g = this.add.graphics().setDepth(DEPTH.over);
@@ -108,6 +129,10 @@ export class FieldScene extends Phaser.Scene {
       this.fx.onEvent(ev, this.controller);
       for (const name of eventSounds(ev)) this.sfx.play(name);
     });
+    this.guard = new FrameGuard(this.want); // 받는 동안 끊긴 프레임으로 느린 기기라고 판단하지 않게
+    this.ready = true;
+    for (const s of SOUND_FILES) this.load.audio(soundKey(s), `${SOUND_BASE}${s}.ogg`);
+    this.load.start();
   }
 
   /** 화면 크기가 바뀌면 배율을 다시 고르고 속도도 다시 잰다. */
@@ -298,6 +323,8 @@ export class FieldScene extends Phaser.Scene {
   }
 
   update(): void {
+    if (!this.ready) return;
+    if (this.warmUp > 0 && --this.warmUp === 0) this.hud.loaded();
     const at = performance.now(), slower = this.guard?.feed(at - this.lastFrame);
     this.lastFrame = at;
     if (slower) this.setRes(slower);

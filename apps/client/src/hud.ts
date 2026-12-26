@@ -9,6 +9,7 @@ import { markerSvg, type RoleKind } from './look.ts';
 import { CHAR } from './chars.ts';
 import { BLD } from './bldgs.ts';
 import type { Sfx } from './sound.ts';
+import { StartGate } from './start.ts';
 import { TouchdownShow } from './touchdown.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
@@ -74,6 +75,7 @@ export class Hud {
   private readonly sfx: Sfx;
   private readonly td = new TouchdownShow(el('td'));
   private tdPts = 0;
+  private readonly gate = new StartGate<AiLevel>(level => this.restart(level));
 
   constructor(controller: MatchController, sfx: Sfx) {
     this.c = controller;
@@ -127,7 +129,7 @@ export class Hud {
     });
     el('end').addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
-      if (b?.dataset.level) this.restart(b.dataset.level as AiLevel);
+      if (b?.dataset.level) { this.gate.pick(b.dataset.level as AiLevel); this.showLoad(); }
       else if (b?.dataset.action === 'restart') this.restart();
       else if (b?.dataset.action === 'menu') this.showMenu();
     });
@@ -174,6 +176,24 @@ export class Hud {
     const end = el('end');
     end.innerHTML = menuHtml();
     end.hidden = false;
+    this.showLoad();
+  }
+
+  /** 그림을 받는 중(0~1) */
+  loading(frac: number): void { this.gate.progress(frac); this.showLoad(); }
+
+  /** 그림을 다 받았다: 이미 난이도를 골랐으면 바로 시작한다. */
+  loaded(): void { this.gate.finish(); this.showLoad(); }
+
+  /** 난이도 화면 아래 불러오기 막대. 받는 동안 고른 난이도는 눌린 채로 보인다. */
+  private showLoad(): void {
+    const box = document.querySelector<HTMLElement>('#end .load');
+    if (!box) return;
+    const { ready, percent, picked } = this.gate;
+    box.hidden = ready;
+    (box.firstElementChild as HTMLElement).style.width = `${percent}%`;
+    box.lastElementChild!.textContent = picked ? `곧 시작합니다 ${percent}%` : `불러오는 중 ${percent}%`;
+    for (const b of document.querySelectorAll<HTMLElement>('#end button[data-level]')) b.classList.toggle('picked', b.dataset.level === picked);
   }
 
   restart(level?: AiLevel): void {
@@ -259,6 +279,7 @@ function menuHtml(): string {
   <p class="why">어려움도 엘릭서와 규칙은 나와 같습니다</p>
   <button data-level="normal">${LEVEL_NAME.normal}</button>
   <button data-level="hard" class="hard">${LEVEL_NAME.hard}</button>
+  <div class="load"><i></i><span></span></div>
 </div>`;
 }
 

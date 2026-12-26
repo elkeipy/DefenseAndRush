@@ -176,7 +176,7 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
     sheet.width = pack.width; sheet.height = pack.height;
     const g = sheet.getContext('2d')!;
     drawn.forEach(({ px, box: b }, i) => g.putImageData(px[team], pack.at[i].x - b.x0, pack.at[i].y - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0));
-    res.sheets.push(sheet.toDataURL('image/webp', 0.9)); // 투명도는 무손실, 색만 손실 압축
+    res.sheets.push(sheet.toDataURL('image/webp', 0.7)); // 투명도는 무손실, 색만 손실 압축. 휴대폰에서 받는 시간 때문에 눈에 띄지 않는 만큼 낮췄다
   }
   drawn.forEach(({ index, box: b }, i) => {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;

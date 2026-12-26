@@ -36,6 +36,18 @@ function moveToward(u: Unit, to: { x: number; y: number }, maxStep: number): voi
   u.y += (to.y - u.y) * k;
 }
 
+/** 경로를 따라 step만큼 달린다. 점에 닿으면 남은 거리로 다음 점까지 이어 달려 점마다 느려지지 않는다. 경로가 끝나고 남은 거리를 돌려준다. */
+export function followRoute(u: Unit, step: number): number {
+  let left = step;
+  while (left > 0 && u.route.length > 0) {
+    const p = u.route[0], d = dist(u, p);
+    if (d > left) { moveToward(u, p, left); return 0; }
+    u.x = p.x; u.y = p.y; u.route.shift();
+    left -= d;
+  }
+  return left;
+}
+
 /** 경로가 없을 때 갈 곳: 추적할 상대(reach 앞에서 멈춤) 또는 지키던 자리. from에 서 있다고 보고 고른다. */
 function goal(s: MatchState, data: GameData, u: Unit, c: UnitCard, from: { x: number; y: number }): { to: { x: number; y: number }; reach: number; target: Target | null } | null {
   const enemies = s.units.filter(e => e.side !== u.side), post = { x: u.postX, y: u.postY };
@@ -75,12 +87,10 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
       u.hp -= c.defDecayPerSec / data.match.hz;
       if (u.hp <= 0) continue; // 감소로 죽으면 그 틱에 행동하지 않는다(killedBy 없음)
     }
-    const step = c.speed / data.match.hz;
+    let step = c.speed / data.match.hz;
     if (u.mode === 'atk' && u.route.length > 0) { // 경로 우선: 다 뛸 때까지 적을 무시한다
-      const p = u.route[0];
-      if (dist(u, p) <= step) { u.x = p.x; u.y = p.y; u.route.shift(); }
-      else moveToward(u, p, step);
-      continue;
+      step = followRoute(u, step);
+      if (step <= 0) continue;
     }
     const g = goal(s, data, u, c, u);
     if (!g) continue;

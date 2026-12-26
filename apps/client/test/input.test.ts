@@ -74,15 +74,15 @@ describe('classifyTap', () => {
 
 describe('aim', () => {
   const q = qbPos(data, 0);
-  it('straight up after 1s → angle -π/2, power 1', () => {
-    const i = aimInput(data, q.x, q.y - 200, 1);
+  it('straight up after a full gauge → angle -π/2, power 1', () => {
+    const i = aimInput(data, q.x, q.y - 200, data.pass.gaugeSec);
     expect(i).toMatchObject({ type: 'throw', side: 0 });
     if (i.type !== 'throw') throw new Error();
     expect(i.angle).toBeCloseTo(-Math.PI / 2);
     expect(i.power).toBeCloseTo(1);
   });
-  it('0.5s → power 0.5', () => {
-    const i = aimInput(data, q.x, q.y - 200, 0.5);
+  it('half the gauge time → power 0.5', () => {
+    const i = aimInput(data, q.x, q.y - 200, data.pass.gaugeSec / 2);
     if (i.type !== 'throw') throw new Error();
     expect(i.power).toBeCloseTo(0.5);
   });

@@ -1,6 +1,6 @@
 import type { GameData, UnitCard } from '@dr/data';
-import { predictPos } from './combat.ts';
-import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf } from './geom.ts';
+import { followRoute, predictPos } from './combat.ts';
+import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { random } from './rng.ts';
 import { addPoints, addScore, finalMult } from './scoring.ts';
 import type { Ball, DenyReason, MatchState, Side, SimEvent, Unit } from './types.ts';
@@ -12,10 +12,12 @@ export function gaugeValue(heldSec: number, pass: GameData['pass']): number {
   return Math.min(1, heldSec / pass.gaugeSec);
 }
 
+/** 착지점. 앞으로는 도착 원이 필드 끝에 닿는 곳까지만 날아간다(게이지를 다 채워도 뒤로 넘어가지 않는다). 옆줄 밖으로는 나갈 수 있다. */
 export function throwLanding(data: GameData, side: Side, angle: number, power: number): { x: number; y: number } {
   const p = data.pass;
-  const d = p.minThrowPx + (p.maxThrowPx - p.minThrowPx) * clamp(power, 0, 1);
   const q = qbPos(data, side);
+  const ahead = Math.sin(angle) * forward(side), room = worldY(data, side, q.y) - p.fallPx; // 던지는 방향의 전진 비율, 상대 쪽 끝까지 남은 거리
+  const d = Math.min(p.minThrowPx + (p.maxThrowPx - p.minThrowPx) * clamp(power, 0, 1), ahead > 0 ? room / ahead : Infinity);
   return { x: q.x + Math.cos(angle) * d, y: q.y + Math.sin(angle) * d };
 }
 
@@ -117,13 +119,8 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
     if (!u.carrier || u.hp <= 0) continue;
     const c = unitCard(data, u);
     const step = c.speed * c.carrySpeedMult / data.match.hz;
-    if (u.route.length > 0) { // 공을 들어도 남은 경로를 먼저 따라간다(운반 속도)
-      const p = u.route[0], d = dist(u, p);
-      if (d <= step) { u.x = p.x; u.y = p.y; u.route.shift(); }
-      else { u.x += (p.x - u.x) * step / d; u.y += (p.y - u.y) * step / d; }
-    } else {
-      u.y += forward(u.side) * step;
-    }
+    const left = followRoute(u, step); // 공을 들어도 남은 경로를 먼저 따라가고(운반 속도), 남은 거리는 직진한다
+    u.y += forward(u.side) * left;
     // 야드마다 그 시점의 배율로 소수 점수를 누적하고, 반올림한 누적값과 이미 준 점수의 차이만 준다.
     const yd = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd));
     if (yd > u.runYd) {
@@ -146,6 +143,26 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
   }
 }
 
+/** 다이빙해서 to에 내린 뒤 이어 달릴 경로. 날면서 지나친 점은 버려 뒤로 돌아가지 않게 하고, 경로에서 벗어났으면 벗어난 만큼 앞쪽에서 다시 합류한다.
+ * 크게 돌아 이 근처로 되돌아오는 경로를 통째로 건너뛰지 않도록, 날아간 거리의 2배까지만 살핀다. */
+function routeAfterDive(u: Unit, to: { x: number; y: number }): { x: number; y: number }[] {
+  const reach = dist(u, to) * 2;
+  let a: { x: number; y: number } = u, along = 0, gap = Infinity, join = 0;
+  const ends: number[] = []; // 경로를 따라 잰 각 점까지의 거리
+  for (const b of u.route) {
+    const len = dist(a, b);
+    if (along <= reach) {
+      const k = len > 0 ? clamp(((to.x - a.x) * (b.x - a.x) + (to.y - a.y) * (b.y - a.y)) / (len * len), 0, 1) : 0;
+      const d = dist(to, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+      if (d < gap) { gap = d; join = along + len * k; }
+    }
+    along += len;
+    ends.push(along);
+    a = b;
+  }
+  return u.route.filter((_, i) => ends[i] > join + gap);
+}
+
 /** 착지 diveSec 전(더 짧은 튕김은 튀는 순간)에 한 번: 이대로 달리면 착지 때 잡는 범위를 살짝 벗어날 가장 가까운 선수가 몸을 날린다.
  * 달려서 받을 동료가 있으면 날리지 않는다. */
 export function stepDives(s: MatchState, data: GameData, events: SimEvent[]): void {
@@ -163,6 +180,7 @@ export function stepDives(s: MatchState, data: GameData, events: SimEvent[]): vo
       const leap = Math.min(Math.max(0, d - pp.fallPx), c.speed / data.match.hz * ticks + c.divePx); // 달릴 거리 + divePx면 늘 닿는다. 공이 떨어지는 원보다 더 가지는 않는다
       const k = d > 0 ? leap / d / ticks : 0;
       u.dive = { left: ticks, dx: (land.x - u.x) * k, dy: (land.y - u.y) * k };
+      if (u.route.length > 0) u.route = routeAfterDive(u, { x: u.x + u.dive.dx * ticks, y: u.y + u.dive.dy * ticks });
       events.push({ type: 'dive', side, unitId: u.id });
     }
   }

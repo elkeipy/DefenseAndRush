@@ -110,3 +110,59 @@ describe('diving catch', () => {
     expect(r.dive).toBeUndefined();
   });
 });
+
+describe('running on after a dive', () => {
+  const GAP = 12; // 화면에서 그린 경로의 점 간격
+  /** 다이빙 전 위치에서 dirs 방향으로 차례로 len씩 이어지는, 점이 촘촘한 경로 */
+  const dotted = (u: Unit, legs: [number, number, number][]): { x: number; y: number }[] => {
+    const out: { x: number; y: number }[] = []; let { x, y } = u;
+    for (const [dx, dy, len] of legs) for (let d = GAP; d <= len; d += GAP) { x += dx * GAP; y += dy * GAP; out.push({ x, y }); }
+    return out;
+  };
+  /** 앞으로 다이빙해 받은 뒤 n틱 동안의 위치 */
+  const after = (s: MatchState, r: Unit, n: number): { x: number; y: number }[] => {
+    expect(caught(stepN(s, T + 1))).toMatchObject({ unitId: r.id, dive: true });
+    const out = [{ x: r.x, y: r.y }];
+    for (let i = 0; i < n; i++) { stepN(s, 1); out.push({ x: r.x, y: r.y }); }
+    return out;
+  };
+  const ahead = REACH + card.divePx - 1; // 달려서는 이만큼 못 미친다
+
+  test('a forward dive skips the route points it flew past: never runs back', () => {
+    const s = newMatch(); incoming(s); const r = mk(s, 0, 'receiver', 0, ahead);
+    r.route = dotted(r, [[0, -1, 240]]); const end = r.route.at(-1)!;
+    const ys = after(s, r, 20).map(p => p.y);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeLessThanOrEqual(ys[i - 1]);
+    expect(r.route.at(-1)).toEqual(end); // 남은 경로는 그대로 달린다
+  });
+  test('an opponent diving down the field does not run back either', () => {
+    const s = newMatch(); incoming(s); const r = mk(s, 1, 'receiver', 0, -ahead);
+    r.route = dotted(r, [[0, 1, 240]]);
+    const ys = after(s, r, 20).map(p => p.y);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThanOrEqual(ys[i - 1]);
+  });
+  test('diving off a diagonal route rejoins it going forward', () => {
+    const s = newMatch(); incoming(s); const r = mk(s, 0, 'receiver', 0, ahead); const k = Math.SQRT1_2;
+    r.x = LAND.x - RUN * k; r.y = LAND.y + ahead + RUN * k; r.route = dotted(r, [[k, -k, 240]]);
+    const ps = after(s, r, 20);
+    for (let i = 1; i < ps.length; i++) expect((ps[i].x - ps[i - 1].x) - (ps[i].y - ps[i - 1].y)).toBeGreaterThanOrEqual(0); // 경로 방향으로 뒷걸음 없음
+    expect(r.x).toBeGreaterThan(ps[0].x + 10); // 경로가 가는 오른쪽으로 달린다
+  });
+  test('a dive past the end of the route just keeps going', () => {
+    const s = newMatch(); incoming(s); const r = mk(s, 0, 'receiver', 0, ahead);
+    r.route = dotted(r, [[0, -1, 24]]);
+    const ys = after(s, r, 10).map(p => p.y);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeLessThan(ys[i - 1]);
+  });
+  test('a drawn loop that comes back near the dive is still run', () => {
+    const s = newMatch(); incoming(s); const r = mk(s, 0, 'receiver', 0, ahead);
+    r.route = dotted(r, [[0, -1, 60], [1, 0, 96], [0, 1, 48], [-1, 0, 96], [0, -1, 120]]);
+    const n = r.route.length; stepN(s, T + 1);
+    expect(r.route.length).toBeGreaterThanOrEqual(n - 5); // 바로 앞의 지나친 점만 건너뛴다
+  });
+  test('a far route point is kept', () => {
+    const s = newMatch(); incoming(s); const r = mk(s, 0, 'receiver', 0, ahead); const route = [...r.route];
+    after(s, r, 3);
+    expect(r.route).toEqual(route);
+  });
+});

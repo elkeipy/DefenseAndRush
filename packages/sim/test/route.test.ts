@@ -98,3 +98,22 @@ describe('receiver route', () => {
     expect(run()).toBe(run());
   });
 });
+
+describe('speed along a route drawn with many points', () => {
+  const c = data.cards.receiver, step = c.speed / data.match.hz;
+  const dots = Array.from({ length: 24 }, (_, i) => ({ x: 200, y: 588 - i * 12 }));
+  test('running past route points does not slow the receiver down', () => {
+    const s = newMatch(); const u = spawnUnit(s, data, 0, 'receiver', 200, 600, dots.map(p => ({ ...p }))) as Unit;
+    for (let i = 1; i <= 60; i++) { stepN(s, 1); expect(u.y).toBeCloseTo(600 - step * i); }
+  });
+  test('nor a carrier, also when the route ends mid-step', () => {
+    const s = newMatch(); const u = spawnUnit(s, data, 0, 'receiver', 200, 600, dots.slice(0, 3).map(p => ({ ...p }))) as Unit;
+    u.carrier = true;
+    for (let i = 1; i <= 30; i++) { stepN(s, 1); expect(u.y).toBeCloseTo(600 - step * c.carrySpeedMult * i); }
+  });
+  test('points closer together than one step are passed in the same tick', () => {
+    const s = newMatch(); const u = spawnUnit(s, data, 0, 'receiver', 200, 600, [599, 598, 500].map(y => ({ x: 200, y }))) as Unit;
+    stepN(s, 1);
+    expect(u.y).toBeCloseTo(600 - step); expect(u.route).toHaveLength(1);
+  });
+});

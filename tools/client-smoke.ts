@@ -195,14 +195,20 @@ const before = await thrownBy0();
   await page.keyboard.press('5'); await page.click('button[data-action=pass]'); await page.keyboard.press('5');
   const passSel = await selNow();
   check('pressing pass again keeps pass mode on', passSel === 'pass', passSel);
+  // 게이지를 끝까지 채운 채 멈춰 둔다(느린 컴퓨터에서도 같은 결과)
+  const pingPong = (on: boolean) => page.evaluate(v => { (globalThis as unknown as { __dr: { data: { pass: { pingPong: boolean } } } }).__dr.data.pass.pingPong = v; }, on);
+  await pingPong(false);
   const down = await toScreen(220, 600);
   const up = await toScreen(220, 200);
   await page.mouse.move(down.x, down.y);
   await page.mouse.down();
   await page.mouse.move(up.x, up.y, { steps: 8 });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1300);
   await shot('2-aiming');
   await page.mouse.up();
+  const landY = await waitFor(() => page.evaluate(() => (globalThis as unknown as { __dr: { state: { balls: { side: number; bounce: number; y1: number }[] } } }).__dr.state.balls.find(b => b.side === 0 && b.bounce === 0)?.y1 ?? null), 2000, 20);
+  await pingPong(true);
+  check('a full gauge throws to the far end of the field', landY !== null && landY >= 0 && landY < 20, `y ${landY}`);
 }
 await page.waitForTimeout(250);
 await shot('3-ball-flight'); // 비행 중 캐치 영역
@@ -307,25 +313,26 @@ await page.waitForTimeout(120);
 await shot('6-catch');
 check('catch zooms in and settles back', punched > baseZoom && !!(await waitFor(async () => Math.abs((await zoomNow()) - (await resNow())) < 0.01, 3000)), `zoom ${baseZoom} → ${punched}`);
 
-// 11. 실제 다이빙: 잡는 범위 바로 밖에 떨어지는 공으로 몸을 날려 받고, 받은 뒤에도 경기 속도 그대로 계속 달린다
-const dive = await page.evaluate(() => new Promise<{ dived: boolean; caught: boolean; moved: number; ms: number }>(done => {
+// 11. 실제 다이빙: 그린 경로를 달리다 앞쪽 잡는 범위 바로 밖에 떨어지는 공으로 몸을 날려 받고, 받은 뒤에도 뒷걸음 없이 경기 속도 그대로 계속 달린다
+const dive = await page.evaluate(() => new Promise<{ dived: boolean; caught: boolean; moved: number; back: number; ms: number }>(done => {
   type U = { id: number; x: number; y: number; hp: number; side: number; card: string; route: unknown[]; cdTicks: number };
   const c = (globalThis as unknown as { __dr: { state: { units: U[]; buildings: { rangePx: number }[]; balls: unknown[]; nextId: number; elixir: number[] }; on(fn: (e: { type: string; unitId?: number; dive?: boolean }) => void): void } }).__dr, s = c.state;
   s.units = s.units.filter(u => u.side === 0).slice(0, 1);
   for (const b of s.buildings) b.rangePx = 1; // 맞아 죽지 않게
   s.elixir[1] = 0; // 그 사이 AI가 선수를 놓아 공을 가로채지 않게
   const u = s.units[0];
-  Object.assign(u, { card: 'receiver', mode: 'atk', x: 200, y: 420, route: [{ x: 200, y: 200 }], hp: 1e6, maxHp: 1e6 });
-  s.balls = [{ id: s.nextId++, side: 0, x0: 220, y0: 690, x1: 245, y1: 370, t: 0, T: 16, bounce: 0, qbY: 690 }];
-  let dived = false, at = 0, y = 0;
+  Object.assign(u, { card: 'receiver', mode: 'atk', x: 200, y: 420, route: Array.from({ length: 20 }, (_, i) => ({ x: 200, y: 408 - i * 12 })), hp: 1e6, maxHp: 1e6 });
+  s.balls = [{ id: s.nextId++, side: 0, x0: 220, y0: 690, x1: 205, y1: 330, t: 0, T: 16, bounce: 0, qbY: 690 }];
+  let dived = false, at = 0, y = 0, back = 0;
+  const watch = (): void => { back = Math.max(back, u.y - y); if (performance.now() - at < 600) requestAnimationFrame(watch); };
   c.on(e => {
     if (e.type === 'dive' && e.unitId === u.id) dived = true;
-    if (e.type === 'caught' && e.unitId === u.id && !at) { at = performance.now(); y = u.y; setTimeout(() => done({ dived, caught: !!e.dive, moved: y - u.y, ms: performance.now() - at }), 600); }
+    if (e.type === 'caught' && e.unitId === u.id && !at) { at = performance.now(); y = u.y; watch(); setTimeout(() => done({ dived, caught: !!e.dive, moved: y - u.y, back, ms: performance.now() - at }), 600); }
   });
-  setTimeout(() => done({ dived, caught: false, moved: 0, ms: 0 }), 4000);
+  setTimeout(() => done({ dived, caught: false, moved: 0, back: 0, ms: 0 }), 4000);
 }));
 const speed = dive.moved / (dive.ms / 1000); // 운반 속도 66 × 0.8 ≈ 53px/s
-check('a receiver dives for a ball just out of reach and keeps running after the catch', dive.dived && dive.caught && speed > 35, JSON.stringify({ ...dive, speed: Math.round(speed) }));
+check('a receiver dives for a ball just out of reach and keeps running forward after the catch', dive.dived && dive.caught && speed > 35 && dive.back < 1, JSON.stringify({ ...dive, speed: Math.round(speed) }));
 
 // 12. 터치다운: 큰 글자가 2초 넘게 보이고, 입력을 막지 않으며, 화면 배율이 돌아온다
 await page.evaluate(() => { const s = (globalThis as unknown as { __dr: { state: { units: { carrier: boolean; route: unknown[]; y: number }[] } } }).__dr.state; Object.assign(s.units[0], { carrier: true, route: [], y: 28 }); });

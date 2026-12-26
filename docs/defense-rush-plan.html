@@ -56,7 +56,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
 <body>
 <div class="hdr">
   <h1>🏈🛡️ DEFENSE &amp; RUSH <span class="muted" style="font-weight:400;font-size:14px">(가칭) — 기획 보고서 v2 · 공격·수비 동시 진행</span></h1>
-  <div class="sub">클래시 로얄식 위·아래 진영 × 킹덤러쉬식 수비 × 미식축구식 쿼터백 패스 · 2026-12-26 개정 (밸런스 2026.12.26-d) · 이전 설계(교대 드라이브)는 <a href="archive/defense-rush-plan-v1-drive.html">보관본</a> 참고 · <a href="https://elkeipy.github.io/DefenseAndRush/" target="_blank" rel="noopener">▶ 게임 해 보기</a></div>
+  <div class="sub">클래시 로얄식 위·아래 진영 × 킹덤러쉬식 수비 × 미식축구식 쿼터백 패스 · 2026-12-26 개정 (밸런스 2026.12.26-f) · 이전 설계(교대 드라이브)는 <a href="archive/defense-rush-plan-v1-drive.html">보관본</a> 참고 · <a href="https://elkeipy.github.io/DefenseAndRush/" target="_blank" rel="noopener">▶ 게임 해 보기</a></div>
 </div>
 <div class="tabs" role="tablist" id="tabs"></div>
 
@@ -212,7 +212,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
 <!-- 5. 카드 -->
 <section class="pane" data-title="5 캐릭터·카드" id="p-cards">
   <h2>로스터 — 카드 4장 (카드 클릭)</h2>
-  <p class="muted">수치는 게임 데이터(<code>packages/data/src/cards.json</code>, 2026.12.26-d)와 같습니다. 여러 사람의 플레이테스트로 아직 다듬지 않은 값입니다. 자세한 행동은 <a href="character-behavior.md">캐릭터 행동 정리</a>에 있습니다.</p>
+  <p class="muted">수치는 게임 데이터(<code>packages/data/src/cards.json</code>, 2026.12.26-f)와 같습니다. 여러 사람의 플레이테스트로 아직 다듬지 않은 값입니다. 자세한 행동은 <a href="character-behavior.md">캐릭터 행동 정리</a>에 있습니다.</p>
   <div class="grid g4" id="card-grid"></div>
   <div class="card detail" id="card-detail" style="margin-top:10px"></div>
   <h3 style="margin-top:14px">고정 건물 (양쪽 동일)</h3>
@@ -278,9 +278,9 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   </div>
   <div class="grid g4" id="budget"></div>
   <h2 style="margin-top:18px">점수 계산기</h2>
-  <p class="muted">패스 거리 점수는 쿼터백부터, 전진 점수는 <b>가운데선을 넘은 뒤부터만</b> 셉니다. 최대 비거리 약 86야드.</p>
+  <p class="muted">패스 거리 점수는 쿼터백부터, 전진 점수는 <b>가운데선을 넘은 뒤부터만</b> 셉니다. 게이지를 가득 채우면 상대 쪽 끝(약 96야드)까지 날아갑니다.</p>
   <div class="row">
-    <label>패스 거리 <input type="range" id="s-py" min="0" max="86" value="45"> <b id="s-py-v"></b></label>
+    <label>패스 거리 <input type="range" id="s-py" min="0" max="96" value="45"> <b id="s-py-v"></b></label>
     <label>가운데선 넘은 전진 <input type="range" id="s-ry" min="0" max="50" value="12"> <b id="s-ry-v"></b></label>
     <label class="chk"><input type="checkbox" id="s-td"> 터치다운</label>
     <label class="chk"><input type="checkbox" id="s-fin"> 마지막 30초</label>
@@ -295,7 +295,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
     <tr><td>방어탑 파괴</td><td>+15</td><td>—</td><td>미적용</td></tr>
     <tr><td>본진 파괴</td><td>즉시 승리</td><td>—</td><td>—</td></tr>
   </table>
-  <div class="note warn">마지막 30초에 45야드 패스를 잡으면 한 번에 +59점, 터치다운까지 하면 +40점이 더해집니다. 방어탑(+15)보다 훨씬 큽니다. 의도한 "역전의 찬스"이며, 보통 AI끼리 200판을 돌리면 패스로 역전된 판이 22.7%로 목표(15~30%) 안입니다. 점수 비중은 패스 58.6% · 전진 37.0% · 타워 2.8% · 터치다운 1.5%. 사람 기준 크기는 플레이테스트로 정해야 합니다.</div>
+  <div class="note warn">마지막 30초에 45야드 패스를 잡으면 한 번에 +59점, 터치다운까지 하면 +40점이 더해집니다. 방어탑(+15)보다 훨씬 큽니다. 의도한 "역전의 찬스"이며, 보통 AI끼리 200판을 돌리면 패스로 역전된 판이 23.6%로 목표(15~30%) 안입니다. 점수 비중은 패스 58.0% · 전진 37.6% · 타워 3.0% · 터치다운 1.4%. 사람 기준 크기는 플레이테스트로 정해야 합니다.</div>
 </section>
 
 <!-- 8. 타임라인 -->
@@ -327,8 +327,8 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
       <table>
         <tr><th>난이도</th><th>특징</th><th>승률</th></tr>
         <tr><td>보통</td><td>아무 줄에나 놓고 조준이 부정확</td><td>기준</td></tr>
-        <tr><td>어려움</td><td>수비가 적은 줄로 공격, 비어 있는 선수에게 정확히 패스</td><td>보통 상대 93.0%</td></tr>
-        <tr><td>매우 어려움</td><td>상대 패스를 가로채고, 위험을 피해 달림</td><td>어려움 상대 90.0%<br>보통 상대 99.5%</td></tr>
+        <tr><td>어려움</td><td>수비가 적은 줄로 공격, 비어 있는 선수에게 정확히 패스</td><td>보통 상대 91.5%</td></tr>
+        <tr><td>매우 어려움</td><td>상대 패스를 가로채고, 위험을 피해 달림</td><td>어려움 상대 86.0%<br>보통 상대 97.5%</td></tr>
       </table>
       <p class="muted">엘릭서와 규칙은 사람과 같습니다.</p></div>
   </div>
@@ -340,7 +340,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   <details><summary>지금까지 확인한 것 / 아직 모르는 것</summary>
     <ul style="padding-left:20px">
       <li>✅ 규칙은 자동 테스트로, 화면 조작은 실제 브라우저를 움직이는 스모크로 확인</li>
-      <li>✅ 봇 대결로 밸런스 측정: 보통끼리 승률 51.5 / 48.5%, 패스로 역전된 판 22.7%, 캐치율 약 42%, 가로채기 약 21%</li>
+      <li>✅ 봇 대결로 밸런스 측정: 보통끼리 승률 50.5 / 49.0%, 패스로 역전된 판 23.6%, 캐치율 약 40%, 가로채기 약 21%</li>
       <li>✅ 개발 중 직접 해 보며 패스 조작, 패스 간격, 난이도, 연출을 고침</li>
       <li>❓ <b>여러 사람의 플레이테스트 기록 없음.</b> 사람 기준 캐치 성공률, 조준 난이도, 엘릭서 분배 고민은 더 확인해야 함</li>
       <li>❓ 실제 휴대폰에서의 프레임 속도는 재지 않음</li>
@@ -392,8 +392,8 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   <h3 style="margin-top:14px">성공 지표 (가설)</h3>
   <div class="grid g4">
     <div class="card"><div class="muted">"한 번 더" 비율</div><div class="kpi">&gt; 60%</div></div>
-    <div class="card"><div class="muted">패스 캐치 성공률 (사람)</div><div class="kpi">30~50%</div><div class="muted">어렵지만 해볼 만한 수준 · 보통 봇 약 42%, 사람은 미측정</div></div>
-    <div class="card"><div class="muted">패스로 역전된 판 비율</div><div class="kpi">15~30%</div><div class="muted">너무 높으면 앞 2분이 무의미 · 보통 봇 측정 22.7%</div></div>
+    <div class="card"><div class="muted">패스 캐치 성공률 (사람)</div><div class="kpi">30~50%</div><div class="muted">어렵지만 해볼 만한 수준 · 보통 봇 약 40%, 사람은 미측정</div></div>
+    <div class="card"><div class="muted">패스로 역전된 판 비율</div><div class="kpi">15~30%</div><div class="muted">너무 높으면 앞 2분이 무의미 · 보통 봇 측정 23.6%</div></div>
     <div class="card"><div class="muted">매치 완주율</div><div class="kpi">&gt; 85%</div></div>
   </div>
 </section>
@@ -540,7 +540,7 @@ $('proto-reload').onclick=()=>{$('proto').srcdoc='';loadProto()};
 (function(){
   const R=[
    {r:'모바일에서 카드 배치·수비수 탭·패스 조준이 한 화면에서 겹쳐 조작이 버거움',s:'med',m:'패스 버튼을 켜야만 조준되게 분리(적용 완료). 휴대폰에서 여러 사람이 해 보고 확인'},
-   {r:'막판 패스 한 번(×2, ×1.3)이 3분 동안의 플레이를 무의미하게 만듦',s:'high',m:'봇 시뮬 측정값 22.7%로 목표 15~30% 안(보통끼리). 사람 플레이테스트 뒤 배율·패스 점수 조정'},
+   {r:'막판 패스 한 번(×2, ×1.3)이 3분 동안의 플레이를 무의미하게 만듦',s:'high',m:'봇 시뮬 측정값 23.6%로 목표 15~30% 안(보통끼리). 사람 플레이테스트 뒤 배율·패스 점수 조정'},
    {r:'가로채기가 실력보다 운으로 느껴짐',s:'med',m:'캐치 영역을 던질 때 항상 표시(적용 완료), 리시버 우선 규칙으로 예측 가능성 확보'},
    {r:'클래시 로얄과 너무 비슷해 보임',s:'high',m:'만화책 그림체와 캐치·다이빙·터치다운 연출로 구분(적용 완료). 첫 화면·튜토리얼도 패스 장면 중심으로'},
    {r:'PvP 지연이 패스 정확도를 해침',s:'med',m:'"던진 순간의 방향·게이지 값"만 서버로 보내는 입력 모델, 지연 보정 실험'},

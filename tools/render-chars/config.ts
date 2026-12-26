@@ -11,35 +11,35 @@ export interface Helmet { r: number; shell: string; stripe: string; stripes: 1 |
 /** 어깨 패드: 중심까지 거리 x, 크기 w·h·d, 높이 y. */
 export interface Pads { x: number; w: number; h: number; d: number; y: number; color: string; trim: string }
 /** beard가 null이면 수염이 없다. scale은 체형만(화면 크기는 게임의 CHAR_SCALE). */
-export interface Look { scale: [number, number, number]; skin: string; beard: string | null; helmet: Helmet; pads: Pads | null }
+export interface Look { scale: [number, number, number]; skin: string; beard: string | null; helmet: Helmet; pads: Pads }
 
-export const TEAMS: Record<0 | 1, string> = { 0: '#3b82f6', 1: '#ef4444' };
-const DARK = ['#1e3a8a', '#991b1b'];
-const WHITE = '#f8fafc', GOLD = '#fbbf24', STEEL = '#e5e7eb';
+export const TEAMS: Record<0 | 1, string> = { 0: '#1f6fe5', 1: '#e3262e' };
+const DARK = ['#16327f', '#8f1420'];
+const WHITE = '#f8fafc', GOLD = '#ffc220', STEEL = '#e5e7eb';
 
 /** 역할과 팀의 생김새. */
 export function look(role: Role, team: 0 | 1): Look {
   const c = TEAMS[team];
   switch (role) {
     case 'guard': return {
-      scale: [1, 1, 1], skin: '#b87a4b', beard: '#3b2a20',
+      scale: [1.02, 1.06, 1.02], skin: '#b87a4b', beard: '#3b2a20',
       helmet: { r: 0.235, shell: c, stripe: WHITE, stripes: 1, stripeW: 1, bars: 2, mask: STEEL },
-      pads: { x: 0.195, w: 0.23, h: 0.125, d: 0.27, y: 0.29, color: c, trim: WHITE },
+      pads: { x: 0.218, w: 0.27, h: 0.15, d: 0.29, y: 0.32, color: c, trim: WHITE },
     };
     case 'receiver': return {
-      scale: [0.86, 1.04, 0.9], skin: '#7a4a2b', beard: null,
+      scale: [0.9, 1.14, 0.92], skin: '#7a4a2b', beard: null,
       helmet: { r: 0.222, shell: WHITE, stripe: c, stripes: 1, stripeW: 3.6, bars: 1, mask: c },
-      pads: null,
+      pads: { x: 0.146, w: 0.177, h: 0.108, d: 0.205, y: 0.34, color: c, trim: WHITE },
     };
     case 'lineman': return {
       scale: [1.12, 1, 1.12], skin: '#f0b48a', beard: '#c2562d',
       helmet: { r: 0.238, shell: DARK[team], stripe: GOLD, stripes: 2, stripeW: 1, bars: 3, mask: STEEL },
-      pads: { x: 0.2, w: 0.25, h: 0.15, d: 0.3, y: 0.285, color: c, trim: GOLD },
+      pads: { x: 0.224, w: 0.295, h: 0.18, d: 0.324, y: 0.315, color: c, trim: GOLD },
     };
     case 'qb': return {
       scale: [1, 1, 1], skin: '#f0b48a', beard: null,
       helmet: { r: 0.232, shell: GOLD, stripe: c, stripes: 1, stripeW: 1.6, bars: 1, mask: STEEL },
-      pads: { x: 0.15, w: 0.16, h: 0.08, d: 0.2, y: 0.29, color: WHITE, trim: c },
+      pads: { x: 0.168, w: 0.189, h: 0.096, d: 0.216, y: 0.32, color: WHITE, trim: c },
     };
   }
 }
@@ -106,9 +106,9 @@ export const ANIMS: AnimDef[] = [
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N'] as const;
 /** 화면에 그리는 칸(배율 1 = 약 50px, 라인맨 약 62px)의 2배 남짓 */
-export const FRAME_PX = 120;
-export const ELEVATION_DEG = 50;
-/** 프레임 한 칸에 담는 세계 높이(헬멧 쓴 키 + 달리기 출렁임 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
-export const VIEW_H = 1.06;
+export const FRAME_PX = 126;
+export const ELEVATION_DEG = 36; // 낮을수록 얼굴과 몸통이 보인다
+/** 프레임 한 칸에 담는 세계 높이(헬멧 쓴 키 + 달리기 출렁임 + 먹선 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
+export const VIEW_H = 1.24;
 /** 카메라가 바라보는 높이(세계 y). 발이 프레임 아래쪽에 오게 한다. */
 export const LOOK_Y = 0.4;

@@ -3,25 +3,25 @@
 // 모델 단위 ≈ 게임 1px, 바닥 중심이 원점, 정면 +Z. 숫자는 전부 생김새다.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { ball, lathe, mat, noLine, put } from '../render-chars/body.ts';
+import { ball, lathe, noLine, put } from '../render-chars/body.ts';
 import { TEAMS } from '../render-chars/config.ts';
 import { football } from '../render-chars/gear.ts';
+import { mat, type Mat } from '../render-chars/toon.ts';
 import type { BldKind } from './config.ts';
 
-type Mat = THREE.MeshPhysicalMaterial;
 type Team = 0 | 1;
 /** 몸체: 바닥 반지름 r, 무기를 얹는 높이 mount. */
 export interface Body { obj: THREE.Group; r: number; mount: number }
 /** 무기: 포구까지 앞 거리 reach와 높이 up. */
 export interface Weapon { obj: THREE.Group; reach: number; up: number }
 
-const GOLD = '#fbbf24', WHITE = '#f8fafc', HOLE = '#0b1220';
-const gloss = (c: string): Mat => mat(c, { roughness: 0.28, clearcoat: 0.9, specularIntensity: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 0.55 });
-const metal = (): Mat => mat(GOLD, { metalness: 0.4, roughness: 0.33 });
+const GOLD = '#ffc220', WHITE = '#f8fafc', HOLE = '#0b1220';
+const gloss = (c: string): Mat => mat(c, { shiny: true });
+const metal = (): Mat => gloss(GOLD);
 const steel = (): Mat => gloss('#475569');
-const stone = (): Mat => mat('#b9b6c9', { roughness: 0.6, clearcoat: 0.25, clearcoatRoughness: 0.4 });
-const baseStone = (): Mat => mat('#9a98b0', { roughness: 0.65 });
-const floor = (team: Team): Mat => mat(TEAMS[team], { roughness: 0.5, clearcoat: 0.4 });
+const stone = (): Mat => mat('#efe4cc');
+const baseStone = (): Mat => mat('#b8a88e');
+const floor = (team: Team): Mat => mat(TEAMS[team]);
 
 const box = (w: number, h: number, d: number, r: number, m: Mat): THREE.Mesh => new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, r), m);
 const disc = (r: number, h: number, m: Mat): THREE.Mesh => new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40), m);
@@ -62,7 +62,7 @@ export const BODY: Record<BldKind, (team: Team) => Body> = {
   card: team => { // 나무 받침
     const obj = new THREE.Group(), r = 15.6;
     obj.add(lathe([[0, 0], [r, 0], [r + 0.4, 2], [r, 4], [0, 4]], baseStone()));
-    obj.add(lathe([[0, 3.5], [r * 0.94, 3.5], [r * 0.9, 7], [r * 0.97, 9], [r * 0.9, 10.5], [0, 10.5]], mat('#c98a4b', { roughness: 0.6, clearcoat: 0.3 })));
+    obj.add(lathe([[0, 3.5], [r * 0.94, 3.5], [r * 0.9, 7], [r * 0.97, 9], [r * 0.9, 10.5], [0, 10.5]], mat('#c98a4b')));
     obj.add(put(ring(r * 0.93, 1.3, gloss(TEAMS[team])), 0, 6.5, 0));
     obj.add(noLine(put(disc(r * 0.72, 0.8, floor(team)), 0, 10.6, 0)));
     around(8, r * 0.82, (x, z) => obj.add(put(ball(1.5, 1.2, 1.5, metal()), x, 10.6, z)));
@@ -113,7 +113,7 @@ export const WEAPON: Record<BldKind, (team: Team) => Weapon> = {
     g.add(lathe([[0, 0], [5.5, 0], [4.6, 4], [0, 4]], steel()));
     bow.rotation.x = -0.12;
     g.add(put(bow, 0, 7, 0));
-    bow.add(box(6, 4, 24, 1.6, mat('#b5713a', { roughness: 0.55, clearcoat: 0.35 })));
+    bow.add(box(6, 4, 24, 1.6, mat('#b5713a')));
     const arc = new THREE.Mesh(new THREE.TorusGeometry(12.5, 1.9, 12, 32, Math.PI * 0.86), gloss(TEAMS[team]));
     arc.rotation.set(Math.PI / 2, 0, Math.PI * 0.07);
     arc.scale.set(1, 0.55, 1);

@@ -13,8 +13,7 @@
 | `sports/red_N.png` (N=1..10) | `PNG/Red/characterRed (N).png` |
 | `sports/ball.png` | `PNG/Equipment/ball_football.png` |
 | `sports/helmet.png` | `PNG/Equipment/helmet_white1.png` |
-| `td/grass.png` | `PNG/Default size/towerDefense_tile024.png` |
-| `td/base_king.png` | `towerDefense_tile181.png` |
+| `td/base_king.png` | `PNG/Default size/towerDefense_tile181.png` |
 | `td/base_tower.png` | `towerDefense_tile180.png` |
 | `td/base_card.png` | `towerDefense_tile182.png` |
 | `td/head_king.png` | `towerDefense_tile203.png` |

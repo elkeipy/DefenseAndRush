@@ -6,7 +6,7 @@ import manifest from '../src/bldgs.manifest.json' with { type: 'json' };
 
 const PUB = join(import.meta.dirname, '..', 'public', 'assets');
 const MAX_SIDE = 2048, MAX_PNG_BYTES = 1.5 * 1024 * 1024, MAX_GPU_BYTES = 16 * 1024 * 1024;
-const LIMIT = { king: 40, tower: 34, card: 28 } as const; // 스펙: 건물 좌표 → 무기 꼭대기(게임 px)
+const LIMIT = { king: 41, tower: 37, card: 28 } as const; // 스펙: 건물 좌표 → 무기 꼭대기(게임 px)
 const KINDS = ['king', 'tower', 'card'] as const;
 
 type Pt = { x: number; y: number };
@@ -43,7 +43,7 @@ describe('bldgs manifest', () => {
     }
   });
 
-  it('높이 한도: topPx ≤ { king: 40, tower: 34, card: 28 }', () => {
+  it('높이 한도: topPx ≤ { king: 41, tower: 37, card: 28 }', () => {
     for (const k of KINDS) {
       expect(m.kinds[k].topPx, k).toBeGreaterThan(0);
       expect(m.kinds[k].topPx, k).toBeLessThanOrEqual(LIMIT[k]);

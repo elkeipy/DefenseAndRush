@@ -20,6 +20,12 @@ describe('dirFrame', () => {
 });
 
 describe('frameIndex', () => {
+  it('running steps through every drawing, about thirty a second (no held frames)', () => {
+    const { run } = CHAR.anims, seen = new Set<number>();
+    for (let ms = 0; ms < (run.frames / run.fps) * 1000; ms += 1000 / 60) seen.add(frameIndex('run', 0, 0, ms));
+    expect(seen.size).toBe(run.frames);
+    expect(run.fps).toBeGreaterThanOrEqual(30);
+  });
   const anims: CharAnim[] = ['idle', 'run', 'attack', 'die', 'catch', 'dive', 'carry', 'throw', 'cheer'];
   it('stays inside the direction block for any time', () => {
     for (const a of anims) for (let d = 0; d < 5; d++) for (const t of [-100, 0, 37, 999, 10000]) {

@@ -9,4 +9,6 @@ export const DIRS = 16;
 export const COLS = 8;
 /** 몸체 바닥 지름 = 시뮬 지름 × 이 값. */
 export const BLD_FILL = 1.1;
-export const LIMIT: Record<BldKind, number> = { king: 40, tower: 34, card: 28 };
+/** 선수(36°)보다 조금 위에서 본다: 포탑 윗면과 무기가 보이고 키가 낮게 나온다. */
+export const ELEVATION_DEG = 46;
+export const LIMIT: Record<BldKind, number> = { king: 41, tower: 37, card: 28 };

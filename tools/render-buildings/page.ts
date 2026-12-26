@@ -2,7 +2,8 @@
 // 브라우저 쪽 건물 렌더러: 도형으로 만든 몸체와 무기(turret.ts)를 선수와 같은 빛·카메라로 찍는다. 무기는 16방향.
 // render-buildings.ts(Node)가 이 페이지를 열고 window.renderBuildings(...)를 부른다.
 import * as THREE from 'three';
-import { lights, outline, sky } from '../render-chars/body.ts';
+import { lights, outline } from '../render-chars/body.ts';
+import { contour } from '../render-chars/toon.ts';
 import type { BldKind } from './config.ts';
 import { BODY, WEAPON } from './turret.ts';
 
@@ -19,7 +20,8 @@ export interface KindRes {
 const N = 260; // 그리는 칸(그림 px). 건물 중심이 가운데. 다 그린 뒤 빈 가장자리를 자른다
 const SS = 3; // 이 배로 크게 그린 뒤 줄인다
 const PAD = 2; // 그림 가장자리 여백(px)
-const LINE_PX = 0.8; // 외곽선 두께(게임 px)
+const LINE_PX = 0.95; // 부위마다 두르는 안쪽 선 두께(게임 px)
+const CONTOUR = 2.4; // 실루엣 바깥 먹선 두께(그림 px)
 const FAINT = 8; // 거의 투명한 가장자리는 높이에 넣지 않는다
 
 async function loadImage(src: string): Promise<HTMLImageElement> { const img = new Image(); img.src = src; await img.decode(); return img; }
@@ -42,7 +44,6 @@ function renderBuildings(req: BldReq): Record<BldKind, KindRes> {
   renderer.setSize(N * SS, N * SS, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const environment = new THREE.PMREMGenerator(renderer).fromScene(sky(), 0.02).texture;
   const half = N / req.res / 2 / req.unitPx, el = (req.elevationDeg * Math.PI) / 180;
   const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 100);
   cam.position.set(0, Math.sin(el) * 20, Math.cos(el) * 20);
@@ -54,14 +55,12 @@ function renderBuildings(req: BldReq): Record<BldKind, KindRes> {
     obj.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.Material).side !== THREE.BackSide) o.castShadow = o.receiveShadow = true; });
     obj.scale.setScalar(scale / req.unitPx);
     const scene = new THREE.Scene();
-    scene.environment = environment;
     lights(scene);
     scene.add(obj);
     return () => {
       renderer.render(scene, cam);
       const [c, g] = canvas(N, N);
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(renderer.domElement, 0, 0, N, N);
+      contour(renderer.domElement, g, N, CONTOUR);
       return c;
     };
   };

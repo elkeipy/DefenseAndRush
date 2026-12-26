@@ -34,8 +34,6 @@ export const ASSETS: AssetDef[] = [
   // 공은 세로로 긴 그림(14×16)이라 위쪽 기준 그대로 쓴다.
   { key: 'ball', file: 'sports/ball.png' },
   { key: 'helmet', file: 'sports/helmet.png' },
-  // 단색 잔디 한 칸(TD tile024). 스포츠 팩 잔디 시트는 경기장 선이 그려져 있어 쓰지 않는다.
-  { key: 'grass', file: 'td/grass.png' },
   { key: 'base_king', file: 'td/base_king.png' }, // TD tile181 팔각 받침
   { key: 'base_tower', file: 'td/base_tower.png' }, // TD tile180 사각 받침
   { key: 'base_card', file: 'td/base_card.png' }, // TD tile182 모서리 깎은 받침
@@ -49,7 +47,6 @@ export const ASSETS: AssetDef[] = [
 export const LOOK = {
   ball: 'ball',
   helmet: 'helmet',
-  grass: 'grass',
   base: { king: 'base_king', tower: 'base_tower', card: 'base_card' },
   // 팩에 파랑·빨강 포탑 머리가 따로 없다. 회색 머리를 양쪽에 쓰고 편 색은 tint로 입힌다(SIDE_TINT).
   head: {

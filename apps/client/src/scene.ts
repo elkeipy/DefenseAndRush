@@ -1,4 +1,4 @@
-// 세로 필드 렌더링. 잔디·그림(SpriteLayer)·오버레이(Graphics) 층으로 나눠 그린다.
+// 세로 필드 렌더링. 바탕(field.ts)·그림(SpriteLayer)·오버레이(Graphics) 층으로 나눠 그린다.
 // 그림이 없는(로딩 실패) 대상은 예전 도형으로 대신 그린다.
 import Phaser from 'phaser';
 import type { UnitCard } from '@dr/data';
@@ -12,6 +12,7 @@ import { BLD, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
 import { BALL_SHEET, ballPose, ballTrail, flightHeight } from './ball.ts';
 import { UNIT_SIZE, markerPoints, type RoleKind } from './look.ts';
+import { FIELD_KEY, FIELD_RES, fieldCanvas } from './field.ts';
 import { DEPTH, SpriteLayer } from './sprites.ts';
 import { Fx } from './fx.ts';
 import { FrameGuard, pickRes } from './view.ts';
@@ -22,7 +23,6 @@ const GUIDE_STEPS = 24; // 수치 아님: 가이드 포물선 분할 수
 const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
 
 const PASS_HINT_DY = 24; // 수치 아님: 패스 모드 안내 문구 위치(가운데선 아래)
-const GRASS_TINT = 0xb8ccb8; // 수치 아님: 밝은 잔디를 눌러 오버레이가 잘 보이게 하는 색조
 const ROUTE_GAP_PX = 12; // 수치 아님: 경로를 그릴 때 점을 남기는 최소 간격
 const DASH_PX = 6; // 수치 아님: 점선 칸 길이
 const QB_RING_PX = 12; // 수치 아님: 상대 QB 패스 기회 고리 반지름(발밑)
@@ -32,7 +32,6 @@ const MARK_SCALE = 1.8 * UNIT_SIZE; // 수치 아님: 발밑 역할 표식 반�
 const BAR_W = 16; // 수치 아님: 선수 체력 바 폭
 const MARK_ALPHA = 0.7; // 수치 아님: 표식 채움 투명도
 const COLORS = {
-  grass: 0x2f9e57, stripe: 0x000000,
   me: 0x3b82f6, foe: 0xef4444,
   meBld: 0x2563eb, foeBld: 0xdc2626, meCard: 0x60a5fa, foeCard: 0xf87171,
   carrier: 0xfde047,
@@ -40,7 +39,7 @@ const COLORS = {
 const BLD_ICON: Record<Building['kind'], string> = { king: '👑', tower: '🗼', card: '🏹' };
 
 export class FieldScene extends Phaser.Scene {
-  /** 그림 아래: 잔디 줄무늬, 엔드존, 선, 캐치 영역, 공 그림자 */
+  /** 그림 아래: 캐치 영역, 공 그림자 */
   private under!: Phaser.GameObjects.Graphics;
   /** 그림이 없는 대상의 도형 대체 */
   private shapes!: Phaser.GameObjects.Graphics;
@@ -53,7 +52,6 @@ export class FieldScene extends Phaser.Scene {
   private want = 0;
   private guard: FrameGuard | null = null;
   private lastFrame = 0;
-  private grass: Phaser.GameObjects.TileSprite | null = null;
   private lastState: unknown = null;
   /** 리시버 경로 그리기 중: 배치 지점과 지금까지 남긴 점 */
   private routeDraw: RouteDraw | null = null;
@@ -85,13 +83,13 @@ export class FieldScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { width: W, height: H } = this.controller.data.field;
     this.sprites = new SpriteLayer(this);
     this.sfx.attach(this);
     this.fx = new Fx(this, this.sprites, name => this.sfx.play(name), () => this.res);
     this.fitRes();
     this.scale.on('resize', () => this.fitRes());
-    if (!this.sprites.missing(LOOK.grass)) this.grass = this.add.tileSprite(0, 0, W, H, LOOK.grass).setOrigin(0).setDepth(DEPTH.grass).setTint(GRASS_TINT);
+    if (this.sprites.missing(FIELD_KEY)) this.textures.addCanvas(FIELD_KEY, fieldCanvas(this.controller.data.field));
+    this.add.image(0, 0, FIELD_KEY).setOrigin(0).setScale(1 / FIELD_RES).setDepth(DEPTH.grass);
     this.under = this.add.graphics().setDepth(DEPTH.under);
     this.shapes = this.add.graphics().setDepth(DEPTH.shapes);
     this.g = this.add.graphics().setDepth(DEPTH.over);
@@ -305,21 +303,11 @@ export class FieldScene extends Phaser.Scene {
     if (slower) this.setRes(slower);
     const c = this.controller;
     const { data, state: s } = c;
-    const W = data.field.width, H = data.field.height, M = mid(data);
     const g = this.g, ug = this.under, sg = this.shapes;
     g.clear(); ug.clear(); sg.clear();
     this.used = 0;
     if (s !== this.lastState) { this.sprites.clear(); this.fx.clear(); this.lastState = s; } // 다시 하기: state 객체가 바뀜
     this.fx.onSync(this.sprites.sync(c, this.time.now));
-
-    // 필드: 잔디(그림 또는 단색) + 깎은 줄무늬 + 엔드존 + 야드선 + 가운데선
-    if (!this.grass) ug.fillStyle(COLORS.grass, 1).fillRect(0, 0, W, H);
-    for (let i = 1; i < 10; i += 2) ug.fillStyle(COLORS.stripe, 0.08).fillRect(0, i * (H / 10), W, H / 10);
-    ug.fillStyle(0x7f1d1d, 0.6).fillRect(0, 0, W, data.field.endzonePx);
-    ug.fillStyle(0x1e3a8a, 0.6).fillRect(0, H - data.field.endzonePx, W, data.field.endzonePx);
-    ug.lineStyle(2, 0xffffff, 0.45);
-    for (let i = 1; i < 10; i++) ug.lineBetween(0, i * (H / 10), W, i * (H / 10));
-    ug.lineStyle(4, 0xffffff, 1).lineBetween(0, M, W, M);
 
     // QB 표식: 내 QB는 충전되는 만큼 도는 고리, 패스 창이 열려 있으면 노란 원 강조 (헬멧 그림 아래)
     for (const side of [0, 1] as Side[]) {

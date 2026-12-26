@@ -10,14 +10,14 @@
           "bldgs/body_king_0.png",
           "bldgs/body_king_1.png"
         ],
-        "w": 112,
-        "h": 118,
+        "w": 120,
+        "h": 122,
         "anchor": {
-          "x": 56,
-          "y": 74
+          "x": 60,
+          "y": 77
         },
         "mount": {
-          "x": 56,
+          "x": 60,
           "y": 48
         }
       },
@@ -26,18 +26,18 @@
           "bldgs/weapon_king_0.png",
           "bldgs/weapon_king_1.png"
         ],
-        "framePx": 96,
+        "framePx": 102,
         "anchor": {
-          "x": 48,
-          "y": 52
+          "x": 51,
+          "y": 54
         },
         "muzzle": {
           "side": 20.271428571428572,
-          "depth": 15.52881521122614,
-          "up": 5.696934757850416
+          "depth": 14.582045381150657,
+          "up": 6.156657900468029
         }
       },
-      "topPx": 38
+      "topPx": 40.5
     },
     "tower": {
       "body": {
@@ -45,15 +45,15 @@
           "bldgs/body_tower_0.png",
           "bldgs/body_tower_1.png"
         ],
-        "w": 86,
-        "h": 94,
+        "w": 94,
+        "h": 99,
         "anchor": {
-          "x": 43,
-          "y": 60
+          "x": 47,
+          "y": 64
         },
         "mount": {
-          "x": 43,
-          "y": 38
+          "x": 47,
+          "y": 40
         }
       },
       "weapon": {
@@ -61,18 +61,18 @@
           "bldgs/weapon_tower_0.png",
           "bldgs/weapon_tower_1.png"
         ],
-        "framePx": 70,
+        "framePx": 76,
         "anchor": {
-          "x": 35,
-          "y": 47
+          "x": 38,
+          "y": 51
         },
         "muzzle": {
           "side": 13.422479866687809,
-          "depth": 10.282216114752556,
-          "up": 7.772760914968877
+          "depth": 9.655323987352773,
+          "up": 8.399996125925224
         }
       },
-      "topPx": 33.5
+      "topPx": 36.5
     },
     "card": {
       "body": {
@@ -80,15 +80,15 @@
           "bldgs/body_card_0.png",
           "bldgs/body_card_1.png"
         ],
-        "w": 70,
-        "h": 65,
+        "w": 78,
+        "h": 70,
         "anchor": {
-          "x": 35,
-          "y": 38
+          "x": 39,
+          "y": 41
         },
         "mount": {
-          "x": 35,
-          "y": 24
+          "x": 39,
+          "y": 26
         }
       },
       "weapon": {
@@ -96,18 +96,18 @@
           "bldgs/weapon_card_0.png",
           "bldgs/weapon_card_1.png"
         ],
-        "framePx": 70,
+        "framePx": 78,
         "anchor": {
-          "x": 35,
-          "y": 40
+          "x": 39,
+          "y": 43
         },
         "muzzle": {
           "side": 11.846153846153848,
-          "depth": 9.074680326178665,
-          "up": 5.710920686061178
+          "depth": 8.521409942473253,
+          "up": 6.171772445231863
         }
       },
-      "topPx": 26
+      "topPx": 28
     }
   },
   "portrait": "bldgs/portrait_card.png"

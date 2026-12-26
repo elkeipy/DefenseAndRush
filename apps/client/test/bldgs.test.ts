@@ -28,8 +28,8 @@ describe('offsets', () => {
       expect(weaponOffset(k).y).toBeLessThan(0);
     }
   });
-  it('topOffset(king) ≤ 40, 상대 킹(y=52) 꼭대기 − 체력 바 여백 6 − 바 두께 4 ≥ 0', () => {
-    expect(topOffset('king')).toBeLessThanOrEqual(40);
+  it('topOffset(king) ≤ 41, 상대 킹(y=52) 꼭대기 − 체력 바 여백 6 − 바 두께 4 ≥ 0', () => {
+    expect(topOffset('king')).toBeLessThanOrEqual(41);
     const foeKingY = data.field.height - data.field.king.y;
     expect(foeKingY).toBe(52);
     expect(foeKingY - topOffset('king') - 6 - 4).toBeGreaterThanOrEqual(0);

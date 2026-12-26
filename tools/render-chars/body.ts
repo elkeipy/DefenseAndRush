@@ -4,15 +4,16 @@
 import * as THREE from 'three';
 import { TEAMS, type Look, type Role } from './config.ts';
 import { helmet, pads } from './gear.ts';
+import { INK, mat, type Mat } from './toon.ts';
 
 const NUMBER: Record<Role, string> = { guard: '52', receiver: '81', lineman: '74', qb: '12' };
 const NUMBER_EDGE = ['#1e3a8a', '#7f1d1d'];
-const INK = '#0b1730', WHITE = '#f8fafc', GOLD = '#fbbf24';
-export const HEAD_AT = [0, 0.525, 0.005] as const; // 머리·헬멧 중심(기본 자세)
+const WHITE = '#f8fafc', GOLD = '#ffc220';
+const HEAD_AT = [0, 0.51, 0.035] as const; // 머리·헬멧 중심(기본 자세). 앞으로 내밀어 얼굴이 보이게
+const HEAD_SIZE: Record<Role, number> = { guard: 0.86, receiver: 0.94, lineman: 0.8, qb: 0.86 };
+const EYE_WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' }), PUPIL = new THREE.MeshBasicMaterial({ color: '#111111' });
 
 type V3 = [number, number, number];
-type Mat = THREE.MeshPhysicalMaterial;
-export const mat = (color: THREE.ColorRepresentation, o: THREE.MeshPhysicalMaterialParameters = {}): Mat => new THREE.MeshPhysicalMaterial({ color, roughness: 0.75, envMapIntensity: 0.45, ...o });
 export const put = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
 /** 외곽선을 두르지 않는 작은 조각(눈·번호 등). */
 export const noLine = <T extends THREE.Object3D>(o: T): T => { o.userData.noLine = true; return o; };
@@ -49,17 +50,17 @@ function leg(s: number, wide: number, team: string, pants: Mat, shoe: Mat): THRE
 function torso(role: Role, team: 0 | 1, wide: number, jersey: Mat, belt: Mat): THREE.Group {
   const g = new THREE.Group();
   const t = lathe([[0, 0.15], [0.085, 0.15], [0.105, 0.165], [0.112, 0.2], [0.12, 0.25], [0.122, 0.29], [0.1, 0.33], [0.06, 0.35], [0, 0.355]], jersey);
-  t.scale.set(wide, 1, 0.84 * wide);
+  t.scale.set(1.12 * wide, 1, 0.92 * wide);
   g.add(put(t, 0, 0, -0.02));
   const b = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.015, 8, 36), belt);
   b.rotation.x = Math.PI / 2;
   b.scale.set(wide, 0.84 * wide, 1);
   g.add(put(b, 0, 0.165, -0.02));
-  g.add(put(ball(0.02, 0.014, 0.01, mat(GOLD, { metalness: 0.6, roughness: 0.3 })), 0, 0.165, 0.075 * wide)); // 버클
+  g.add(put(ball(0.02, 0.014, 0.01, mat(GOLD, { shiny: true })), 0, 0.165, 0.075 * wide)); // 버클
   for (const turn of [0, Math.PI]) { // 앞뒤 번호
     const n = noLine(new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.114, 0.115, 20, 1, true, -0.62, 1.24),
-      new THREE.MeshPhysicalMaterial({ map: numberTexture(NUMBER[role], NUMBER_EDGE[team]), transparent: true, roughness: 0.7, envMapIntensity: 0.4 })));
-    n.scale.set(wide, 1, 0.86 * wide);
+      mat('#ffffff', { map: numberTexture(NUMBER[role], NUMBER_EDGE[team]), transparent: true })));
+    n.scale.set(1.13 * wide, 1.1, 0.95 * wide);
     n.rotation.y = turn;
     g.add(put(n, 0, 0.24, -0.02));
   }
@@ -76,9 +77,9 @@ function arm(s: number, wide: number, fat: number, jersey: Mat, trim: Mat, skin:
   g.add(put(ball(0.062 * fat, 0.058 * fat, 0.06 * fat, jersey), s * 0.012, 0, 0)); // 어깨
   seg(0.057, 0.052, 0.012, 0.075, jersey);
   seg(0.055, 0.055, 0.066, 0.08, trim);
-  seg(0.043, 0.038, 0.075, 0.135, skin);
+  seg(0.05, 0.046, 0.075, 0.135, skin);
   seg(0.043, 0.043, 0.128, 0.146, mat(WHITE)); // 손목 밴드
-  g.add(put(ball(0.05 * fat, 0.044 * fat, 0.05 * fat, glove), s * 0.172, 0, 0));
+  g.add(put(ball(0.068 * fat, 0.06 * fat, 0.066 * fat, glove), s * 0.18, 0, 0));
   g.add(put(ball(0.018, 0.018, 0.026, glove), s * 0.165, 0.004, 0.045)); // 엄지
   return put(g, s * 0.1 * wide, 0.288, -0.017);
 }
@@ -90,17 +91,19 @@ function face(look: Look, skin: Mat, stern: boolean): THREE.Group {
   const add = (o: THREE.Object3D, p: V3): void => { g.add(noLine(put(o, ...p))); };
   g.add(ball(r, r * 0.98, r * 1.02, skin));
   for (const s of [-1, 1]) {
-    const eye = ball(0.024, 0.034, 0.014, mat('#111827', { roughness: 0.2, clearcoat: 1 }));
-    add(eye, on(s * 0.33, -0.06, r));
-    eye.lookAt(...on(s * 0.33, -0.06, 2));
-    add(ball(0.008, 0.01, 0.006, new THREE.MeshBasicMaterial({ color: '#fff' })), on(s * 0.33 + 0.05, 0.02, r * 1.055));
-    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.04, 4, 8), mat(look.beard ?? '#3b2a20'));
+    const eye = ball(0.066, 0.084, 0.022, EYE_WHITE);
+    add(eye, on(s * 0.3, -0.02, r));
+    eye.lookAt(...on(s * 0.3, -0.02, 2));
+    add(ball(0.027, 0.038, 0.014, PUPIL), on(s * 0.22, -0.05, r * 1.09));
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.085, 4, 8), mat(look.beard ?? '#3b2a20'));
     brow.rotation.set(0, s * 0.34, Math.PI / 2 - s * (stern ? 0.35 : -0.08));
-    add(brow, on(s * 0.34, 0.17, r * 1.02));
+    add(brow, on(s * 0.32, 0.26, r * 1.1));
   }
-  add(ball(0.018, 0.016, 0.018, skin), on(0, -0.2, r * 1.03)); // 코
+  add(ball(0.035, 0.03, 0.04, skin), on(0, -0.24, r * 1.08)); // 코
+  g.add(put(ball(r * 0.62, r * 0.42, r * 0.5, look.beard ? mat(look.beard) : skin), 0, -r * 0.78, r * 0.55)); // 큰 턱
+  add(ball(r * 0.36, r * 0.1, r * 0.1, EYE_WHITE), [0, -r * 0.58, r * 1.03]); // 이를 드러낸 웃음
   if (look.beard) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 32, 20, Math.PI / 2 - 1.15, 2.3, Math.PI * 0.61, Math.PI * 0.3), mat(look.beard, { side: THREE.DoubleSide, roughness: 0.9 }));
+    const b = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 32, 20, Math.PI / 2 - 1.15, 2.3, Math.PI * 0.61, Math.PI * 0.3), mat(look.beard, { side: THREE.DoubleSide }));
     b.scale.set(1, 1, 1.05);
     add(b, [0, 0, 0]);
   }
@@ -108,16 +111,6 @@ function face(look: Look, skin: Mat, stern: boolean): THREE.Group {
   mouth.rotation.set(0.35, 0, Math.PI + 0.31);
   add(mouth, on(0, -0.36, r * (look.beard ? 1.09 : 1.02)));
   return g;
-}
-
-/** 장비 재질을 반들거리는 것으로 바꾼다(색은 그대로). */
-function polish(o: THREE.Object3D, roughness: number, clearcoat: number): THREE.Object3D {
-  o.traverse(m => {
-    if (!(m instanceof THREE.Mesh)) return;
-    const old = m.material as THREE.MeshStandardMaterial;
-    m.material = mat(old.color, { side: old.side, roughness, clearcoat, specularIntensity: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 0.55 });
-  });
-  return o;
 }
 
 /** 모델(기본 자세)의 원본 메시를 숨기고 새 몸을 뼈에 붙인다. */
@@ -129,7 +122,7 @@ export function dress(model: THREE.Object3D, role: Role, team: 0 | 1, look: Look
     if (!bone) throw new Error(`뼈 ${name} 없음`);
     model.add(o); model.updateMatrixWorld(true); bone.attach(o);
   };
-  const jersey = mat(TEAMS[team]), skin = mat(look.skin, { roughness: 0.6 }), dark = mat('#1f2937', { roughness: 0.5 });
+  const jersey = mat(TEAMS[team]), skin = mat(look.skin), dark = mat('#1f2937');
   const pants = mat(role === 'lineman' ? '#e8d9a8' : '#f1f5f9'), trim = mat(role === 'lineman' || role === 'qb' ? GOLD : WHITE);
   const glove = role === 'receiver' ? jersey : dark;
   for (const [s, side] of [[1, 'left'], [-1, 'right']] as const) {
@@ -137,9 +130,11 @@ export function dress(model: THREE.Object3D, role: Role, team: 0 | 1, look: Look
     wear(arm(s, wide, role === 'lineman' ? 1.18 : 1, jersey, trim, skin, glove), `arm-${side}`);
   }
   wear(torso(role, team, wide, jersey, dark), 'torso');
-  wear(put(face(look, skin, role === 'lineman'), ...HEAD_AT), 'head');
-  wear(put(polish(helmet(look.helmet), 0.28, 0.9), ...HEAD_AT), 'head');
-  if (look.pads) wear(polish(pads(look.pads), 0.5, 0.4), 'torso');
+  for (const o of [face(look, skin, role === 'lineman'), helmet(look.helmet)]) {
+    o.scale.multiplyScalar(HEAD_SIZE[role]);
+    wear(put(o, ...HEAD_AT), 'head');
+  }
+  wear(pads(look.pads), 'torso');
 }
 
 /** 보이는 메시마다 뒤집은 껍데기를 덧대 외곽선을 두른다. width: 세계 길이. */
@@ -156,33 +151,15 @@ export function outline(root: THREE.Object3D, width: number): void {
   }
 }
 
-/** 반사에 비치는 하늘: 위는 밝고 아래는 잔디색, 창 모양 빛 하나. */
-export function sky(): THREE.Scene {
-  const s = new THREE.Scene(), c = document.createElement('canvas');
-  c.width = 8; c.height = 128;
-  const g = c.getContext('2d')!, q = g.createLinearGradient(0, 0, 0, 128);
-  for (const [at, col] of [[0, '#c4dcf5'], [0.5, '#6f8fae'], [0.56, '#2c5a40'], [1, '#16351f']] as const) q.addColorStop(at, col);
-  g.fillStyle = q; g.fillRect(0, 0, 8, 128);
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 24), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide })));
-  const window = put(new THREE.Mesh(new THREE.PlaneGeometry(7, 4.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 9, 8.5), side: THREE.DoubleSide })), -6, 13, 3);
-  window.lookAt(0, 0, 0);
-  s.add(window);
-  return s;
-}
-
-/** 해(그림자)·하늘빛·뒤에서 비추는 테두리 빛. 세계 단위는 선수 키 약 0.75. */
+/** 해(그림자)와 하늘빛. 두 톤으로 갈리므로 해의 방향이 그늘 모양을 정한다. 세계 단위는 선수 키 약 0.75. */
 export function lights(scene: THREE.Scene): void {
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a5a48, 0.7));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.05);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8a890, 1.15));
+  const sun = new THREE.DirectionalLight(0xfffaf0, 2.1);
   sun.position.set(1.6, 4, 2.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.radius = 5;
+  sun.shadow.radius = 1;
   sun.shadow.normalBias = 0.02;
   Object.assign(sun.shadow.camera, { left: -0.8, right: 0.8, top: 0.9, bottom: -0.8, near: 0.1, far: 10 });
-  const rim = new THREE.DirectionalLight(0xbfe0ff, 0.7); // 뒤에서 비추는 테두리 빛
-  rim.position.set(-3, 2.5, -3);
-  scene.add(sun, rim);
+  scene.add(sun);
 }

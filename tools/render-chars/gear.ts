@@ -3,20 +3,20 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Helmet, Pads } from './config.ts';
-
-const mat = (color: string, side: THREE.Side = THREE.FrontSide): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness: 0.55, side });
+import { mat } from './toon.ts';
 
 /** 앞이 트인 껍데기 + 줄 + 귀 덮개 + 얼굴 보호대. 원점 = 헬멧 중심, 정면 +Z. */
 export function helmet({ r, shell, stripe, stripes, stripeW, bars, mask }: Helmet): THREE.Group {
   const g = new THREE.Group();
-  const open = 0.95; // 얼굴 쪽으로 트인 반각(rad)
-  g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 28, 20, Math.PI / 2 + open, 2 * Math.PI - open * 2, 0, Math.PI * 0.74), mat(shell, THREE.DoubleSide)));
-  g.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.006, 28, 12, 0, 2 * Math.PI, 0, Math.PI * 0.36), mat(shell, THREE.DoubleSide)));
+  const shine = (color: string, side: THREE.Side = THREE.FrontSide) => mat(color, { side, shiny: true });
+  const open = 1.2; // 얼굴 쪽으로 트인 반각(rad)
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 28, 20, Math.PI / 2 + open, 2 * Math.PI - open * 2, 0, Math.PI * 0.74), shine(shell, THREE.DoubleSide)));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.006, 28, 12, 0, 2 * Math.PI, 0, Math.PI * 0.36), shine(shell, THREE.DoubleSide)));
   for (let i = 0; i < stripes; i++) {
     const off = stripes === 1 ? 0 : (i ? 1 : -1) * r * 0.3;
     // 띠: 납작하고 넓은 고리(폭 stripeW). 넓을수록 두께를 줄여 볏처럼 솟지 않게 한다.
     const tube = r * (stripes === 1 ? 0.1 : 0.07) / Math.sqrt(stripeW);
-    const t = new THREE.Mesh(new THREE.TorusGeometry(Math.sqrt(r * r - off * off) * 1.012, tube, 8, 36, Math.PI * 1.02), mat(stripe));
+    const t = new THREE.Mesh(new THREE.TorusGeometry(Math.sqrt(r * r - off * off) * 1.012, tube, 8, 36, Math.PI * 1.02), shine(stripe));
     t.rotation.order = 'YXZ';
     t.rotation.set(0, Math.PI / 2, -0.35);
     t.scale.z = stripeW * Math.sqrt(stripeW);
@@ -24,22 +24,22 @@ export function helmet({ r, shell, stripe, stripes, stripeW, bars, mask }: Helme
     g.add(t);
   }
   for (const sx of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.17, r * 0.17, r * 0.1, 14), mat(stripe));
+    const e = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.17, r * 0.17, r * 0.1, 14), shine(stripe));
     e.rotation.z = Math.PI / 2;
     e.position.set(sx * r * 0.99, -r * 0.18, 0);
     g.add(e);
   }
   for (let i = 0; i < bars; i++) {
-    const b = new THREE.Mesh(new THREE.TorusGeometry(r * 1.01, r * 0.05, 6, 24, Math.PI * 0.86), mat(mask));
+    const b = new THREE.Mesh(new THREE.TorusGeometry(r * 1.01, r * 0.05, 6, 24, Math.PI * 0.86), shine(mask));
     b.rotation.set(Math.PI / 2, 0, Math.PI * 0.07);
     b.scale.y = 1.1;
-    b.position.y = -r * (0.3 + i * 0.2);
+    b.position.y = -r * (0.5 + i * 0.2);
     g.add(b);
   }
   if (bars > 1) for (const a of bars > 2 ? [-0.35, 0, 0.35] : [0]) {
     const h = r * 0.2 * (bars - 1);
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.045, r * 0.045, h, 6), mat(mask));
-    b.position.set(Math.sin(a) * r * 1.01, -r * 0.3 - h / 2, Math.cos(a) * r * 1.11);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.045, r * 0.045, h, 6), shine(mask));
+    b.position.set(Math.sin(a) * r * 1.01, -r * 0.5 - h / 2, Math.cos(a) * r * 1.11);
     g.add(b);
   }
   g.scale.set(1, 1.02, 1.06);

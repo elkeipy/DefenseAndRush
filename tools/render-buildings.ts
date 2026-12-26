@@ -9,8 +9,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { chromium } from 'playwright-core';
 import { gameData } from '@dr/data';
 import { servePath, staleOutputs } from './render-chars/serve.ts';
-import { ELEVATION_DEG } from './render-chars/config.ts';
-import { BLD_FILL, COLS, DIRS, KINDS, LIMIT, RES, type BldKind } from './render-buildings/config.ts';
+import { BLD_FILL, COLS, DIRS, ELEVATION_DEG, KINDS, LIMIT, RES, type BldKind } from './render-buildings/config.ts';
 import type { BldReq, KindRes } from './render-buildings/page.ts';
 import { CHAR } from '../apps/client/src/chars.ts';
 

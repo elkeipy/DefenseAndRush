@@ -63,12 +63,16 @@ export const MAX_LIVE = 200; // 수치 아님: 동시에 살아 있는 효과 �
 const FIRE = [0xff7a1a, 0xffd23f, 0xffffff] as const; // 수치 아님: 불덩이 바깥·가운데·심 색
 const SMOKE_COLOR = 0xe5e7eb; // 수치 아님: 연기 색(어두우면 잔디에 묻힌다)
 const DUST_COLOR = 0xe7d3a1; // 수치 아님: 흙먼지 색
+const INK = 0x120d0b, INK_CSS = '#120d0b'; // 수치 아님: 만화 먹선 색
+const PUFF_LINE = 2; // 수치 아님: 연기·먼지 덩이의 먹선 굵기
+const TEXT_LINE = [5, 8] as const; // 수치 아님: 글자 먹선 굵기 [작은 글자, 큰 글자(20px 넘음)]
+const POW = { points: 14, inner: 0.62, layers: [[66, INK], [60, 0xe3262e], [44, 0xffc220]], inMs: 180, holdMs: 680, outMs: 200 } as const; // 수치 아님: 캐치 별 폭발 [바깥 반지름, 색](먹선·빨강·노랑)과 시간
 const TEXT_COLOR = ['#fde047', '#fca5a5'] as const; // 수치 아님: 사건 글자 색 [나, 상대]
 
 const FADE = { value: 0, ease: 'Cubic.easeIn' }; // 밝게 유지되다가 끝에서 꺼진다
 
 type Pt = { x: number; y: number };
-type Obj = Phaser.GameObjects.Image | Phaser.GameObjects.Text | Phaser.GameObjects.Rectangle | Phaser.GameObjects.Arc;
+type Obj = Phaser.GameObjects.Star | Phaser.GameObjects.Image | Phaser.GameObjects.Text | Phaser.GameObjects.Rectangle | Phaser.GameObjects.Arc;
 
 export class Fx {
   private readonly scene: Phaser.Scene;
@@ -148,7 +152,7 @@ export class Fx {
     }
     for (const p of r.landings) this.dust(p, 5, 12); // 수치 아님: 착지 먼지 크기·퍼짐
     for (const p of r.spawned) this.dust(p, 6, 18); // 수치 아님: 배치 먼지 크기·퍼짐
-    for (const p of r.trail) this.blob(p, DUST_COLOR, 3, 0.6, 1.6, DUST_MS, 0.6); // 수치 아님: 발밑 먼지 크기
+    for (const p of r.trail) this.blob(p, DUST_COLOR, 3, 0.6, 1.6, DUST_MS, 0.6, p, UNDER_UNIT); // 수치 아님: 발밑 먼지 크기
   }
 
   clear(): void {
@@ -250,10 +254,21 @@ export class Fx {
     const at = { x: p.x, y: p.y - CHEST_PX }, col = CATCH_COLOR[side], k = side === 0 ? 1 : 0.5;
     this.blob(at, col, 52 * k, 0.3, 1, CATCH_MS, 0.7, at, UNDER_UNIT); // 빛은 선수 뒤에 깔아 받는 동작이 보이게 한다. 수치 아님: 빛 번짐 크기
     this.blob(at, 0xffffff, 30 * k, 0.5, 1, CATCH_MS * 0.4, 0.95, at, UNDER_UNIT); // 수치 아님: 순간 번쩍이는 흰 빛
+    this.pow(at, k);
     const n = Math.round(18 * k); // 수치 아님: 빛줄기 수
     for (let i = 0; i < n; i++) this.streak(at, (2 * Math.PI * i) / n, 14, (i % 2 ? 62 : 88) * k, 26 * k, 4 * k, i % 2 ? 0xffffff : col, CATCH_MS); // 수치 아님: 길고 짧은 빛줄기 교대
     this.ring(at, 0xffffff, 60 * k, 3, CATCH_MS * 0.7); // 수치 아님: 흰 고리
     this.ring(at, col, 95 * k, 5 * k, CATCH_MS, side === 0 ? 70 : 0); // 수치 아님: 뒤따르는 색 고리
+  }
+
+  /** 만화의 "퍽!" 별: 선수 뒤에서 튀어나왔다 사라진다. */
+  private pow(p: Pt, k: number): void {
+    for (const [r, color] of POW.layers) {
+      if (this.full()) return;
+      const o = this.track(this.scene.add.star(p.x, p.y, POW.points, r * k * POW.inner, r * k, color).setDepth(UNDER_UNIT).setScale(0.2)); // 수치 아님: 처음 크기
+      this.scene.tweens.add({ targets: o, scale: 1, angle: 12, duration: POW.inMs, ease: 'Back.easeOut' }); // 수치 아님: 살짝 돌며 커진다
+      this.scene.tweens.add({ targets: o, alpha: 0, delay: POW.holdMs, duration: POW.outMs, onComplete: () => this.done(o) });
+    }
   }
 
   /** 캐치 글자: 튀어나오듯 커졌다가 떠오르며 사라진다. */
@@ -295,6 +310,7 @@ export class Fx {
   private blob(p: Pt, color: number, r: number, s0: number, s1: number, ms: number, alpha: number, to: Pt = p, depth: number = DEPTH.fx): void {
     if (this.full()) return;
     const o = this.track(this.scene.add.circle(p.x, p.y, r, color, alpha).setScale(s0).setDepth(depth));
+    if (color === DUST_COLOR || color === SMOKE_COLOR) o.setFillStyle(color, 1).setStrokeStyle(PUFF_LINE, INK); // 연기·먼지는 먹선 두른 뭉게구름
     this.scene.tweens.add({ targets: o, x: to.x, y: to.y, scale: s1, alpha: FADE, duration: ms, ease: 'Cubic.easeOut', onComplete: () => this.done(o) });
   }
 
@@ -310,9 +326,9 @@ export class Fx {
     for (const [dx, dy] of [[-0.6, -0.7], [0.6, -0.9], [0, -1.6]]) this.blob(p, SMOKE_COLOR, r, 0.4, 1, ms, 0.6, { x: p.x + dx * r, y: p.y + dy * r }); // 수치 아님: 덩이 방향·투명도
   }
 
-  /** 흙먼지: 좌우로 낮게 퍼진다. */
+  /** 흙먼지: 좌우로 낮게 퍼진다. 선수 뒤에 깔아 발을 가리지 않는다. */
   private dust(p: Pt, r: number, spread: number): void {
-    for (const k of [-1, -0.4, 0.4, 1]) this.blob(p, DUST_COLOR, r, 0.5, 1.1, DUST_MS, 0.7, { x: p.x + k * spread, y: p.y - (1 - Math.abs(k)) * r }); // 수치 아님: 퍼지는 모양
+    for (const k of [-1, -0.4, 0.4, 1]) this.blob(p, DUST_COLOR, r, 0.5, 1.1, DUST_MS, 0.7, { x: p.x + k * spread, y: p.y - (1 - Math.abs(k)) * r }, UNDER_UNIT); // 수치 아님: 퍼지는 모양
   }
 
   /** 사라진 유닛 그림이 돌며 줄고 흐려진다(anim.fallOut의 끝값까지). */
@@ -355,7 +371,7 @@ export class Fx {
   private label(p: Pt, s: string, side: 0 | 1, px: number, color: string = TEXT_COLOR[side]): Phaser.GameObjects.Text | null {
     if (this.full()) return null;
     return this.track(this.scene.add.text(p.x, p.y, s, {
-      fontFamily: 'sans-serif', fontSize: `${px}px`, fontStyle: 'bold', color, stroke: '#000', strokeThickness: 3, resolution: this.res(), // 수치 아님: 외곽선 굵기
+      fontFamily: "'Arial Black', 'Malgun Gothic', sans-serif", fontSize: `${px}px`, fontStyle: 'italic 900', color, stroke: INK_CSS, strokeThickness: TEXT_LINE[px > 20 ? 1 : 0], resolution: this.res(), // 수치 아님: 큰 글자 기준
     }).setOrigin(0.5).setDepth(DEPTH.text));
   }
 

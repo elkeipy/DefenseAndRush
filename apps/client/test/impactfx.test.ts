@@ -21,7 +21,7 @@ function stub(key: string): Stub {
   return o as unknown as Stub;
 }
 function setup(units: unknown[], buildings: unknown[] = [], finish = true, res = 1) {
-  const images: Stub[] = [], texts: string[] = [], rects: Stub[] = [], circles: Stub[] = [], cam: Call[] = [], slow: number[][] = [];
+  const images: Stub[] = [], texts: string[] = [], rects: Stub[] = [], circles: Stub[] = [], stars: Stub[] = [], cam: Call[] = [], slow: number[][] = [];
   const main = new Proxy({}, { get: (_t, p: string) => (...a: unknown[]) => { cam.push([p, ...a]); } });
   const scene = {
     time: { now: 1000 }, textures: { exists: () => true },
@@ -29,7 +29,7 @@ function setup(units: unknown[], buildings: unknown[] = [], finish = true, res =
       image: (_x: number, _y: number, key: string) => { const s = stub(key); images.push(s); return s; },
       text: (_x: number, _y: number, s: string) => { texts.push(s); return stub('text'); },
       rectangle: () => { const s = stub('rect'); rects.push(s); return s; },
-      circle: () => { const s = stub('circle'); circles.push(s); return s; },
+      star: () => { const s = stub('star'); stars.push(s); return s; }, circle: () => { const s = stub('circle'); circles.push(s); return s; },
     },
     tweens: { add: (cfg: { onComplete?: () => void }) => { if (finish) cfg.onComplete?.(); }, killTweensOf: () => {} },
     cameras: { main },
@@ -40,7 +40,7 @@ function setup(units: unknown[], buildings: unknown[] = [], finish = true, res =
   } as unknown as MatchController;
   const sprites = new SpriteLayer(scene as never), fx = new Fx(scene as never, sprites, () => {}, () => res);
   sprites.sync(c, 0); sprites.sync(c, 1000);
-  return { scene, images, texts, rects, circles, cam, slow, c, sprites, fx };
+  return { scene, images, texts, rects, circles, stars, cam, slow, c, sprites, fx };
 }
 const unit = (id: number, side: 0 | 1, x: number, y: number) => ({ id, side, card: 'receiver', x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
 const tower = { id: 9, side: 1, kind: 'tower', x: 100, y: 100, r: 18, hp: 100, maxHp: 100 };
@@ -121,6 +121,7 @@ describe('catch burst', () => {
     expect(t.cam.some(k => k[0] === 'zoomTo')).toBe(true);
     expect(t.circles.length).toBeGreaterThanOrEqual(2);
     expect(t.rects.length).toBeGreaterThanOrEqual(12);
+    expect(t.stars.length).toBe(3); // 먹선·빨강·노랑 별
     expect(t.fx.count).toBe(0);
   });
   it('an opponent catch is smaller and never slows time', () => {

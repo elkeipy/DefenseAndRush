@@ -3,9 +3,10 @@
 // render-chars.ts(Node)가 이 페이지를 열고 window.renderChars(...)를 부른다.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { dress, lights, outline, sky } from './body.ts';
+import { dress, lights, outline } from './body.ts';
 import type { AnimDef, Look, PoseKey, Role } from './config.ts';
 import { football } from './gear.ts';
+import { contour } from './toon.ts';
 import { packBest, trimBox, type Box } from './pack.ts';
 
 export interface RenderReq {
@@ -23,7 +24,8 @@ export interface RenderRes { error?: string; foot: { x: number; y: number }; fps
 
 const BASE = '/assets-src/kenney-mini-characters/';
 const BALL_AT = [-0.285, 0.29, 0.1] as const; // 공 중심(carry 첫 자세, 모델 좌표)
-const LINE = 0.0085; // 외곽선 두께(세계 길이)
+const LINE = 0.0125; // 부위마다 두르는 안쪽 선 두께(세계 길이)
+const CONTOUR = 2.7; // 실루엣 바깥 먹선 두께(그림 px)
 const SS = 3; // 이 배로 크게 그린 뒤 줄인다(계단·반짝임 줄이기)
 const GAP = 2; // 시트에서 프레임 사이 여백(옆 그림이 번져 보이지 않게)
 
@@ -78,7 +80,6 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
   renderer.setClearColor(0, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const environment = new THREE.PMREMGenerator(renderer).fromScene(sky(), 0.02).texture;
   const half = req.viewH / 2;
   const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 100);
   const el = req.elevationDeg * RAD;
@@ -135,7 +136,6 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
     root.add(model);
     model.scale.set(...look.scale);
     const scene = new THREE.Scene();
-    scene.environment = environment;
     lights(scene);
     scene.add(root);
 
@@ -153,7 +153,7 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
           mixer.setTime(Math.min(t, clip.duration - 1e-4));
           renderer.render(scene, cam);
           sctx.clearRect(0, 0, n, n);
-          sctx.drawImage(renderer.domElement, 0, 0, n, n);
+          contour(renderer.domElement, sctx, n, CONTOUR);
           const px = sctx.getImageData(0, 0, n, n), b = trimBox(px.data, n);
           if (b.x0 === 0 || b.y0 === 0 || b.x1 === n || b.y1 === n) clipped.add(`${req.role}_${team}/${a.name}/${d}`);
           if (team === 0) drawn.push({ index, px: [px], box: b });

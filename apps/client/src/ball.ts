@@ -4,8 +4,8 @@ import type { GameData } from '@dr/data';
 
 /** 시트 배치. 줄 순서: 기울기(앞쪽 끝이 화면 안쪽 −90° → 카메라 쪽 +90°) × 긴 축 회전 한 바퀴. */
 export const BALL_SHEET = { file: 'ball/spiral.png', framePx: 80, cols: 20, tilts: 25, rolls: 16 } as const;
-/** 프레임 절반 폭 ÷ 공 절반 길이(가장자리 여유). */
-export const BALL_PAD = 1.05;
+/** 프레임 절반 폭 ÷ 공 절반 길이(가장자리 먹선이 들어갈 여유). */
+export const BALL_PAD = 1.16;
 
 export const SPIN_REV = 4; // 수치 아님: 초당 회전 수. 실제(약 10)보다 느려야 회전이 보인다
 const HALF_LEN = 12; // 수치 아님: 화면에 그리는 공의 절반 길이(px)
@@ -16,7 +16,7 @@ const WOBBLE = 0.06; // 수치 아님: 나선 흔들림 크기(rad)
 const WOBBLE_REV = 2.2; // 수치 아님: 흔들림 초당 횟수
 const TUMBLE_REV = 0.75; // 수치 아님: 한 번 튈 때 앞뒤로 구르는 바퀴 수
 const TUMBLE_SKEW = 0.25; // 수치 아님: 튈 때 옆으로 비틀린 정도
-const ELEV = (50 * Math.PI) / 180; // 수치 아님: 캐릭터·건물 그림과 같은 카메라 각
+const ELEV = (50 * Math.PI) / 180; // 수치 아님: 공을 보는 각. 캐릭터(36°)보다 높여 앞뒤로 도는 모습이 잘 보이게 한다
 const TAU = 2 * Math.PI;
 
 export interface FlyingBall { x0: number; y0: number; x1: number; y1: number; t: number; T: number; bounce: number }

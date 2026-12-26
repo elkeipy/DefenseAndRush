@@ -3,6 +3,7 @@
 두 플레이어가 같은 시간에 공격과 수비를 동시에 하는 웹 디펜스 게임입니다. 세로 필드의 내 진영에 엘릭서로 유닛과 방어탑을 배치해 본진을 지키고, 수비 유닛을 탭해 공격으로 돌리며, 쿼터백 패스를 던져 역전을 노립니다(숫자 5 또는 🏈 패스 버튼으로 패스 모드를 켜고 필드를 눌러 방향을 정한 뒤 놓으면 던짐). 카드는 숫자 키 1~4로도 고를 수 있습니다(Esc 취소). 리시버는 누른 지점에 배치되고, 끌어서 선을 그리면 놓은 뒤 그 경로를 먼저 달립니다(경로 중에는 적을 무시). 방어탑은 40px 칸 중심에만 놓이고 건물과 겹칠 수 없습니다. 동시에 둘 수 있는 수는 선수 합쳐서 5명, 방어탑 2개이며 카드 버튼에 현재 수가 표시됩니다. 수비 모드 수비수는 시간이 지나면 체력이 줄어듭니다. 선수와 QB는 쿼터뷰 2등신 캐릭터(셔츠 색 = 팀)로 8방향 달리기·공격·쓰러짐·받기·다이빙 동작을 하고, 유닛 발밑 표식으로 역할을 구분합니다(육각형 수비수, 삼각형 리시버, 사각형 라인맨). 킹 타워·옆 타워·방어탑은 쿼터뷰 둥근 탑(바닥·띠 색 = 팀) 위에 헬멧 쌍포·대포·풋볼 석궁이 올라가 쏘는 쪽으로 16방향 회전합니다. 패스는 어렵지만(누르고 있다 놓아 거리 조절, 가로채기 가능) 성공하면 점수가 큽니다. 리시버는 잡는 범위 바로 밖의 공에 몸을 날려 받습니다(공이 날아가는 동안 옅은 바깥 고리). 패스 기회는 20초마다 옵니다. 시작할 때 AI 난이도(보통/어려움)를 고릅니다. 3분 안에 점수가 높거나 상대 본진을 먼저 부수면 승리합니다.
 
 - 바로 해보기(테스트용): https://elkeipy.github.io/DefenseAndRush/ — `develop`에 푸시하면 검사를 거쳐 자동으로 올라갑니다(`.github/workflows/pages.yml`)
+- 캐릭터 행동 정리: [`docs/character-behavior.md`](docs/character-behavior.md)
 - 개발 계획: [`docs/development-plan.md`](docs/development-plan.md) · 설계 스펙: [`docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md`](docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md)
 - 기획 보고서: [`docs/defense-rush-plan.html`](docs/defense-rush-plan.html)
 - 밸런스 수치와 조정 절차: [`packages/data/README.md`](packages/data/README.md)

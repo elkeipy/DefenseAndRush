@@ -30,7 +30,7 @@ function fakeScene(finish = true) {
     add: {
       image: (_x: number, _y: number, key: string) => { const s = stub(key); images.push(s); return s; },
       text: (_x: number, _y: number, s: string) => { const o = stub('text'); texts.push({ s, o }); return o; },
-      circle: () => stub('circle'),
+      star: () => stub('star'), circle: () => stub('circle'),
       rectangle: () => { const o = stub('rect'); rects.push(o); return o; },
     },
     tweens: { add: (cfg: { onComplete?: () => void }) => { if (finish) cfg.onComplete?.(); }, killTweensOf: () => {} },

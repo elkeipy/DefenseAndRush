@@ -1,4 +1,5 @@
 // 그림 표시용 순수 계산 — Phaser 없이 테스트한다.
+import type { Family } from '@dr/data';
 
 /** id → 그림 변형 번호(0..count-1). 연속 id가 한 그림에 몰리지 않게 정수 해시로 섞는다. */
 export function variantFor(id: number, count: number): number {
@@ -56,7 +57,8 @@ export function resolveTexture(key: string, exists: (k: string) => boolean): str
 /** 선수를 그리는 크기. 충돌·캐치·사거리는 시뮬 수치라 바뀌지 않는다. */
 export const UNIT_SIZE = 0.65; // 수치 아님: 화면에 보이는 크기만
 
-export type RoleKind = 'guard' | 'receiver' | 'lineman';
+/** 생김새·표식은 카드가 아니라 계열을 따른다 */
+export type RoleKind = Family;
 
 const JERSEY_N = 5; // 수치 아님: 유니폼 그림 수(변형 0~4), 리시버는 소매 없는 그림(5~9)
 const SQUARE_HALF = 0.8; // 수치 아님: 사각 표식 반폭 = r × 이 값(꼭짓점이 원보다 덜 튀어나오게)

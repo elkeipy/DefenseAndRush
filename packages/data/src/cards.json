@@ -1,18 +1,43 @@
 {
   "guard": {
-    "name": "수비수", "icon": "🛡", "cost": 3, "kind": "unit", "hp": 420, "speed": 38, "dmg": 34, "rateSec": 0.9,
+    "name": "수비수", "icon": "🛡", "cost": 3, "kind": "unit", "family": "guard", "hp": 420, "speed": 38, "defSpeed": 0, "dmg": 34, "rateSec": 0.9,
     "rangePx": 24, "aggroPx": 105, "leashPx": 140, "carrySpeedMult": 0.6, "startMode": "def", "r": 11,
-    "catchPx": 17, "catchRank": 1, "divePx": 0, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 5, "routeMaxPts": 0
+    "catchPx": 17, "catchRank": 1, "divePx": 0, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 5, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
   },
   "receiver": {
-    "name": "리시버", "icon": "🏃", "cost": 3, "kind": "unit", "hp": 170, "speed": 66, "dmg": 16, "rateSec": 0.8,
+    "name": "리시버", "icon": "🏃", "cost": 3, "kind": "unit", "family": "receiver", "hp": 170, "speed": 66, "defSpeed": 0, "dmg": 16, "rateSec": 0.8,
     "rangePx": 22, "aggroPx": 70, "leashPx": 140, "carrySpeedMult": 0.8, "startMode": "atk", "r": 9,
-    "catchPx": 24, "catchRank": 2, "divePx": 12, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 0, "routeMaxPts": 24
+    "catchPx": 24, "catchRank": 2, "divePx": 12, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 0, "routeMaxPts": 24, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
   },
   "lineman": {
-    "name": "라인맨", "icon": "🦬", "cost": 5, "kind": "unit", "hp": 950, "speed": 26, "dmg": 55, "rateSec": 1.2,
+    "name": "라인맨", "icon": "🦬", "cost": 5, "kind": "unit", "family": "lineman", "hp": 950, "speed": 26, "defSpeed": 0, "dmg": 55, "rateSec": 1.2,
     "rangePx": 26, "aggroPx": 70, "leashPx": 140, "carrySpeedMult": 0.45, "startMode": "atk", "r": 14,
-    "catchPx": 16, "catchRank": 1, "divePx": 0, "buildingDmgMult": 2, "mirrorDmgMult": 2, "defDecayPerSec": 0, "routeMaxPts": 0
+    "catchPx": 16, "catchRank": 1, "divePx": 0, "buildingDmgMult": 2, "mirrorDmgMult": 2, "defDecayPerSec": 0, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
+  },
+  "rhino": {
+    "name": "라이노", "icon": "🦏", "cost": 3, "kind": "unit", "family": "guard", "hp": 420, "speed": 30, "defSpeed": 0, "dmg": 44, "rateSec": 1,
+    "rangePx": 24, "aggroPx": 105, "leashPx": 140, "carrySpeedMult": 0.6, "startMode": "def", "r": 11,
+    "catchPx": 17, "catchRank": 1, "divePx": 0, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 5, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
+  },
+  "cheetah": {
+    "name": "치타", "icon": "🐆", "cost": 3, "kind": "unit", "family": "guard", "hp": 420, "speed": 38, "defSpeed": 66, "dmg": 31, "rateSec": 0.9,
+    "rangePx": 24, "aggroPx": 105, "leashPx": 140, "carrySpeedMult": 0.6, "startMode": "def", "r": 11,
+    "catchPx": 17, "catchRank": 1, "divePx": 0, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 5, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
+  },
+  "bulldozer": {
+    "name": "불도저", "icon": "🚜", "cost": 5, "kind": "unit", "family": "lineman", "hp": 950, "speed": 24, "defSpeed": 0, "dmg": 55, "rateSec": 1.2,
+    "rangePx": 26, "aggroPx": 0, "leashPx": 140, "carrySpeedMult": 0.45, "startMode": "atk", "r": 14,
+    "catchPx": 16, "catchRank": 1, "divePx": 0, "buildingDmgMult": 3, "mirrorDmgMult": 2, "defDecayPerSec": 0, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
+  },
+  "hawk": {
+    "name": "호크", "icon": "🦅", "cost": 3, "kind": "unit", "family": "receiver", "hp": 170, "speed": 66, "defSpeed": 0, "dmg": 16, "rateSec": 0.8,
+    "rangePx": 22, "aggroPx": 70, "leashPx": 140, "carrySpeedMult": 0.8, "startMode": "atk", "r": 9,
+    "catchPx": 24, "catchRank": 2, "divePx": 12, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 0, "routeMaxPts": 1, "steerDegPerSec": 35, "steerMaxDeg": 45, "alwaysDive": false, "rollPx": 0, "rollSec": 0
+  },
+  "acro": {
+    "name": "아크로", "icon": "🤸", "cost": 3, "kind": "unit", "family": "receiver", "hp": 170, "speed": 58, "defSpeed": 0, "dmg": 16, "rateSec": 0.8,
+    "rangePx": 22, "aggroPx": 70, "leashPx": 140, "carrySpeedMult": 0.8, "startMode": "atk", "r": 9,
+    "catchPx": 24, "catchRank": 2, "divePx": 20, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 0, "routeMaxPts": 24, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": true, "rollPx": 45, "rollSec": 0.4
   },
   "turret": {
     "name": "방어탑", "icon": "🏹", "kind": "building", "cost": 4, "hp": 650, "rangePx": 125, "dmg": 32,

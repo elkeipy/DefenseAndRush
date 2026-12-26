@@ -1,13 +1,14 @@
 // v2 클라이언트 스모크: 설치된 Edge/Chrome을 헤드리스로 띄워 배치·전환·패스·종료·다시하기를 실제 화면으로 조작한다.
-// 사용법: (apps/client 개발 서버 실행 중) node tools/client-smoke.ts [URL=http://localhost:5173/?speed=20] [출력 폴더=OS 임시 폴더]
+// 사용법: (apps/client 개발 서버 실행 중) node tools/client-smoke.ts [URL=http://localhost:5173/?speed=20&deck=guard&foe=guard] [출력 폴더=OS 임시 폴더]
 // 던지기 감지: controller.events는 프레임마다 비워지므로, 페이지 안에서 __dr.on 리스너로 thrown 이벤트를 모은다.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gameData, type UnitKey } from '@dr/data';
 import { SOUND_FILES } from '../apps/client/src/sound.ts';
 
-const url = process.argv[2] ?? 'http://localhost:5173/?speed=20';
+const url = process.argv[2] ?? 'http://localhost:5173/?speed=20&deck=guard&foe=guard'; // 양쪽 덱을 기본으로 고정
 const out = process.argv[3] ?? join(tmpdir(), 'dr-smoke');
 mkdirSync(out, { recursive: true });
 
@@ -62,6 +63,15 @@ async function waitFor<T>(fn: () => Promise<T | false | null>, ms: number, step 
 }
 const waitElixir = (n: number) => waitFor(async () => (await st()).elixir >= n, 15000);
 
+const lastOf = (family: string): UnitKey => Object.entries(gameData.cards).filter(([, c]) => c.kind === 'unit' && c.family === family).at(-1)![0] as UnitKey;
+const wantDeck = [lastOf('guard'), lastOf('receiver'), lastOf('lineman')];
+type DeckWin = { __dr: Dr & { decks: Record<string, string>[]; state: { decks: Record<string, string>[] } }; __game: { textures: { getTextureKeys(): string[] } } };
+const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d, 'qb'].map(c => `ch_${c}_${side}`)).sort().join();
+const plain = new URL(url).origin + new URL(url).pathname;
+
+// 13~18은 다른 페이지를 쓰므로 함께 돌린다
+const others = Promise.all([slowLine(), phoneDeck(), hawkRun(), acroRoll(), changeWhileLoading(), brokenSheet()]).then(() => null, (e: Error) => e);
+
 await page.goto(url);
 await page.waitForSelector('#game canvas');
 await page.waitForFunction(() => !!(globalThis as unknown as { __dr?: Dr }).__dr);
@@ -76,6 +86,8 @@ await page.waitForTimeout(500); // 그림 로딩·씬 생성 대기
 // 난이도 선택 화면: 고를 때까지 경기가 멈춰 있다
 const levelNow = () => page.evaluate(() => (globalThis as unknown as { __dr: { ai: { level: string } } }).__dr.ai.level);
 check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 3 && (await st()).tick === 0);
+const unitCards = Object.values(gameData.cards).filter(c => c.kind === 'unit').length;
+check('every player card can be picked, one per family is on', (await page.locator('#end button[data-pick]').count()) === unitCards && (await page.locator('#end button[data-pick].picked').count()) === 3);
 check('menu shows the running version', /버전 \d+/.test((await page.textContent('#end .ver')) ?? ''));
 await shot('0-menu');
 await page.click('button[data-level=normal]');
@@ -142,6 +154,7 @@ check('unmute by button', (await page.textContent('#mute')) === '🔊');
 
 // 4. receiver 배치: 단축키 2 → 누른 지점에서 위로 끌어 경로를 그리고 놓는다
 await waitElixir(3);
+await setSpeed(1); // 20배속이면 확인하기 전에 경로를 다 달릴 수 있다
 await page.keyboard.press('2');
 {
   const a = await toScreen(160, 620), b = await toScreen(160, 450), c2 = await toScreen(260, 400);
@@ -154,6 +167,7 @@ await page.keyboard.press('2');
 }
 const recv = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'receiver') ?? null, 5000);
 check('deploy receiver with a route (hotkey 2 + drag)', !!recv && recv.route > 0, JSON.stringify(recv));
+await setSpeed(20);
 await page.waitForTimeout(300); // 배치 낙하 연출이 끝난 뒤
 await shot('1c-markers'); // 역할 표식: ⬡ 수비수(공격 전환 = 노란 테두리), ▲ 리시버
 // 캐릭터 시트가 실제로 불러와졌는지(텍스처 존재)
@@ -349,25 +363,161 @@ check('touchdown show stays up over two seconds, lets input through, then clears
 console.log(`배율 처음 ${baseZoom}, 지금 ${await resNow()}, 카메라 ${await zoomNow()}`);
 
 // 13. 느린 회선(휴대폰): 그림을 받는 동안 경기장이 보이고, 난이도를 미리 골라도 다 받은 뒤에 시작한다
-const slow = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
-slow.on('pageerror', e => errors.push(`pageerror(slow): ${e.message}`));
-let release = (): void => {};
-const held = new Promise<void>(r => { release = r; });
-await slow.route(/chars\/receiver_1\.webp/, async r => { await held; await r.continue(); });
-await slow.goto(url);
-await slow.click('button[data-level=expert]');
-await slow.waitForTimeout(1500);
-const slowState = () => slow.evaluate(() => {
-  const w = globalThis as unknown as { __dr: Dr; __game: { scene: { scenes: { children: { length: number } }[] } } };
-  return { tick: w.__dr.state.tick, objects: w.__game.scene.scenes[0].children.length, level: (w.__dr as unknown as { ai: { level: string } }).ai.level, menu: !document.getElementById('end')!.hidden, load: document.querySelector('#end .load')?.textContent ?? '' };
-});
-const during = await slowState();
-await slow.screenshot({ path: join(out, '8-loading.png') });
-release();
-const begun = await slow.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.tick > 0, null, { timeout: 8000 }).then(() => true, () => false);
-const started = await slowState();
-check('while images load the field is up, the match waits, then starts with the picked level', during.tick === 0 && during.objects === 1 && during.menu && /곧 시작합니다 \d+%/.test(during.load) && begun && !started.menu && started.level === 'expert' && started.objects > 10, JSON.stringify({ during, begun, started }));
-await slow.close();
+async function slowLine(): Promise<void> {
+  const slow = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
+  slow.on('pageerror', e => errors.push(`pageerror(slow): ${e.message}`));
+  let release = (): void => {};
+  const held = new Promise<void>(r => { release = r; });
+  await slow.route(/chars\/receiver_1\.webp/, async r => { await held; await r.continue(); });
+  await slow.goto(url);
+  await slow.click('button[data-level=expert]');
+  await slow.waitForTimeout(1500);
+  const slowState = () => slow.evaluate(() => {
+    const w = globalThis as unknown as { __dr: Dr; __game: { scene: { scenes: { children: { length: number } }[] } } };
+    return { tick: w.__dr.state.tick, objects: w.__game.scene.scenes[0].children.length, level: (w.__dr as unknown as { ai: { level: string } }).ai.level, menu: !document.getElementById('end')!.hidden, load: document.querySelector('#end .load')?.textContent ?? '' };
+  });
+  const during = await slowState();
+  await slow.screenshot({ path: join(out, '8-loading.png') });
+  release();
+  const begun = await slow.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.tick > 0, null, { timeout: 8000 }).then(() => true, () => false);
+  const started = await slowState();
+  check('while images load the field is up, the match waits, then starts with the picked level', during.tick === 0 && during.objects === 1 && during.menu && /곧 시작합니다 \d+%/.test(during.load) && begun && !started.menu && started.level === 'expert' && started.objects > 10, JSON.stringify({ during, begun, started }));
+  await slow.close();
+}
+
+// 14. 덱 고르기(휴대폰 화면, 주소 인자 없음): 줄마다 마지막 카드를 고르고 바로 난이도를 눌러도 그 덱으로 시작한다. 새로고침해도 남는다
+async function phoneDeck(): Promise<void> {
+  const phone = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
+  phone.on('pageerror', e => errors.push(`pageerror(phone): ${e.message}`));
+  phone.on('console', m => { if (m.type() === 'error') errors.push(`console(phone): ${m.text()}`); });
+  const phoneState = () => phone.evaluate(() => {
+    const w = globalThis as unknown as DeckWin;
+    return { tick: w.__dr.state.tick, over: !!w.__dr.state.over, next: Object.values(w.__dr.decks[0]), playing: w.__dr.state.decks.map(d => Object.values(d)), hand: [...document.querySelectorAll<HTMLElement>('#cards button[data-card]')].map(b => b.dataset.card), sheets: w.__game?.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() ?? [] };
+  });
+  await phone.goto(plain);
+  await phone.waitForFunction(() => { const l = document.querySelector<HTMLElement>('#end .load'); return !!l && l.hidden; }, null, { timeout: 15000 });
+  const menuBox = await phone.locator('#end .card').boundingBox();
+  await phone.screenshot({ path: join(out, '9-deck.png') });
+  check('the menu fits a 390×760 phone', !!menuBox && menuBox.y >= 0 && menuBox.y + menuBox.height + 8 <= 760 && menuBox.x >= 0 && menuBox.x + menuBox.width <= 390, JSON.stringify(menuBox));
+  for (const k of wantDeck) await phone.click(`button[data-pick=${k}]`);
+  await phone.click('button[data-level=normal]');
+  await phone.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: 15000 }).catch(() => {});
+  const p1 = await phoneState();
+  check('a deck changed right before the level starts with that deck, its buttons and only its sheets', p1.tick > 0 && p1.playing[0].join() === wantDeck.join() && p1.hand.join() === [...wantDeck, 'turret'].join() && p1.sheets.join() === sheetsOf(p1.playing), JSON.stringify(p1));
+  // 새 선수를 실제로 놓아 본다
+  await phone.evaluate(() => { (globalThis as unknown as DeckWin).__dr.state.elixir[0] = 10; });
+  for (const [i, x] of [100, 220, 340].entries()) {
+    await phone.evaluate(() => { (globalThis as unknown as DeckWin).__dr.state.elixir[0] = 10; });
+    await phone.keyboard.press(String(i + 1));
+    const box = (await phone.locator('#game canvas').boundingBox())!;
+    await phone.mouse.click(box.x + (x * box.width) / FIELD_W, box.y + (560 * box.height) / FIELD_H);
+    await phone.waitForTimeout(250);
+}
+await phone.screenshot({ path: join(out, '10-new-units.png') });
+const placed = await phone.evaluate(() => (globalThis as unknown as DeckWin).__dr.state.units.filter(u => u.side === 0).map(u => u.card));
+check('the picked players can be deployed', wantDeck.every(k => placed.includes(k)), placed.join());
+await phone.reload();
+await phone.waitForSelector('#end button[data-pick]');
+check('the picked deck survives a reload', (await phoneState()).next.join() === wantDeck.join() && (await phone.locator('#end button[data-pick].picked').count()) === 3);
+await phone.close();
+}
+
+/** 이 덱으로 1배속 경기를 시작한 새 페이지 */
+async function matchPage(deck: string) {
+  const p = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
+  p.on('pageerror', e => errors.push(`pageerror(${deck}): ${e.message}`));
+  p.on('console', m => { if (m.type() === 'error') errors.push(`console(${deck}): ${m.text()}`); });
+  await p.goto(`${new URL(url).origin}${new URL(url).pathname}?deck=${deck}&foe=guard`);
+  await p.click('button[data-level=normal]');
+  await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: 15000 });
+  await p.evaluate(() => { const s = (globalThis as unknown as { __dr: Dr }).__dr.state; s.elixir[0] = 10; s.elixir[1] = 0; });
+  return p;
+}
+
+// 15. 호크: 끌어서 방향을 정하면 그쪽으로 곧장 달린다
+async function hawkRun(): Promise<void> {
+  const p = await matchPage('hawk');
+  const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
+  await p.keyboard.press('2');
+  await p.mouse.move(box.x + 120 * k, box.y + 560 * k);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 220 * k, box.y + 460 * k, { steps: 6 });
+  await p.waitForTimeout(100);
+  await p.screenshot({ path: join(out, '11-hawk-aim.png') });
+  await p.mouse.up();
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: join(out, '12-hawk-run.png') });
+  const u = await p.evaluate(() => (globalThis as unknown as { __dr: { state: { units: { side: number; card: string; x: number; y: number; run?: { dir: number } }[] } } }).__dr.state.units.find(v => v.side === 0));
+  check('a hawk runs straight the way it was dragged', u?.card === 'hawk' && !!u.run && Math.abs(u.run.dir + Math.PI / 4) < 0.05 && Math.abs(u.x - 120 + (u.y - 560)) < 3 && u.x > 140, JSON.stringify(u));
+  await p.close();
+}
+
+// 16. 아크로: 달려서 받을 수 있는 공에도 몸을 날려 받고, 받은 뒤 0.4초 동안 앞으로 45px 구른다
+async function acroRoll(): Promise<void> {
+  const p = await matchPage('acro');
+  await p.keyboard.press('2');
+  const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
+  await p.mouse.click(box.x + 200 * k, box.y + 500 * k);
+  await p.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.units.some(u => u.side === 0));
+  await p.evaluate(() => {
+    type U = { id: number; side: number; x: number; y: number; route: unknown[]; hp: number; maxHp: number };
+    const w = globalThis as unknown as { __dr: { state: { units: U[]; buildings: { rangePx: number }[]; balls: unknown[]; nextId: number }; on(fn: (e: { type: string; dive?: boolean; roll?: boolean }) => void): void }; __roll: { dived: boolean; caught: boolean; from: number; to: number; done: boolean } };
+    const s = w.__dr.state;
+    s.units = s.units.filter(u => u.side === 0).slice(0, 1);
+    for (const b of s.buildings) b.rangePx = 1;
+    const u = s.units[0];
+    Object.assign(u, { x: 200, y: 420, route: [{ x: 200, y: 100 }], hp: 1e6, maxHp: 1e6 });
+    s.balls = [{ id: s.nextId++, side: 0, x0: 220, y0: 690, x1: 205, y1: 370, t: 0, T: 16, bounce: 0, qbY: 690 }];
+    w.__roll = { dived: false, caught: false, from: 0, to: 0, done: false };
+    let left = 0;
+    w.__dr.on(e => {
+      if (e.type === 'dive') w.__roll.dived = true;
+      if (e.type === 'caught') { w.__roll.caught = !!e.dive && !!e.roll; w.__roll.from = u.y; left = 1; }
+    });
+    const watch = (): void => { if (left && (u as unknown as { roll?: number }).roll === undefined) { w.__roll.to = u.y; w.__roll.done = true; } else requestAnimationFrame(watch); };
+    watch();
+  });
+  type W = { __roll: { dived: boolean; caught: boolean; from: number; to: number; done: boolean } };
+  await p.waitForFunction(() => (globalThis as unknown as W).__roll.caught, null, { timeout: 5000 }).catch(() => {});
+  await p.waitForTimeout(120);
+  await p.screenshot({ path: join(out, '13-acro-roll.png') });
+  await p.waitForFunction(() => (globalThis as unknown as W).__roll.done, null, { timeout: 5000 }).catch(() => {});
+  const r = await p.evaluate(() => (globalThis as unknown as W).__roll);
+  check('an acro dives, catches and rolls 45px forward', r.dived && r.caught && r.done && r.from - r.to > 35 && r.from - r.to < 56, JSON.stringify(r)); // 화면 프레임마다 재므로 한두 틱 어긋난다
+  await p.close();
+}
+
+// 17. 그림을 받는 중에 난이도를 고르고 덱을 바꿔도, 첫 경기부터 양쪽 선수의 그림이 모두 있다(주소 인자 없음)
+async function changeWhileLoading(): Promise<void> {
+  const p = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  p.on('pageerror', e => errors.push(`pageerror(loading): ${e.message}`));
+  let go = (): void => {};
+  const wait = new Promise<void>(r => { go = r; });
+  await p.route(/chars\/qb_1\.webp/, async r => { await wait; await r.continue(); });
+  await p.goto(plain);
+  await p.click('button[data-level=normal]');
+  for (const k of wantDeck) await p.click(`button[data-pick=${k}]`);
+  await p.waitForTimeout(300);
+  go();
+  await p.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: 15000 }).catch(() => {});
+  const r = await p.evaluate(() => { const w = globalThis as unknown as DeckWin; return { tick: w.__dr.state.tick, playing: w.__dr.state.decks.map(d => Object.values(d)), sheets: w.__game.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() }; });
+  check('the first match has the pictures of both decks, also when the deck changed while loading', r.tick > 0 && r.playing[0].join() === wantDeck.join() && sheetsOf(r.playing).split(',').every(k => r.sheets.includes(k)), JSON.stringify(r));
+  await p.close();
+}
+
+// 18. 시트 하나가 깨진 채로 와도(200이지만 그림이 아님) 경기는 시작한다
+async function brokenSheet(): Promise<void> {
+  const p = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  await p.route(/chars\/guard_0\.webp/, r => r.fulfill({ status: 200, contentType: 'image/webp', body: 'broken' }));
+  await p.goto(url);
+  await p.click('button[data-level=normal]');
+  const ok = await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: 10000 }).then(() => true, () => false);
+  check('a broken sheet does not keep the match from starting', ok, (await p.textContent('#end .load').catch(() => '')) ?? '');
+  await p.close();
+}
+
+const broke = await others;
+check('the side pages finished', broke === null, String(broke));
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');

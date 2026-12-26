@@ -1,5 +1,5 @@
 import type { GameData, UnitCard } from '@dr/data';
-import { followRoute, predictPos } from './combat.ts';
+import { followRoute, predictPos, unitSpeed } from './combat.ts';
 import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { random } from './rng.ts';
 import { addPoints, addScore, finalMult } from './scoring.ts';
@@ -81,6 +81,9 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     s.balls = s.balls.filter(b => b !== ball);
     const dive = !!u.dive;
     delete u.dive;
+    delete u.run;
+    const c = unitCard(data, u), roll = c.rollPx > 0;
+    if (roll) u.roll = ticksOf(data, c.rollSec);
     u.carrier = true;
     u.mode = 'atk';
     u.runStartYd = Math.max(0, pastMidYd(data, u.side, u.y));
@@ -92,7 +95,7 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
       const base = yards * data.scoring.passPtsPerYard * (yards >= data.scoring.longPassYards ? data.scoring.longPassMult : 1);
       pts = addScore(s, data, ball.side, base, 'pass', events);
     }
-    events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce, dive });
+    events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce, dive, roll });
     return;
   }
   if (ball.bounce < pp.bounces.distPx.length) {
@@ -118,7 +121,8 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
   for (const u of s.units) {
     if (!u.carrier || u.hp <= 0) continue;
     const c = unitCard(data, u);
-    const step = c.speed * c.carrySpeedMult / data.match.hz;
+    const step = u.roll ? c.rollPx / ticksOf(data, c.rollSec) : unitSpeed(c, u) * c.carrySpeedMult / data.match.hz;
+    if (u.roll && --u.roll <= 0) delete u.roll;
     const left = followRoute(u, step); // 공을 들어도 남은 경로를 먼저 따라가고(운반 속도), 남은 거리는 직진한다
     u.y += forward(u.side) * left;
     // 야드마다 그 시점의 배율로 소수 점수를 누적하고, 반올림한 누적값과 이미 준 점수의 차이만 준다.
@@ -137,6 +141,7 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
       addScore(s, data, u.side, data.scoring.touchdown, 'td', events);
       events.push({ type: 'touchdown', side: u.side, unitId: u.id });
       u.carrier = false;
+      delete u.roll;
       u.route = []; // 터치다운 후 리셋 위치에서는 남은 경로를 버린다
       u.y = u.side === 0 ? f.endzonePx + data.pass.tdResetPx : f.height - f.endzonePx - data.pass.tdResetPx;
     }
@@ -164,7 +169,7 @@ function routeAfterDive(u: Unit, to: { x: number; y: number }): { x: number; y: 
 }
 
 /** 착지 diveSec 전(더 짧은 튕김은 튀는 순간)에 한 번: 이대로 달리면 착지 때 잡는 범위를 살짝 벗어날 가장 가까운 선수가 몸을 날린다.
- * 달려서 받을 동료가 있으면 날리지 않는다. */
+ * 달려서 받을 동료가 있으면 날리지 않는다. 늘 날리는 카드(아크로)는 닿을 수 있으면 모두 날리고, 그때 다른 동료는 날리지 않는다. */
 export function stepDives(s: MatchState, data: GameData, events: SimEvent[]): void {
   const pp = data.pass, full = ticksOf(data, pp.diveSec);
   for (const ball of s.balls) {
@@ -173,17 +178,21 @@ export function stepDives(s: MatchState, data: GameData, events: SimEvent[]): vo
     for (const side of SIDES) {
       const team = s.units.filter(u => u.side === side && u.hp > 0 && !u.carrier && !u.dive);
       const list = team.map(u => ({ u, over: dist(predictPos(s, data, u, ticks), land) - pp.fallPx - unitCard(data, u).catchPx })); // 착지 때 잡는 범위를 벗어날 거리
-      if (list.some(e => e.over <= 0)) continue;
-      const u = list.filter(e => e.over <= unitCard(data, e.u).divePx).sort((a, b) => a.over - b.over)[0]?.u;
-      if (!u) continue;
-      const c = unitCard(data, u), d = dist(u, land);
-      const leap = Math.min(Math.max(0, d - pp.fallPx), c.speed / data.match.hz * ticks + c.divePx); // 달릴 거리 + divePx면 늘 닿는다. 공이 떨어지는 원보다 더 가지는 않는다
-      const k = d > 0 ? leap / d / ticks : 0;
-      u.dive = { left: ticks, dx: (land.x - u.x) * k, dy: (land.y - u.y) * k };
-      if (u.route.length > 0) u.route = routeAfterDive(u, { x: u.x + u.dive.dx * ticks, y: u.y + u.dive.dy * ticks });
-      events.push({ type: 'dive', side, unitId: u.id });
+      const near = list.filter(e => e.over <= unitCard(data, e.u).divePx), always = near.filter(e => unitCard(data, e.u).alwaysDive);
+      const divers = always.length > 0 ? always : list.some(e => e.over <= 0) ? [] : near.sort((a, b) => a.over - b.over).slice(0, 1);
+      for (const { u } of divers) leapAt(data, u, land, ticks, events);
     }
   }
+}
+
+/** ticks 뒤 land에 떨어질 공으로 몸을 날린다. */
+function leapAt(data: GameData, u: Unit, land: { x: number; y: number }, ticks: number, events: SimEvent[]): void {
+  const c = unitCard(data, u), d = dist(u, land);
+  const leap = Math.min(Math.max(0, d - data.pass.fallPx), unitSpeed(c, u) / data.match.hz * ticks + c.divePx); // 달릴 거리 + divePx면 늘 닿는다. 공이 떨어지는 원보다 더 가지는 않는다
+  const k = d > 0 ? leap / d / ticks : 0;
+  u.dive = { left: ticks, dx: (land.x - u.x) * k, dy: (land.y - u.y) * k };
+  if (u.route.length > 0) u.route = routeAfterDive(u, { x: u.x + u.dive.dx * ticks, y: u.y + u.dive.dy * ticks });
+  events.push({ type: 'dive', side: u.side, unitId: u.id });
 }
 
 export function stepBalls(s: MatchState, data: GameData, events: SimEvent[]): void {

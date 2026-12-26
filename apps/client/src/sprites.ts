@@ -1,14 +1,14 @@
 // 시뮬 상태 ↔ id별 그림 오브젝트 동기화. 그림이 없는 대상은 만들지 않고, 씬이 도형으로 대신 그린다.
 import type Phaser from 'phaser';
-import type { CardKey, UnitCard } from '@dr/data';
+import type { CardKey, Family, UnitCard, UnitKey } from '@dr/data';
 import { qbPos, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { ballPose } from './ball.ts';
-import { BALL_KEY, LOOK, PLAYER_VARIANTS, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
+import { BALL_KEY, LOOK, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
 import { BLD, aimFrame, bodyKey, muzzleOffset, topOffset, weaponKey, weaponOffset } from './bldgs.ts';
 import { CHAR, charFor, dirFrame, frameIndex, oneShotMs, pickAnim, type OneShot } from './chars.ts';
 import { decay, dropIn, follow, followAngle, pulse, shove, sway } from './anim.ts';
-import { diffIds, facing, resolveTexture, UNIT_SIZE, roleVariant, variantFor, walkBob, type RoleKind } from './look.ts';
+import { diffIds, facing, resolveTexture, UNIT_SIZE, roleVariant, walkBob } from './look.ts';
 
 /** 그리기 층(depth). 아래에서 위로. */
 export const DEPTH = {
@@ -38,13 +38,13 @@ const RUN_HOLD_MS = 120; // 수치 아님: 잠깐 멈칫해도 달리기 동작�
 const RUN_REF = 60; // 수치 아님: 달리기 동작을 원래 속도로 재생하는 이동 속도(px/s)
 const RUN_RATE = [0.6, 1.25] as const; // 수치 아님: 걸음 속도 한계
 const SWAY_RAD = 0.12; // 수치 아님: 달릴 때 좌우 흔들림 각도(탑다운 그림 전용)
-/** 캐릭터 시트 역할 배율(UNIT_SIZE에 더해). */
-const CHAR_SCALE: Record<UnitKind, number> = { receiver: 0.95, guard: 1.0, lineman: 1.25 }; // 수치 아님: 화면 키 약 28/29/37px
+/** 캐릭터 시트 계열 배율(UNIT_SIZE에 더해). 같은 계열 안의 덩치 차이는 그림에 들어 있다. */
+const CHAR_SCALE: Record<Family, number> = { receiver: 0.95, guard: 1.0, lineman: 1.25 }; // 수치 아님: 화면 키 약 28/29/37px
 const QB_CHAR_SCALE = 1.0 * CHAR.scale; // 수치 아님: QB 캐릭터 배율
 const DEPTH_SPREAD = 0.05; // 수치 아님: 화면 아래일수록 앞에 그리는 깊이 폭(unit~shapes 사이)
-const CHEST = 0.3; // 수치 아님: 공 든 높이 = 프레임 높이 × 배율 × 이 값(발 위)
+const CHEST = 0.372 / CHAR.viewH; // 수치 아님: 공 든 높이(세계 높이) → 프레임 높이에 대한 비율(발 위)
 const WEAPON_ABOVE = 0.0001; // 수치 아님: 무기를 자기 몸체 바로 위 층에
-const HEAD = 0.64; // 수치 아님: 머리 꼭대기 높이 = 프레임 높이 × 배율 × 이 값(발 위)
+const HEAD = 0.794 / CHAR.viewH; // 수치 아님: 머리 꼭대기 높이(세계 높이) → 프레임 높이에 대한 비율(발 위)
 
 /** 움직임 연출 시간(ms). 테스트와 Fx가 함께 쓴다. */
 export const MOTION = {
@@ -65,7 +65,6 @@ const fade = (at: number | null, nowMs: number, ms: number): number => (at === n
 const spin = (shot: OneShot | null, nowMs: number): number => (shot?.anim === 'cheer' ? 4 * Math.PI * Math.min(1, (nowMs - shot.startMs) / MOTION.CHEER_MS) : 0);
 
 type Pt = { x: number; y: number };
-type UnitKind = keyof typeof UNIT_SCALE;
 
 interface Push { at: number; dx: number; dy: number }
 interface UnitSpr {
@@ -118,10 +117,8 @@ export class SpriteLayer {
     return m;
   }
 
-  /** 역할별 고정 생김새(look.roleVariant). 유닛 역할이 아니면 id로 아무 그림. */
-  unitKey(id: number, side: Side, card: CardKey): string {
-    return playerKey(side, card in UNIT_SCALE ? roleVariant(card as RoleKind, id) : variantFor(id, PLAYER_VARIANTS));
-  }
+  /** "그림 없음" 기억을 지운다(시트를 더 받았거나 지웠을 때). */
+  forget(): void { this.missingCache.clear(); }
 
   /** 유닛이 지금 바라보는 각(위쪽 0, 시계 +). 그림이 없으면 undefined. */
   angle(id: number): number | undefined { return this.units.get(id)?.face; }
@@ -153,11 +150,12 @@ export class SpriteLayer {
     for (const u of s.units) {
       const at = c.pos(u.id, u.x, u.y);
       this.last.set(u.id, at);
+      const kind = (data.cards[u.card] as UnitCard).family;
       let e = this.units.get(u.id);
       if (!e) {
-        const ck = u.card in CHAR_SCALE ? charKey(charFor(u.card as UnitKind, u.id), u.side) : null;
-        const char = ck && !this.missing(ck) ? ck : null; // 시트가 없으면 탑다운 그림 → 도형
-        const img = char ? this.image(char, DEPTH.unit) : this.image(this.unitKey(u.id, u.side, u.card), DEPTH.unit);
+        const ck = charKey(charFor(u.card as UnitKey, u.id), u.side);
+        const char = !this.missing(ck) ? ck : null; // 시트가 없으면 탑다운 그림 → 도형
+        const img = char ? this.image(char, DEPTH.unit) : this.image(playerKey(u.side, roleVariant(kind, u.id)), DEPTH.unit);
         if (!img) continue; // 도형 대체
         if (char) img.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx);
         e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false, hitAt: null, born: nowMs, scale: 1, rot: 0, lunge: null, knock: null, trailAt: nowMs, char, shot: null, dir: 0, flip: false, top: 0, side: u.side, inHand: false, x: at.x, y: at.y, face: u.side === 0 ? 0 : Math.PI, runUntil: 0, runMs: u.id * 97 }; // 수치 아님: 유닛마다 걸음 위상 어긋내기
@@ -173,7 +171,6 @@ export class SpriteLayer {
       const moved = Math.hypot(u.x - prev.x, u.y - prev.y) >= MIN_MOVE_PX;
       e.ang = facing(prev, u, e.ang, MIN_MOVE_PX);
       const def = assetDef(e.img.texture.key);
-      const kind = u.card as UnitKind;
       if (!this.acting(e, nowMs, 'dive')) e.face = followAngle(e.face, e.ang, dt, TURN_MS);
       if (moved) e.runUntil = nowMs + RUN_HOLD_MS;
       const running = (moved || nowMs < e.runUntil) && !s.over;
@@ -190,7 +187,7 @@ export class SpriteLayer {
         const a = pickAnim(running, e.shot, nowMs, u.carrier);
         if (a !== e.shot) e.shot = null; // 한 번 재생이 끝남
         const step = a.anim === 'run' || a.anim === 'carry' || a.anim === 'catch'; // 걸음을 함께 쓰는 동작
-        e.inHand = a.anim === 'carry' || a.anim === 'catch';
+        e.inHand = a.anim === 'carry' || a.anim === 'catch' || a.anim === 'roll';
         const df = dirFrame(e.face + spin(e.shot, nowMs));
         e.dir = df.dir; e.flip = df.flip;
         const t = step ? e.runMs : e.shot ? nowMs : nowMs + u.id * 97; // 수치 아님: 반복 동작만 유닛마다 위상 어긋내기
@@ -200,7 +197,7 @@ export class SpriteLayer {
           .setFrame(frameIndex(a.anim, df.dir, step ? 0 : a.startMs, t))
           .setDepth(DEPTH.unit + (p.y / data.field.height) * DEPTH_SPREAD);
       } else {
-        const sc = (UNIT_SCALE[kind] ?? 1) * UNIT_SPRITE_BASE * (def?.scale ?? 1) * (1 + walkBob(phase, running, BOB_AMP, BOB_MS)) * drop.scale;
+        const sc = UNIT_SCALE[kind] * UNIT_SPRITE_BASE * (def?.scale ?? 1) * (1 + walkBob(phase, running, BOB_AMP, BOB_MS)) * drop.scale;
         e.scale = sc;
         e.rot = e.face + (def?.rotOffset ?? 0) + sway(phase, running, SWAY_RAD, BOB_MS);
         e.img.setPosition(p.x + off.x, p.y + off.y - drop.lift * DROP_PX).setRotation(e.rot).setScale(sc * wide, sc * flat);
@@ -332,26 +329,27 @@ export class SpriteLayer {
   knock(id: number, from: Pt, nowMs: number): void { this.push(id, from, nowMs, 'knock', -1); }
 
   /** 이 동작을 하는 중인지. */
-  private acting(e: UnitSpr, nowMs: number, anim: 'dive' | 'cheer'): boolean { return e.shot?.anim === anim && nowMs - e.shot.startMs < (e.shot.ms ?? oneShotMs(anim)); }
+  private acting(e: UnitSpr, nowMs: number, anim: 'dive' | 'cheer' | 'roll'): boolean { return e.shot?.anim === anim && nowMs - e.shot.startMs < (e.shot.ms ?? oneShotMs(anim)); }
 
-  /** 달리면서 받기: 걸음은 그대로, 두 팔만 뻗는다. 다이빙해서 받았으면 다이빙을 마저 한다. */
-  grab(id: number, nowMs: number): void {
+  /** 달리면서 받기: 걸음은 그대로, 두 팔만 뻗는다. 다이빙해서 받았으면 다이빙을 마저 한다. roll이면 다이빙을 끊고 바로 구른다. */
+  grab(id: number, nowMs: number, roll = false): void {
     const e = this.units.get(id);
-    if (e?.char && !this.acting(e, nowMs, 'dive')) e.shot = { anim: 'catch', startMs: nowMs, ms: MOTION.CATCH_MS };
+    if (e?.char && roll) e.shot = { anim: 'roll', startMs: nowMs };
+    else if (e?.char && !this.acting(e, nowMs, 'dive')) e.shot = { anim: 'catch', startMs: nowMs, ms: MOTION.CATCH_MS };
   }
 
-  /** 다이빙: (dx, dy) 쪽을 보고 몸을 날린다. 끝날 때까지 방향을 바꾸지 않는다. */
+  /** 다이빙: (dx, dy) 쪽을 보고 몸을 날린다(제자리면 보던 쪽 그대로). 끝날 때까지 방향을 바꾸지 않는다. */
   dive(id: number, dx: number, dy: number, nowMs: number): void {
     const e = this.units.get(id);
     if (!e) return;
-    e.ang = e.face = Math.atan2(dx, -dy); // 위쪽 0, 시계 +
+    if (dx !== 0 || dy !== 0) e.ang = e.face = Math.atan2(dx, -dy); // 위쪽 0, 시계 +
     if (e.char) e.shot = { anim: 'dive', startMs: nowMs };
   }
 
-  /** 캐릭터 한 번 재생 동작(공격). 탑다운 그림이나 모르는 id는 무시. 다이빙과 세리머니는 끊지 않는다. */
+  /** 캐릭터 한 번 재생 동작(공격). 탑다운 그림이나 모르는 id는 무시. 다이빙, 구르기, 세리머니는 끊지 않는다. */
   playOnce(id: number, anim: 'attack', nowMs: number): void {
     const e = this.units.get(id);
-    if (e?.char && !this.acting(e, nowMs, 'dive') && !this.acting(e, nowMs, 'cheer')) e.shot = { anim, startMs: nowMs };
+    if (e?.char && !(['dive', 'roll', 'cheer'] as const).some(a => this.acting(e, nowMs, a))) e.shot = { anim, startMs: nowMs };
   }
 
   /** QB 던지기 동작. */

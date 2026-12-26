@@ -12,6 +12,7 @@ export function dangerAt(s: MatchState, data: GameData, side: Side, at: Pt): num
   for (const u of s.units) {
     if (u.side === side || u.hp <= 0 || u.carrier) continue;
     const c = data.cards[u.card] as UnitCard; // 유닛은 항상 유닛 카드
+    if (c.aggroPx <= 0) continue; // 선수를 무시하는 유닛
     sum += Math.max(0, 1 - dist(u, at) / c.aggroPx) * c.dmg / c.rateSec;
   }
   return sum;
@@ -22,9 +23,18 @@ export function safeRoute(s: MatchState, data: GameData, side: Side, card: UnitC
   const t = data.field.tilePx, startY = worldY(data, side, from.y);
   const rows = clamp(Math.ceil((startY - endY) / t), 1, card.routeMaxPts), cols = Math.floor(data.field.width / t);
   const at = (r: number, c: number): Pt => ({ x: (c + 0.5) * t, y: worldY(data, side, startY + (endY - startY) * r / rows) });
-  const cost = (a: Pt, b: Pt): number => {
+  const leg = (a: Pt, b: Pt): number => {
     const d = dist(a, b), half = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     return d + avoid * (dangerAt(s, data, side, half) + dangerAt(s, data, side, b)) / 2 * d / card.speed;
+  };
+  /** 경로점 하나로 멀리 가는 카드(호크)는 한 칸씩 나눠 줄 전체를 본다 */
+  const cost = (a: Pt, b: Pt): number => {
+    const n = card.steerDegPerSec > 0 ? Math.max(1, Math.ceil(dist(a, b) / t)) : 1;
+    const on = (i: number): Pt => ({ x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n });
+    if (n === 1) return leg(a, b);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += leg(on(i), on(i + 1));
+    return sum;
   };
   const back: number[][] = [];
   let best = Array.from({ length: cols }, (_, c) => cost(from, at(1, c)));

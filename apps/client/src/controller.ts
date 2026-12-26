@@ -2,19 +2,21 @@
 // 매 프레임 advance(ms)를 부르면 누적 시간만큼 틱을 진행하고 보간 계수(alpha)를 갱신한다.
 // 사람은 사이드 0, AI는 사이드 1.
 
-import type { AiLevel, GameData } from '@dr/data';
+import type { AiLevel, Deck, GameData } from '@dr/data';
 import {
-  aiInputs, analyzeMatch, createAi, createMatch, stepMatch,
+  aiInputs, analyzeMatch, baseDeck, createAi, createMatch, stepMatch,
   type AiState, type Input, type MatchState, type MatchSummary, type SimEvent,
 } from '@dr/sim';
 
-export interface ControllerOpts { seed: number; speed?: number }
+export interface ControllerOpts { seed: number; speed?: number; decks?: [Deck, Deck] }
 type Pt = { x: number; y: number };
 
 export class MatchController {
   data: GameData;
   state: MatchState;
   ai: AiState;
+  /** 다음 경기에 쓸 덱 [나, 상대]. 진행 중인 경기의 덱은 state.decks */
+  decks: [Deck, Deck];
   /** 직전 advance 호출에서 발생한 이벤트 (프레임마다 비워진다) */
   events: SimEvent[] = [];
   alpha = 0;
@@ -33,7 +35,8 @@ export class MatchController {
   constructor(data: GameData, opts: ControllerOpts) {
     this.data = data;
     this.speed = opts.speed ?? 1;
-    this.state = createMatch(data, { seed: opts.seed });
+    this.decks = opts.decks ?? [baseDeck(), baseDeck()];
+    this.state = createMatch(data, { seed: opts.seed, decks: this.decks });
     this.ai = createAi(1, opts.seed ^ 0x9e3779b9); // 수치 아님: AI 시드를 경기 시드와 분리하는 섞기 상수
   }
 
@@ -76,9 +79,9 @@ export class MatchController {
     return { x: p.x + (x - p.x) * this.alpha, y: p.y + (y - p.y) * this.alpha };
   }
 
-  /** 새 경기. level을 주지 않으면 지금 난이도를 유지한다. */
+  /** 새 경기. 지금 고른 덱으로 시작하고, level을 주지 않으면 지금 난이도를 유지한다. */
   restart(seed: number, level: AiLevel = this.ai.level): void {
-    this.state = createMatch(this.data, { seed });
+    this.state = createMatch(this.data, { seed, decks: this.decks });
     this.ai = createAi(1, seed ^ 0x9e3779b9, level); // 수치 아님: AI 시드 분리 상수
     this.events = []; this.allEvents = []; this.inputs = [];
     this.prev.clear(); this.acc = 0; this.alpha = 0; this.slowLeft = 0;

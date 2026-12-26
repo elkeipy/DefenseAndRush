@@ -1,0 +1,65 @@
+/// <reference lib="dom" />
+// 캐릭터마다 다른 장식(뿔·가시·귀·고글·볏). 게임 크기에서도 실루엣으로 구분되게 한다. 숫자는 전부 생김새다.
+import * as THREE from 'three';
+import type { Look } from './config.ts';
+import { mat } from './toon.ts';
+
+const BONE = '#fff3c4', STEEL = '#e5e7eb', SPOT = '#fbbf24', INK_BLUE = '#1f2937', ORANGE = '#ff8a00';
+/** 점박이 자리: [가로각, 세로각] */
+const SPOTS: [number, number][] = [[0.55, 0.75], [-0.6, 0.9], [1.4, 0.55], [-1.35, 0.45], [2.1, 0.9], [-2.2, 0.7], [3.14, 0.4], [2.6, 0.2], [-2.7, 0.15], [0, 1.25], [1.75, 0.05], [-1.8, 0], [3, 1]];
+
+type V3 = [number, number, number];
+const at = <T extends THREE.Object3D>(o: T, p: V3): T => { o.position.set(...p); return o; };
+const cone = (r: number, h: number, color: string): THREE.Mesh => new THREE.Mesh(new THREE.ConeGeometry(r, h, 12), mat(color, { shiny: true }));
+/** 앞뒤로 납작한 공 */
+const disc = (r: number, flat: number, color: string, p: V3): THREE.Mesh => { const m = at(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat(color)), p); m.scale.z = flat; return m; };
+
+/** 헬멧에 붙는 것(원점 = 헬멧 중심, r = 헬멧 반지름). */
+const HEADGEAR: Record<NonNullable<Look['extra']>, (g: THREE.Group, r: number) => void> = {
+  rhino(g, r) {
+    const h = at(cone(0.085, 0.3, BONE), [0, r * 1.14, r * 0.7]);
+    h.rotation.x = 0.28;
+    g.add(h);
+  },
+  cheetah(g, r) {
+    for (const s of [-1, 1]) g.add(disc(0.07, 0.45, SPOT, [s * r * 0.72, r * 0.93, -0.01]), disc(0.038, 0.4, INK_BLUE, [s * r * 0.72, r * 0.93, 0.026]));
+    for (const [az, el] of SPOTS) {
+      const d = disc(0.048, 0.35, SPOT, [Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r * 1.02, Math.cos(az) * Math.cos(el) * r * 1.06]);
+      d.lookAt(0, 0, 0);
+      g.add(d);
+    }
+  },
+  visor(g, r) {
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 32, 8, Math.PI / 2 - 1.1, 2.2, Math.PI * 0.4, Math.PI * 0.16), mat(ORANGE, { shiny: true, side: THREE.DoubleSide })));
+    g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.13, 8), mat(INK_BLUE)), [0, r * 1.2, -0.02]));
+    g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 12), mat(ORANGE, { shiny: true })), [0, r * 1.2 + 0.08, -0.02]));
+  },
+  mohawk(g, r) {
+    for (let i = 0; i < 6; i++) {
+      const a = 0.9 - i * 0.42, c = at(cone(0.075, 0.24, i % 2 ? '#a3e635' : '#d946ef'), [0, Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12]);
+      c.scale.x = 0.6;
+      c.rotation.x = a;
+      g.add(c);
+    }
+  },
+  horns(g, r) {
+    for (const s of [-1, 1]) { const h = at(cone(0.06, 0.2, BONE), [s * r * 0.98, r * 0.62, 0.02]); h.rotation.z = -s * 0.95; g.add(h); }
+  },
+};
+
+/** 어깨 패드 위의 쇠가시. */
+function spikes({ x, y, h }: Look['pads']): THREE.Group {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) for (const z of [-0.08, 0.05]) { const c = at(cone(0.036, 0.13, STEEL), [s * (x + 0.04), y + h / 2 + 0.04, z]); c.rotation.z = -s * 0.55; g.add(c); }
+  return g;
+}
+
+/** 이 캐릭터의 장식을 뼈에 붙인다. head = 헬멧 중심과 크기. */
+export function extras(look: Look, head: { at: readonly [number, number, number]; size: number }, wear: (o: THREE.Object3D, bone: string) => void): void {
+  if (!look.extra) return;
+  const g = at(new THREE.Group(), [...head.at]);
+  HEADGEAR[look.extra](g, look.helmet.r);
+  g.scale.setScalar(head.size);
+  wear(g, 'head');
+  if (look.extra === 'rhino') wear(spikes(look.pads), 'torso');
+}

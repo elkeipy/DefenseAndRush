@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gameData } from '@dr/data';
+import { gameData, type Deck, type GameData, type UnitKey } from '@dr/data';
+import { baseDeck } from '@dr/sim';
 import { MatchController } from '../src/controller.ts';
 
 const mk = (speed?: number): MatchController => new MatchController(gameData, { seed: 7, speed });
@@ -82,6 +83,24 @@ describe('level and pause', () => {
     expect(c.ai.level).toBe('hard');
     c.restart(4);
     expect(c.ai.level).toBe('hard');
+  });
+});
+
+describe('decks', () => {
+  const rhino = 'rhino' as UnitKey;
+  const data = { ...gameData, cards: { ...gameData.cards, rhino: gameData.cards.guard } } as GameData;
+  it('the next match uses the decks picked now; the running one keeps its own', () => {
+    const c = new MatchController(data, { seed: 7 });
+    const picked: [Deck, Deck] = [{ ...baseDeck(), guard: rhino }, baseDeck()];
+    c.decks = picked;
+    expect(c.state.decks[0].guard).toBe('guard');
+    c.restart(3);
+    expect(c.state.decks).toEqual(picked);
+    c.restart(4, 'hard');
+    expect(c.state.decks).toEqual(picked);
+    c.queue({ type: 'deploy', side: 0, card: rhino, x: 200, y: 500 });
+    c.advance(50);
+    expect(c.state.units[0].card).toBe('rhino');
   });
 });
 

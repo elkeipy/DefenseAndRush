@@ -9,7 +9,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { chromium, type Page } from 'playwright-core';
 import { servePath, staleOutputs } from './render-chars/serve.ts';
 import type { AtlasFrame, RenderReq, RenderRes } from './render-chars/page.ts';
-import { ANIMS, BASE_CHAR, DIRS, ELEVATION_DEG, FRAME_PX, LOOK_Y, ROLES, VIEW_H, look, plays, type Role } from './render-chars/config.ts';
+import { ANIMS, BASE_CHAR, DIRS, ELEVATION_DEG, FRAME_PX, LOOK_Y, PORTRAIT, ROLES, VIEW_H, look, plays, type Role } from './render-chars/config.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT_DIR = join(ROOT, 'apps', 'client', 'public', 'assets', 'chars');
@@ -79,9 +79,10 @@ else {
   for (const a of ANIMS) { anims[a.name] = { start, frames: a.frames, fps: fps[a.name], loop: a.loop }; start += a.frames; }
   // 초상화: 파랑 팀, 아래(S) 방향 대기 첫 프레임
   const portraits: Partial<Record<Role, string>> = {};
-  const cut = (role: Role, team: 0 | 1, i: number): Promise<string> => page.evaluate(([u, f]) => (window as unknown as { crop(u: string, f: AtlasFrame): Promise<string> }).crop(u, f), [part[role].sheets[team], part[role].frames[i]] as const);
+  const cut = (role: Role, team: 0 | 1, i: number, box?: { x: number; y: number; w: number; h: number }): Promise<string> => page.evaluate(([u, f, b]) => (window as unknown as { crop(u: string, f: AtlasFrame, b?: unknown): Promise<string> }).crop(u, f, b), [part[role].sheets[team], part[role].frames[i], box] as const);
+  const face = { x: foot.x - PORTRAIT.foot.x, y: foot.y - PORTRAIT.foot.y, w: PORTRAIT.px, h: PORTRAIT.px };
   for (const role of ROLES) {
-    writeFileSync(join(OUT_DIR, `portrait_${role}.png`), png(await cut(role, 0, 0)));
+    writeFileSync(join(OUT_DIR, `portrait_${role}.png`), png(await cut(role, 0, 0, face)));
     portraits[role] = `chars/portrait_${role}.png`;
   }
   const manifest = {
@@ -104,6 +105,7 @@ else {
     for (const d of [0, 4]) await row('receiver', 0, 'cheer', seq('cheer', d));
     for (const d of [0, 2, 4]) await row('receiver', 0, 'catch', seq('catch', d));
     for (const d of [0, 1, 2, 3, 4]) await row('receiver', 0, 'dive', seq('dive', d));
+    for (const d of [0, 1, 2, 3, 4]) await row('acro', 0, 'dive→roll', [...seq('dive', d).slice(0, 6), ...seq('roll', d)]);
     for (const a of ['cheer', 'die', 'attack']) await row('lineman', 0, a, seq(a, a === 'cheer' ? 4 : 2));
     const url = await page.evaluate(([r, fp]) => (window as unknown as { preview(r: unknown, fp: number): Promise<string> }).preview(r, fp), [rows, FRAME_PX] as const);
     writeFileSync(PREVIEW, png(url));

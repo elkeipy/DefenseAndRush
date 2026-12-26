@@ -1,15 +1,17 @@
-import type { CardKey, GameData } from '@dr/data';
+import type { CardKey, Deck, GameData } from '@dr/data';
 import { clamp, ticksOf, worldY } from './geom.ts';
 import { canThrow, stepBalls, stepDives, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
+import { baseDeck, inDeck } from './deck.ts';
 import { deployFull } from './limit.ts';
 import { checkEnd } from './scoring.ts';
+import { startDir } from './steer.ts';
 import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
 
 const SIDES: Side[] = [0, 1];
 
-export function createMatch(data: GameData, opts: { seed: number }): MatchState {
+export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck, Deck] }): MatchState {
   const durationTicks = ticksOf(data, data.match.durationSec);
   const s: MatchState = {
     rng: opts.seed >>> 0,
@@ -23,6 +25,7 @@ export function createMatch(data: GameData, opts: { seed: number }): MatchState 
     over: null,
     nextId: 1,
     balanceVersion: data.meta.balanceVersion,
+    decks: opts.decks ?? [baseDeck(), baseDeck()],
   };
   const f = data.field;
   for (const side of SIDES) {
@@ -53,9 +56,9 @@ export function cleanRoute(data: GameData, card: CardKey, path: unknown): { x: n
   return out;
 }
 
-/** 비용 없이 만든다. 배치와 테스트에서 쓴다. x,y는 절대 좌표. */
+/** 비용 없이 만든다. 배치와 테스트에서 쓴다. x,y는 절대 좌표. pressed = 누른 자리(자기 엔드라인에서 앞으로 당겨 놓였을 때도 곧장 달리는 방향은 누른 자리에서 잰다). */
 export function spawnUnit(
-  s: MatchState, data: GameData, side: Side, card: CardKey, x: number, y: number, route: { x: number; y: number }[] = [],
+  s: MatchState, data: GameData, side: Side, card: CardKey, x: number, y: number, route: { x: number; y: number }[] = [], pressed: { x: number; y: number } = { x, y },
 ): Unit | Building {
   if (card === 'turret') {
     const c = data.cards.turret;
@@ -71,6 +74,7 @@ export function spawnUnit(
     id: s.nextId++, side, card, x, y, hp: c.hp, maxHp: c.hp, mode: c.startMode, postX: x, postY: y,
     cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0, route,
   };
+  if (c.steerDegPerSec > 0) { const dir = startDir(side, pressed, route[0]); u.run = { base: dir, dir }; u.route = []; } // 곧장 달리는 카드: 경로점은 방향만 정한다
   s.units.push(u);
   return u;
 }
@@ -80,6 +84,7 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
   if (s.over) return deny('over');
   const f = data.field;
   if (input.type === 'deploy') {
+    if (!inDeck(data, s.decks[input.side], input.card)) return deny('deck');
     const sideY = worldY(data, input.side, input.y); // 사이드 0 기준으로 환산
     const inZone = (x: number, sy: number): boolean => x >= 0 && x <= f.width && sy >= f.height / 2 + f.deploy.midMarginPx && sy <= f.height;
     if (!inZone(input.x, sideY)) return deny('zone');
@@ -95,7 +100,7 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     }
     if (s.elixir[input.side] < card.cost) return deny('elixir');
     s.elixir[input.side] -= card.cost;
-    const made = spawnUnit(s, data, input.side, input.card, x, y, cleanRoute(data, input.card, input.path));
+    const made = spawnUnit(s, data, input.side, input.card, x, y, cleanRoute(data, input.card, input.path), input);
     ev.push({ type: 'deployed', side: input.side, card: input.card, id: made.id });
   } else if (input.type === 'switch') {
     const u = s.units.find(v => v.id === input.unitId);

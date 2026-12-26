@@ -38,4 +38,26 @@ describe('start gate', () => {
     g.finish();
     expect(g.percent).toBe(100);
   });
+
+  it('hold: a new deck needs more pictures, so a pick waits again and starts once', () => {
+    const { g, started } = gate();
+    g.progress(1);
+    g.finish();
+    g.hold();
+    expect(g.ready).toBe(false);
+    expect(g.percent).toBe(0);
+    g.pick('hard');
+    expect(started).toEqual([]);
+    g.finish(); g.finish();
+    expect(started).toEqual(['hard']);
+  });
+
+  it('hold keeps the level picked before it', () => {
+    const { g, started } = gate();
+    g.pick('hard');
+    g.hold();
+    expect(g.picked).toBe('hard');
+    g.finish();
+    expect(started).toEqual(['hard']);
+  });
 });

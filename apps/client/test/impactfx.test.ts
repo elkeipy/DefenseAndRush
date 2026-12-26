@@ -113,7 +113,7 @@ describe('being hit', () => {
 });
 
 describe('catch burst', () => {
-  const caught = (catcherSide: 0 | 1, yards = 10, intercepted = false): SimEvent => ({ type: 'caught', side: intercepted ? (catcherSide ? 0 : 1) : catcherSide, unitId: 1, catcherSide, yards, pts: intercepted ? 0 : 5, intercepted, bounces: 0, dive: false });
+  const caught = (catcherSide: 0 | 1, yards = 10, intercepted = false): SimEvent => ({ type: 'caught', side: intercepted ? (catcherSide ? 0 : 1) : catcherSide, unitId: 1, catcherSide, yards, pts: intercepted ? 0 : 5, intercepted, bounces: 0, dive: false, roll: false });
   it('my catch zooms and bursts without slowing the game (the catcher keeps running)', () => {
     const t = setup([unit(1, 0, 100, 200)]);
     t.fx.onEvent(caught(0), t.c);

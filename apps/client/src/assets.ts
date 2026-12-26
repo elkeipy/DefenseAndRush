@@ -2,6 +2,7 @@
 // 파일은 apps/client/public/assets/kenney/ 아래에 있고, 출처·라이선스는 그 폴더의 README.md에 있다.
 // 그림을 바꾸려면 public/assets/에 파일을 넣고 여기 경로만 바꾸면 된다.
 
+import type { Family } from '@dr/data';
 import { UNIT_SIZE } from './look.ts';
 
 export interface AssetDef {
@@ -60,8 +61,8 @@ export const LOOK = {
 /** 편 색조: [나(파랑), 상대(빨강)]. 회색 포탑 머리에 곱해진다. */
 export const SIDE_TINT: [number, number] = [0x6fa8ff, 0xff7a6a];
 
-/** 역할 크기 배율. 실제 그림 배율 = UNIT_SCALE × UNIT_SPRITE_BASE. */
-export const UNIT_SCALE: Record<'guard' | 'receiver' | 'lineman', number> = {
+/** 계열 크기 배율. 실제 그림 배율 = UNIT_SCALE × UNIT_SPRITE_BASE. */
+export const UNIT_SCALE: Record<Family, number> = {
   receiver: 0.9,
   guard: 1.1,
   lineman: 1.4,
@@ -70,10 +71,11 @@ export const UNIT_SCALE: Record<'guard' | 'receiver' | 'lineman', number> = {
 /** 선수 그림(어깨 폭 31px)을 시뮬 반경(9~14px)에 맞추는 공통 배율. */
 export const UNIT_SPRITE_BASE = 0.8 * UNIT_SIZE;
 
-/** 캐릭터 시트 텍스처 키(캐릭터 이름 + 팀). 파일 목록은 chars.manifest.json. */
 /** 날아가는 공 시트의 텍스처 키(tools/render-ball.ts). */
 export const BALL_KEY = 'ball_spiral';
 
-export const charKey = (ch: string, side: 0 | 1): string => `ch_${ch}_${side}`;
+export const CHAR_PREFIX = 'ch_';
+/** 캐릭터 시트 텍스처 키(캐릭터 이름 + 팀). 파일 목록은 chars.manifest.json. */
+export const charKey = (ch: string, side: 0 | 1): string => `${CHAR_PREFIX}${ch}_${side}`;
 
 export const assetDef = (key: string): AssetDef | undefined => ASSETS.find(a => a.key === key);

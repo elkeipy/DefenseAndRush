@@ -26,7 +26,7 @@ describe('frameIndex', () => {
     expect(seen.size).toBe(run.frames);
     expect(run.fps).toBeGreaterThanOrEqual(30);
   });
-  const anims: CharAnim[] = ['idle', 'run', 'attack', 'die', 'catch', 'dive', 'carry', 'throw', 'cheer'];
+  const anims: CharAnim[] = ['idle', 'run', 'attack', 'die', 'catch', 'dive', 'carry', 'throw', 'cheer', 'roll'];
   it('stays inside the direction block for any time', () => {
     for (const a of anims) for (let d = 0; d < 5; d++) for (const t of [-100, 0, 37, 999, 10000]) {
       const i = frameIndex(a, d, 0, t);
@@ -67,6 +67,6 @@ describe('pickAnim', () => {
 
 describe('charFor', () => {
   it('picks a character from the role list', () => {
-    for (const role of ['guard', 'receiver', 'lineman', 'qb'] as const) for (let id = 0; id < 30; id++) expect(CHAR.roles[role]).toContain(charFor(role, id));
+    for (const role of ['guard', 'rhino', 'cheetah', 'receiver', 'hawk', 'acro', 'lineman', 'bulldozer', 'qb'] as const) for (let id = 0; id < 30; id++) expect(CHAR.roles[role]).toContain(charFor(role, id));
   });
 });

@@ -97,7 +97,19 @@ body {
 #end button:active, #cards button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 #end button.hard { background: var(--red); }
 #end button.expert { background: #5b1fa8; }
-#end button[data-level] { display: block; width: 100%; }
+/* 선수·난이도 고르기: 휴대폰 세로 화면에 한 번에 들어가게 촘촘히 */
+#end .menu { width: min(94%, 400px); padding: 14px 14px 16px; }
+#end .menu h2 { font-size: 23px; }
+#end .deck { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+#end .deck > b { font-size: 12px; }
+#end .deck > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#end .deck button { margin: 0; padding: 3px 2px 5px; background: #fffaf0; color: var(--ink); font-size: 13px; line-height: 1.2; }
+#end .deck .ic { display: flex; align-items: center; justify-content: center; height: 44px; font-size: 28px; }
+#end .deck .ic img { height: 68px; width: auto; pointer-events: none; }
+#end .about { min-height: 1.4em; margin: 10px 0 12px; font-size: 13px; }
+#end .menu .why { font-size: 12px; }
+#end .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#end .levels button { margin: 4px 0 0; padding: 10px 2px; font-size: 14px; white-space: nowrap; }
 #end .tip { margin: 12px 0 0; font-size: 12px; }
 #end button.picked { outline: 4px solid var(--gold); transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 #end .load { position: relative; height: 26px; margin-top: 18px; border: 3px solid var(--ink); border-radius: 13px; background: #d9c79a; overflow: hidden; }

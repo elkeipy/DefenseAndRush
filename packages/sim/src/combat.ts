@@ -1,6 +1,7 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { clamp, dist, ticksOf } from './geom.ts';
 import { addScore } from './scoring.ts';
+import { runStep } from './steer.ts';
 import type { Building, MatchState, SimEvent, Unit } from './types.ts';
 
 type Target = Unit | Building;
@@ -28,6 +29,9 @@ function nearest<T extends Target>(from: { x: number; y: number }, list: T[], ok
   return best;
 }
 
+/** 지금 모드에서 달리는 속도(px/초). */
+export const unitSpeed = (c: UnitCard, u: Unit): number => (u.mode === 'def' && c.defSpeed > 0 ? c.defSpeed : c.speed);
+
 function moveToward(u: Unit, to: { x: number; y: number }, maxStep: number): void {
   const d = dist(u, to);
   if (d <= 0) return;
@@ -51,7 +55,7 @@ export function followRoute(u: Unit, step: number): number {
 /** 경로가 없을 때 갈 곳: 추적할 상대(reach 앞에서 멈춤) 또는 지키던 자리. from에 서 있다고 보고 고른다. */
 function goal(s: MatchState, data: GameData, u: Unit, c: UnitCard, from: { x: number; y: number }): { to: { x: number; y: number }; reach: number; target: Target | null } | null {
   const enemies = s.units.filter(e => e.side !== u.side), post = { x: u.postX, y: u.postY };
-  const near = nearest(from, enemies, e => dist(from, e) <= c.aggroPx && (u.mode === 'atk' || dist(post, e) <= c.leashPx));
+  const near = nearest(from, enemies, e => c.aggroPx > 0 && dist(from, e) <= c.aggroPx && (u.mode === 'atk' || dist(post, e) <= c.leashPx));
   if (!near && u.mode === 'def') return dist(from, post) > data.field.postSlackPx ? { to: post, reach: 0, target: null } : null;
   const target = near ?? nearest<Target>(from, s.buildings.filter(b => b.side !== u.side), () => true);
   return target && { to: target, reach: c.rangePx + (isBuilding(target) ? target.r : 0), target };
@@ -60,8 +64,9 @@ function goal(s: MatchState, data: GameData, u: Unit, c: UnitCard, from: { x: nu
 /** 지금처럼 움직이면 ticks 뒤에 있을 위치. 상대가 그동안 움직이는 것은 보지 않는다. */
 export function predictPos(s: MatchState, data: GameData, u: Unit, ticks: number): { x: number; y: number } {
   const c = data.cards[u.card] as UnitCard; // 유닛은 항상 유닛 카드
-  const at = { x: u.x, y: u.y };
-  let left = c.speed / data.match.hz * ticks;
+  let at = { x: u.x, y: u.y }, first = 0;
+  for (let run = u.run ?? null; run && first < ticks; first++) ({ at, run } = runStep(s, data, u.side, c, at, run, first));
+  let left = unitSpeed(c, u) / data.match.hz * (ticks - first);
   const go = (to: { x: number; y: number }, stop: number): void => {
     const d = dist(at, to), k = d > 0 ? clamp(d - stop, 0, left) / d : 0;
     at.x += (to.x - at.x) * k; at.y += (to.y - at.y) * k;
@@ -87,7 +92,13 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
       u.hp -= c.defDecayPerSec / data.match.hz;
       if (u.hp <= 0) continue; // 감소로 죽으면 그 틱에 행동하지 않는다(killedBy 없음)
     }
-    let step = c.speed / data.match.hz;
+    if (u.run) { // 곧장 달리기: 필드 끝까지 적을 무시한다
+      const n = runStep(s, data, u.side, c, u, u.run);
+      u.x = n.at.x; u.y = n.at.y;
+      if (n.run) u.run = n.run; else delete u.run;
+      continue;
+    }
+    let step = unitSpeed(c, u) / data.match.hz;
     if (u.mode === 'atk' && u.route.length > 0) { // 경로 우선: 다 뛸 때까지 적을 무시한다
       step = followRoute(u, step);
       if (step <= 0) continue;
@@ -96,7 +107,7 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     if (!g) continue;
     const { target, reach } = g;
     if (!target) { moveToward(u, g.to, step); continue; }
-    const mult = isBuilding(target) ? c.buildingDmgMult : target.card === u.card ? c.mirrorDmgMult : 1;
+    const mult = isBuilding(target) ? c.buildingDmgMult : (data.cards[target.card] as UnitCard).family === c.family ? c.mirrorDmgMult : 1;
     const d = dist(u, target);
     if (d > reach + REACH_EPS) {
       moveToward(u, target, Math.min(step, d - reach));

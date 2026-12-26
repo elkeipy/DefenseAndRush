@@ -88,21 +88,31 @@ export function thinRoute(pts: Pt[], minGapPx: number, maxPts: number): Pt[] {
   return out;
 }
 
+/** 곧장 달리는 카드의 미리보기 끝점: 누른 자리에서 포인터 쪽으로 필드 끝까지. 거의 끌지 않았으면 정면. */
+export function straightEnd(data: GameData, from: Pt, to: Pt, minGapPx: number): Pt {
+  const { width: W, height: H } = data.field, drag = Math.hypot(to.x - from.x, to.y - from.y) >= minGapPx;
+  const dx = drag ? to.x - from.x : 0, dy = drag ? to.y - from.y : -1;
+  const k = Math.min(dx > 0 ? (W - from.x) / dx : dx < 0 ? -from.x / dx : Infinity, dy > 0 ? (H - from.y) / dy : dy < 0 ? -from.y / dy : Infinity);
+  return { x: from.x + dx * k, y: from.y + dy * k };
+}
+
 /** 리시버 경로 그리기 상태: 누른 지점, 누를 때 고른 카드, 지금까지 남긴 점 */
 export interface RouteDraw { x: number; y: number; card: CardKey; pts: Pt[] }
 
 /**
  * 경로 그리기를 놓았을 때 보낼 배치 입력. 그리는 도중 카드 선택이 바뀌거나 풀렸으면 null(배치 취소).
  * 드래그가 없으면(남은 점 없음) 예전처럼 경로 없이 배치한다.
+ * 곧장 달리는 카드는 누른 점과 놓은 점만 보고, 미리보기와 같은 끝점 하나를 보낸다.
  */
 export function routeDeploy(data: GameData, draw: RouteDraw, release: Pt, selected: CardKey | null, minGapPx: number): Input | null {
   if (selected !== draw.card) return null;
   const c = data.cards[draw.card];
+  const base = { type: 'deploy' as const, side: 0 as const, card: draw.card, x: draw.x, y: draw.y };
+  if (c.kind === 'unit' && c.steerDegPerSec > 0) return Math.hypot(release.x - draw.x, release.y - draw.y) < minGapPx ? base : { ...base, path: [straightEnd(data, draw, release, minGapPx)] };
   const max = c.kind === 'unit' ? c.routeMaxPts : 0;
   const pts = [...draw.pts];
   const last = pts[pts.length - 1] ?? draw;
   if (Math.hypot(release.x - last.x, release.y - last.y) >= minGapPx) pts.push({ x: release.x, y: release.y });
   const path = thinRoute(pts, minGapPx, max);
-  const base = { type: 'deploy' as const, side: 0 as const, card: draw.card, x: draw.x, y: draw.y };
   return path.length ? { ...base, path } : base;
 }

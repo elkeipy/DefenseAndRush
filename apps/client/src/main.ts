@@ -1,17 +1,21 @@
 import Phaser from 'phaser';
-import { applyOverride, gameData, type GameData } from '@dr/data';
+import { applyOverride, gameData, type Deck, type GameData } from '@dr/data';
+import { baseDeck, deckWith } from '@dr/sim';
 import { MatchController } from './controller.ts';
 import { FieldScene } from './scene.ts';
 import { Hud } from './hud.ts';
+import { loadDeck } from './deck.ts';
 import { Sfx } from './sound.ts';
 
 declare global { interface Window { __dr: MatchController; __game: Phaser.Game } }
 
 let data: GameData = gameData;
 let speed = 1;
+/** 주소로 고정한 덱 [나, 상대]. 개발 전용 */
+const pinned: [Deck | null, Deck | null] = [null, null];
 
 if (import.meta.env.DEV) {
-  // 개발 전용: ?speed=<n>, ?balance=<인라인 JSON 또는 dev 서버 경로>. 배포 빌드에서는 통째로 제거된다.
+  // 개발 전용: ?speed=<n>, ?balance=<인라인 JSON 또는 dev 서버 경로>, ?deck=<카드,카드>, ?foe=<카드,카드>. 배포 빌드에서는 통째로 제거된다.
   const q = new URLSearchParams(location.search);
   const sp = Number(q.get('speed'));
   if (q.has('speed') && Number.isFinite(sp) && sp > 0) speed = sp;
@@ -35,14 +39,19 @@ if (import.meta.env.DEV) {
       document.body.appendChild(box);
     }
   }
+  for (const [i, name] of (['deck', 'foe'] as const).entries()) {
+    const v = q.get(name);
+    if (v === null) continue;
+    try { pinned[i] = deckWith(data, v.split(',').filter(Boolean)); } catch (e) { console.error(e); } // 잘못 적으면 고정하지 않는다
+  }
 }
 
-const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) || 1, speed });
-window.__dr = controller;
 let store: Pick<Storage, 'getItem' | 'setItem'> = { getItem: () => null, setItem: () => {} };
-try { store = window.localStorage; } catch { /* 저장소가 막힌 브라우저: 음소거를 기억하지 않는다 */ }
+try { store = window.localStorage; } catch { /* 저장소가 막힌 브라우저: 음소거와 덱을 기억하지 않는다 */ }
+const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) || 1, speed, decks: [pinned[0] ?? loadDeck(store, data), pinned[1] ?? baseDeck()] });
+window.__dr = controller;
 const sfx = new Sfx(store);
-const hud = new Hud(controller, sfx);
+const hud = new Hud(controller, sfx, { store, remember: !pinned[0], foe: pinned[1] });
 hud.showMenu(); // 난이도를 고르면 경기가 시작된다
 
 const game = new Phaser.Game({

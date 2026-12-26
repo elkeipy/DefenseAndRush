@@ -2,15 +2,15 @@
 // 선수 몸을 도형으로 만들어 원본 모델의 뼈에 붙인다(원본 메시는 숨긴다): 바지·양말·신발, 저지와 등번호, 팔·장갑, 얼굴, 헬멧·패드.
 // 모델 좌표: 발바닥 y 0, 정면 +Z, 왼쪽 +X. 굵기·위치 숫자는 전부 생김새다.
 import * as THREE from 'three';
-import { TEAMS, type Look, type Role } from './config.ts';
+import { TEAMS, type Family, type Look } from './config.ts';
+import { extras } from './extras.ts';
 import { helmet, pads } from './gear.ts';
 import { INK, mat, type Mat } from './toon.ts';
 
-const NUMBER: Record<Role, string> = { guard: '52', receiver: '81', lineman: '74', qb: '12' };
 const NUMBER_EDGE = ['#1e3a8a', '#7f1d1d'];
 const WHITE = '#f8fafc', GOLD = '#ffc220';
 const HEAD_AT = [0, 0.51, 0.035] as const; // 머리·헬멧 중심(기본 자세). 앞으로 내밀어 얼굴이 보이게
-const HEAD_SIZE: Record<Role, number> = { guard: 0.86, receiver: 0.94, lineman: 0.8, qb: 0.86 };
+const HEAD_SIZE: Record<Family, number> = { guard: 0.86, receiver: 0.94, lineman: 0.8, qb: 0.86 };
 const EYE_WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' }), PUPIL = new THREE.MeshBasicMaterial({ color: '#111111' });
 
 type V3 = [number, number, number];
@@ -47,7 +47,7 @@ function leg(s: number, wide: number, team: string, pants: Mat, shoe: Mat): THRE
   return g;
 }
 
-function torso(role: Role, team: 0 | 1, wide: number, jersey: Mat, belt: Mat): THREE.Group {
+function torso(num: string, team: 0 | 1, wide: number, jersey: Mat, belt: Mat): THREE.Group {
   const g = new THREE.Group();
   const t = lathe([[0, 0.15], [0.085, 0.15], [0.105, 0.165], [0.112, 0.2], [0.12, 0.25], [0.122, 0.29], [0.1, 0.33], [0.06, 0.35], [0, 0.355]], jersey);
   t.scale.set(1.12 * wide, 1, 0.92 * wide);
@@ -59,7 +59,7 @@ function torso(role: Role, team: 0 | 1, wide: number, jersey: Mat, belt: Mat): T
   g.add(put(ball(0.02, 0.014, 0.01, mat(GOLD, { shiny: true })), 0, 0.165, 0.075 * wide)); // 버클
   for (const turn of [0, Math.PI]) { // 앞뒤 번호
     const n = noLine(new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.114, 0.115, 20, 1, true, -0.62, 1.24),
-      mat('#ffffff', { map: numberTexture(NUMBER[role], NUMBER_EDGE[team]), transparent: true })));
+      mat('#ffffff', { map: numberTexture(num, NUMBER_EDGE[team]), transparent: true })));
     n.scale.set(1.13 * wide, 1.1, 0.95 * wide);
     n.rotation.y = turn;
     g.add(put(n, 0, 0.24, -0.02));
@@ -114,7 +114,8 @@ function face(look: Look, skin: Mat, stern: boolean): THREE.Group {
 }
 
 /** 모델(기본 자세)의 원본 메시를 숨기고 새 몸을 뼈에 붙인다. */
-export function dress(model: THREE.Object3D, role: Role, team: 0 | 1, look: Look): void {
+export function dress(model: THREE.Object3D, team: 0 | 1, look: Look): void {
+  const role = look.family;
   const wide = role === 'lineman' ? 1.14 : role === 'receiver' ? 0.95 : 1;
   model.traverse(o => { if (o instanceof THREE.Mesh) o.visible = false; });
   const wear = (o: THREE.Object3D, name: string): void => {
@@ -129,12 +130,13 @@ export function dress(model: THREE.Object3D, role: Role, team: 0 | 1, look: Look
     wear(leg(s, wide, TEAMS[team], pants, dark), `leg-${side}`);
     wear(arm(s, wide, role === 'lineman' ? 1.18 : 1, jersey, trim, skin, glove), `arm-${side}`);
   }
-  wear(torso(role, team, wide, jersey, dark), 'torso');
+  wear(torso(look.num, team, wide, jersey, dark), 'torso');
   for (const o of [face(look, skin, role === 'lineman'), helmet(look.helmet)]) {
     o.scale.multiplyScalar(HEAD_SIZE[role]);
     wear(put(o, ...HEAD_AT), 'head');
   }
   wear(pads(look.pads), 'torso');
+  extras(look, { at: HEAD_AT, size: HEAD_SIZE[role] }, wear);
 }
 
 /** 보이는 메시마다 뒤집은 껍데기를 덧대 외곽선을 두른다. width: 세계 길이. */

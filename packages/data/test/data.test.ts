@@ -3,7 +3,7 @@ import { gameData, validateGameData, applyOverride } from '../src/index.ts';
 
 test('default data passes and carries the version', () => {
   expect(() => validateGameData(structuredClone(gameData))).not.toThrow();
-  expect(gameData.meta.balanceVersion).toBe('2026.12.26-f');
+  expect(gameData.meta.balanceVersion).toBe('2026.12.27-a');
 });
 test('values match the spec tables', () => {
   expect(gameData.cards.receiver).toMatchObject({ cost: 3, hp: 170, speed: 66, catchPx: 24, catchRank: 2, divePx: 12, carrySpeedMult: 0.8, startMode: 'atk' });
@@ -39,9 +39,9 @@ test('applyOverride merges partially, validates, marks version once', () => {
   const o = applyOverride(gameData, { pass: { cost: 4 } });
   expect(o.pass.cost).toBe(4);
   expect(o.pass.chargeSec).toBe(20);
-  expect(o.meta.balanceVersion).toBe('2026.12.26-f+override');
+  expect(o.meta.balanceVersion).toBe('2026.12.27-a+override');
   expect(gameData.pass.cost).toBe(3);
-  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.26-f+override');
+  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.27-a+override');
   expect(applyOverride(gameData, { pass: { bounces: { distPx: [10, 10, 10] } } }).pass.bounces.distPx).toEqual([10, 10, 10]);
 });
 test('applyOverride rejects unknown keys and bad values', () => {
@@ -59,4 +59,9 @@ test('negative elixir.start / angleErrRad still fail', () => {
   expect(() => validateGameData(a)).toThrow(/match\.elixir\.start/);
   const b: any = structuredClone(gameData); b.ai.normal.angleErrRad = -0.1;
   expect(() => validateGameData(b)).toThrow(/ai\.normal\.angleErrRad/);
+});
+
+// 새 선수: 같은 계열 기본 선수와 다른 값은 적힌 것뿐이다
+test('rhino is a slower guard that hits harder', () => {
+  expect(gameData.cards.rhino).toEqual({ ...gameData.cards.guard, name: '라이노', icon: '🦏', speed: 30, dmg: 44, rateSec: 1 });
 });

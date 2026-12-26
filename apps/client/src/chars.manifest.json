@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "framePx": 126,
-  "viewH": 1.24,
+  "framePx": 252,
+  "viewH": 2.48,
   "foot": {
-    "x": 63,
-    "y": 96
+    "x": 126,
+    "y": 159
   },
   "dirs": [
     "S",
@@ -67,17 +67,38 @@
       "frames": 9,
       "fps": 23,
       "loop": true
+    },
+    "roll": {
+      "start": 100,
+      "frames": 6,
+      "fps": 15,
+      "loop": false
     }
   },
   "roles": {
     "guard": [
       "guard"
     ],
+    "rhino": [
+      "rhino"
+    ],
+    "cheetah": [
+      "cheetah"
+    ],
     "receiver": [
       "receiver"
     ],
+    "hawk": [
+      "hawk"
+    ],
+    "acro": [
+      "acro"
+    ],
     "lineman": [
       "lineman"
+    ],
+    "bulldozer": [
+      "bulldozer"
     ],
     "qb": [
       "qb"
@@ -88,13 +109,33 @@
       "chars/guard_0.webp",
       "chars/guard_1.webp"
     ],
+    "rhino": [
+      "chars/rhino_0.webp",
+      "chars/rhino_1.webp"
+    ],
+    "cheetah": [
+      "chars/cheetah_0.webp",
+      "chars/cheetah_1.webp"
+    ],
     "receiver": [
       "chars/receiver_0.webp",
       "chars/receiver_1.webp"
     ],
+    "hawk": [
+      "chars/hawk_0.webp",
+      "chars/hawk_1.webp"
+    ],
+    "acro": [
+      "chars/acro_0.webp",
+      "chars/acro_1.webp"
+    ],
     "lineman": [
       "chars/lineman_0.webp",
       "chars/lineman_1.webp"
+    ],
+    "bulldozer": [
+      "chars/bulldozer_0.webp",
+      "chars/bulldozer_1.webp"
     ],
     "qb": [
       "chars/qb_0.webp",
@@ -103,14 +144,24 @@
   },
   "atlas": {
     "guard": "chars/guard.json",
+    "rhino": "chars/rhino.json",
+    "cheetah": "chars/cheetah.json",
     "receiver": "chars/receiver.json",
+    "hawk": "chars/hawk.json",
+    "acro": "chars/acro.json",
     "lineman": "chars/lineman.json",
+    "bulldozer": "chars/bulldozer.json",
     "qb": "chars/qb.json"
   },
   "portraits": {
     "guard": "chars/portrait_guard.png",
+    "rhino": "chars/portrait_rhino.png",
+    "cheetah": "chars/portrait_cheetah.png",
     "receiver": "chars/portrait_receiver.png",
+    "hawk": "chars/portrait_hawk.png",
+    "acro": "chars/portrait_acro.png",
     "lineman": "chars/portrait_lineman.png",
+    "bulldozer": "chars/portrait_bulldozer.png",
     "qb": "chars/portrait_qb.png"
   }
 }

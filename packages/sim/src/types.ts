@@ -1,4 +1,4 @@
-import type { CardKey } from '@dr/data';
+import type { CardKey, Deck } from '@dr/data';
 import type { RngHolder } from './rng.ts';
 
 export type Side = 0 | 1;
@@ -17,6 +17,10 @@ export interface Unit {
   route: { x: number; y: number }[];
   /** 다이빙 중: 남은 틱과 틱당 이동. 끝난 다음 틱에 지운다. */
   dive?: { left: number; dx: number; dy: number };
+  /** 곧장 달리는 중(호크): 처음 방향과 지금 방향(라디안, atan2(dy, dx)). 필드 끝에 닿거나 공을 받으면 지운다. */
+  run?: { base: number; dir: number };
+  /** 공을 받고 구르는 중: 남은 틱 */
+  roll?: number;
 }
 export interface Building {
   id: number; side: Side; kind: 'king' | 'tower' | 'card'; x: number; y: number; hp: number; maxHp: number;
@@ -36,9 +40,11 @@ export interface MatchState extends RngHolder {
   scoreLog: ScoreEntry[];
   over: { winner: Side | null; reason: 'time' | 'king' } | null;
   nextId: number; balanceVersion: string;
+  /** 편마다 고른 덱(계열마다 한 명) */
+  decks: [Deck, Deck];
 }
 
-export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit';
+export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit' | 'deck';
 export type SimEvent =
   | { type: 'denied'; input: Input; reason: DenyReason }
   | { type: 'deployed'; side: Side; card: CardKey; id: number }
@@ -46,7 +52,7 @@ export type SimEvent =
   | { type: 'passWindowOpen' | 'passWindowMissed'; side: Side }
   | { type: 'thrown'; side: Side; x1: number; y1: number; power: number }
   | { type: 'bounced'; side: Side; bounce: number }
-  | { type: 'caught'; side: Side; unitId: number; catcherSide: Side; yards: number; pts: number; intercepted: boolean; bounces: number; dive: boolean }
+  | { type: 'caught'; side: Side; unitId: number; catcherSide: Side; yards: number; pts: number; intercepted: boolean; bounces: number; dive: boolean; roll: boolean }
   | { type: 'dive'; side: Side; unitId: number }
   | { type: 'passFailed'; side: Side; why: 'stopped' | 'out' }
   | { type: 'score'; side: Side; pts: number; source: ScoreSource }

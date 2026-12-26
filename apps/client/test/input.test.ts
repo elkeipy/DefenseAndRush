@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
 import { gameData as data } from '@dr/data';
 import { createMatch, qbPos, stepMatch, throwLanding, type MatchState } from '@dr/sim';
-import { aimInput, aimPreview, classifyTap, releaseInput, routeDeploy, thinRoute } from '../src/input.ts';
+import { aimInput, aimPreview, classifyTap, releaseInput, routeDeploy, straightEnd, thinRoute } from '../src/input.ts';
 
 const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: number, y: number): number => {
   const evs = stepMatch(s, data, [{ type: 'deploy', side, card, x, y }]);
@@ -135,5 +135,34 @@ describe('routeDeploy', () => {
     expect(routeDeploy(data, start, { x: 160, y: 500 }, 'turret', 12)).toBeNull();
     expect(routeDeploy(data, start, { x: 160, y: 500 }, 'guard', 12)).toBeNull();
     expect(routeDeploy(data, start, { x: 160, y: 500 }, null, 12)).toBeNull();
+  });
+});
+
+describe('straight runner (hawk)', () => {
+  const start = { x: 160, y: 620, card: 'hawk' as const, pts: [{ x: 160, y: 590 }, { x: 170, y: 560 }] };
+  test.each([
+    ['a plain drag', 160, 620, [[160, 590], [170, 560]], 200, 500],
+    ['a drag from the bottom edge', 200, 712, [[200, 700]], 200, 687],
+    ['a diagonal drag from the bottom edge', 200, 712, [[210, 702]], 218, 694],
+    ['a short bent drag', 200, 600, [[212, 600]], 212, 589],
+    ['a drag out of the field', 10, 500, [[2, 508]], -40, 550],
+    ['a drag that comes back to the start', 200, 600, [[240, 600], [215, 600]], 203, 600],
+  ] as const)('runs exactly along the preview after %s', (_n, x, y, pts, rx, ry) => {
+    const inp = routeDeploy(data, { x, y, card: 'hawk', pts: pts.map(([a, b]) => ({ x: a, y: b })) }, { x: rx, y: ry }, 'hawk', 12);
+    if (inp?.type !== 'deploy') throw new Error('배치 입력이 아님');
+    const s = createMatch(data, { seed: 1, decks: [{ guard: 'guard', receiver: 'hawk', lineman: 'lineman' }, { guard: 'guard', receiver: 'receiver', lineman: 'lineman' }] });
+    s.elixir[0] = 10;
+    stepMatch(s, data, [inp]);
+    const end = straightEnd(data, { x, y }, { x: rx, y: ry }, 12);
+    expect(s.units[0].run!.base).toBeCloseTo(Math.atan2(end.y - y, end.x - x), 6);
+  });
+  test('the preview line goes from the press point through the pointer to the edge of the field', () => {
+    const p = straightEnd(data, { x: 200, y: 600 }, { x: 260, y: 540 }, 12);
+    expect([p.x, p.y]).toEqual([expect.closeTo(440), expect.closeTo(360)]);
+    const q = straightEnd(data, { x: 200, y: 600 }, { x: 140, y: 600 }, 12);
+    expect([q.x, q.y]).toEqual([expect.closeTo(0), expect.closeTo(600)]);
+  });
+  test('without a real drag the preview goes straight ahead', () => {
+    expect(straightEnd(data, { x: 200, y: 600 }, { x: 203, y: 604 }, 12)).toEqual({ x: 200, y: 0 });
   });
 });

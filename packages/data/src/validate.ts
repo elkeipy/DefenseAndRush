@@ -1,14 +1,15 @@
 import type { GameData } from './types.ts';
 
 // 값 종류: pos = 0보다 큼, unit = 0~1, nonneg = 0 이상, num = 유한한 수, str = 비어 있지 않은 문자열, bool = 참/거짓
-type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'buildingKind';
+type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'family' | 'buildingKind';
 interface Schema { [key: string]: Leaf | Schema | { each: Schema } }
 
 const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'pos' } as const;
 const unitCard: Schema = {
-  name: 'str', icon: 'str', cost: 'pos', kind: 'unitKind', hp: 'pos', speed: 'pos', dmg: 'pos', rateSec: 'pos',
-  rangePx: 'pos', aggroPx: 'pos', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
-  catchPx: 'pos', catchRank: 'pos', divePx: 'nonneg', buildingDmgMult: 'pos', mirrorDmgMult: 'pos', defDecayPerSec: 'nonneg', routeMaxPts: 'nonneg',
+  name: 'str', icon: 'str', cost: 'pos', kind: 'unitKind', family: 'family', hp: 'pos', speed: 'pos', defSpeed: 'nonneg', dmg: 'pos', rateSec: 'pos',
+  rangePx: 'pos', aggroPx: 'nonneg', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
+  catchPx: 'pos', catchRank: 'pos', divePx: 'nonneg', buildingDmgMult: 'pos', mirrorDmgMult: 'pos', defDecayPerSec: 'nonneg', routeMaxPts: 'nonneg', steerDegPerSec: 'nonneg', steerMaxDeg: 'nonneg',
+  alwaysDive: 'bool', rollPx: 'nonneg', rollSec: 'nonneg',
 };
 const buildingCard: Schema = {
   name: 'str', icon: 'str', kind: 'buildingKind', cost: 'pos', hp: 'pos', rangePx: 'pos', dmg: 'pos',
@@ -37,7 +38,7 @@ const schema: Schema = {
     king: { ...xy, ...building },
     towers: { positions: 'posList', ...building },
   },
-  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, turret: buildingCard },
+  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, rhino: unitCard, cheetah: unitCard, bulldozer: unitCard, hawk: unitCard, acro: unitCard, turret: buildingCard },
   pass: {
     chargeSec: 'pos', windowSec: 'pos', rechargeSec: 'pos', cost: 'pos', gaugeSec: 'pos', pingPong: 'bool',
     minThrowPx: 'pos', maxThrowPx: 'pos', flightBaseSec: 'pos', flightPxPerSec: 'pos', fallPx: 'pos', arcPx: 'pos',
@@ -68,6 +69,7 @@ function checkLeaf(kind: Leaf, v: unknown, path: string, root: Record<string, un
     case 'bool': if (typeof v !== 'boolean') errs.push(`${path}: true/false여야 함`); break;
     case 'unitMode': if (v !== 'def' && v !== 'atk') errs.push(`${path}: 'def' 또는 'atk'여야 함`); break;
     case 'unitKind': if (v !== 'unit') errs.push(`${path}: 'unit'이어야 함`); break;
+    case 'family': if (v !== 'guard' && v !== 'receiver' && v !== 'lineman') errs.push(`${path}: 'guard', 'receiver', 'lineman' 중 하나여야 함`); break;
     case 'buildingKind': if (v !== 'building') errs.push(`${path}: 'building'이어야 함`); break;
     case 'range':
       if (!Array.isArray(v) || v.length !== 2) errs.push(`${path}: [a, b] 두 수여야 함`);

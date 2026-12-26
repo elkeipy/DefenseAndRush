@@ -103,7 +103,7 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
     const model = gltf.scene, hand = model.getObjectByName('arm-right');
     if (!hand) return { ...res, error: `${req.base}: 오른팔 뼈 없음` };
     model.updateMatrixWorld(true);
-    dress(model, req.role, team, look);
+    dress(model, team, look);
 
     const mixer = new THREE.AnimationMixer(model);
     const clips = new Map<string, THREE.AnimationClip>();
@@ -185,11 +185,11 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
   return res;
 }
 
-/** 시트에서 프레임 하나를 원래 크기의 PNG dataURL로. */
-async function crop(sheetUrl: string, { frame: f, spriteSourceSize: at, sourceSize }: AtlasFrame): Promise<string> {
+/** 시트에서 프레임 하나를 PNG dataURL로. cut을 주면 원래 틀에서 그 칸만. */
+async function crop(sheetUrl: string, { frame: f, spriteSourceSize: at, sourceSize }: AtlasFrame, cut: Rect = { x: 0, y: 0, ...sourceSize }): Promise<string> {
   const c = document.createElement('canvas');
-  c.width = sourceSize.w; c.height = sourceSize.h;
-  c.getContext('2d')!.drawImage(await loadImage(sheetUrl), f.x, f.y, f.w, f.h, at.x, at.y, f.w, f.h);
+  c.width = cut.w; c.height = cut.h;
+  c.getContext('2d')!.drawImage(await loadImage(sheetUrl), f.x, f.y, f.w, f.h, at.x - cut.x, at.y - cut.y, f.w, f.h);
   return c.toDataURL('image/png');
 }
 

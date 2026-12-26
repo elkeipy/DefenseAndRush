@@ -47,7 +47,7 @@ function setup(units: U[], finish = true) {
   sprites.sync(c, 0); sprites.sync(c, MOTION.DROP_MS);
   return { scene, sprites, fx, c };
 }
-const caught = (pts: number, intercepted = false, dive = false): SimEvent => ({ type: 'caught', side: 0, unitId: 1, catcherSide: intercepted ? 1 : 0, yards: 10, pts, intercepted, bounces: 0, dive });
+const caught = (pts: number, intercepted = false, dive = false): SimEvent => ({ type: 'caught', side: 0, unitId: 1, catcherSide: intercepted ? 1 : 0, yards: 10, pts, intercepted, bounces: 0, dive, roll: false });
 
 describe('catch', () => {
   it('shows CATCH +N and makes the catcher reach for it', () => {

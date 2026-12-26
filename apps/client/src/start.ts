@@ -18,6 +18,9 @@ export class StartGate<L> {
     else this.picked = level;
   }
 
+  /** 다시 받는 중으로 되돌린다(덱을 바꿔 그림이 더 필요할 때). 고른 난이도는 유지한다. */
+  hold(): void { this.ready = false; this.frac = 0; }
+
   finish(): void {
     if (this.ready) return;
     this.ready = true;

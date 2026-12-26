@@ -1,9 +1,9 @@
 // 캐릭터 시트 manifest ↔ 실제 시트 검증: 파일 존재, 크기(WebP 헤더), 동작 구성, 용량 상한.
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import manifest from '../src/chars.manifest.json' with { type: 'json' };
-import { CHAR } from '../src/chars.ts';
+import { CHAR, oneShotMs } from '../src/chars.ts';
 import { MAX_RES } from '../src/view.ts';
 
 const PUB = join(import.meta.dirname, '..', 'public', 'assets');
@@ -28,23 +28,28 @@ describe('chars manifest', () => {
     roles: Record<string, string[]>; sheets: Record<string, string[]>; atlas: Record<string, string>; portraits: Record<string, string>;
   };
 
-  it('has five directions and the nine animations, back to back without overlap', () => {
+  it('has five directions and the ten animations, back to back without overlap', () => {
     expect(m.dirs).toEqual(['S', 'SE', 'E', 'NE', 'N']);
-    expect(Object.keys(m.anims).sort()).toEqual(['attack', 'carry', 'catch', 'cheer', 'die', 'dive', 'idle', 'run', 'throw']);
+    expect(Object.keys(m.anims).sort()).toEqual(['attack', 'carry', 'catch', 'cheer', 'die', 'dive', 'idle', 'roll', 'run', 'throw']);
     const spans = Object.values(m.anims).map(a => [a.start, a.start + a.frames]).sort((a, b) => a[0] - b[0]);
     let at = 0;
     for (const [s, e] of spans) { expect(s).toBe(at); at = e; }
     expect(at).toBe(perDir(m));
     expect(m.anims.idle.loop && m.anims.run.loop && m.anims.carry.loop && m.anims.cheer.loop).toBe(true);
-    expect(m.anims.attack.loop || m.anims.die.loop || m.anims.dive.loop || m.anims.throw.loop).toBe(false);
+    expect(m.anims.attack.loop || m.anims.die.loop || m.anims.dive.loop || m.anims.throw.loop || m.anims.roll.loop).toBe(false);
     expect([m.anims.carry.frames, m.anims.carry.fps]).toEqual([m.anims.run.frames, m.anims.run.fps]); // 공을 잡아도 걸음이 이어진다
     expect([m.anims.catch.frames, m.anims.catch.fps, m.anims.catch.loop]).toEqual([m.anims.run.frames, m.anims.run.fps, true]); // 달리면서 받는다
+    expect(oneShotMs('roll')).toBeCloseTo(400, 6); // 시뮬의 구르기 시간(8틱)과 같다
     expect(m.foot.x).toBeGreaterThan(0); expect(m.foot.y).toBeLessThanOrEqual(m.framePx);
   });
 
+  const FAMILY = { guard: ['guard', 'rhino', 'cheetah'], receiver: ['receiver', 'hawk', 'acro'], lineman: ['lineman', 'bulldozer'] };
+  const ROLES = [...Object.values(FAMILY).flat(), 'qb'];
+  const plays = (role: string): string[] => (role === 'qb' ? QB : [...UNIT, ...(FAMILY.receiver.includes(role) ? ['dive'] : []), ...(role === 'acro' ? ['roll'] : [])]);
   const UNIT = ['idle', 'run', 'attack', 'die', 'catch', 'carry', 'cheer'], QB = ['idle', 'throw', 'cheer'];
   it('every role has two team sheets and an atlas with every frame it plays', () => {
-    for (const role of ['guard', 'receiver', 'lineman', 'qb']) {
+    expect(Object.keys(m.roles).sort()).toEqual([...ROLES].sort());
+    for (const role of ROLES) {
       expect(m.roles[role]?.length).toBeGreaterThan(0);
       for (const ch of m.roles[role]) {
         const sizes = m.sheets[ch].map(f => webpSize(join(PUB, f)));
@@ -52,7 +57,8 @@ describe('chars manifest', () => {
         expect(sizes[0]).toEqual(sizes[1]); // 두 팀이 같은 배치를 쓴다
         expect(Math.max(sizes[0].w, sizes[0].h)).toBeLessThanOrEqual(MAX_SIDE);
         const { frames } = JSON.parse(readFileSync(join(PUB, m.atlas[ch]), 'utf8')) as { frames: Record<string, { frame: Box; spriteSourceSize: Box; sourceSize: { w: number; h: number } }> };
-        for (const anim of role === 'qb' ? QB : role === 'receiver' ? [...UNIT, 'dive'] : UNIT) for (let d = 0; d < m.dirs.length; d++) for (let k = 0; k < m.anims[anim].frames; k++) {
+        expect(Object.keys(frames)).toHaveLength(plays(role).reduce((s, a) => s + m.anims[a].frames, 0) * m.dirs.length); // 안 쓰는 동작은 그리지 않는다
+        for (const anim of plays(role)) for (let d = 0; d < m.dirs.length; d++) for (let k = 0; k < m.anims[anim].frames; k++) {
           const e = frames[String(d * perDir(m) + m.anims[anim].start + k)];
           expect(e, `${ch} ${anim} ${d} ${k}`).toBeTruthy();
           expect(e.frame.x + e.frame.w).toBeLessThanOrEqual(sizes[0].w);
@@ -76,14 +82,14 @@ describe('chars manifest', () => {
   });
 
   it('has a portrait per role', () => {
-    for (const role of ['guard', 'receiver', 'lineman', 'qb']) expect(existsSync(join(PUB, m.portraits[role])), role).toBe(true);
+    for (const role of ROLES) expect(existsSync(join(PUB, m.portraits[role])), role).toBe(true);
   });
 
-  it('stays within the size budget', () => {
-    const dir = join(PUB, 'chars');
-    const files = readdirSync(dir).filter(f => /\.(png|webp)$/.test(f));
-    expect(files.reduce((s, f) => s + statSync(join(dir, f)).size, 0)).toBeLessThanOrEqual(MAX_FILE_BYTES);
-    const gpu = Object.values(m.sheets).flat().reduce((s, f) => { const { w, h } = webpSize(join(PUB, f)); return s + w * h * 4; }, 0);
-    expect(gpu).toBeLessThanOrEqual(MAX_GPU_BYTES);
+  it('the heaviest decks of one match stay within the size budget', () => {
+    // 한 경기에 받는 것: 쿼터백 두 장 + 팀마다 계열별 한 장
+    const heaviest = (size: (file: string) => number): number => [0, 1].reduce((sum, team) =>
+      sum + size(m.sheets.qb[team]) + Object.values(FAMILY).reduce((s, cards) => s + Math.max(...cards.map(c => size(m.sheets[c][team]))), 0), 0);
+    expect(heaviest(f => statSync(join(PUB, f)).size)).toBeLessThanOrEqual(MAX_FILE_BYTES);
+    expect(heaviest(f => { const { w, h } = webpSize(join(PUB, f)); return w * h * 4; })).toBeLessThanOrEqual(MAX_GPU_BYTES);
   });
 });

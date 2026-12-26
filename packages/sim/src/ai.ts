@@ -1,6 +1,7 @@
 import type { AiData, AiLevel, CardKey, GameData, Range, UnitCard } from '@dr/data';
 import { canThrow } from './pass.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
+import { deckCard } from './deck.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { deployFull } from './limit.ts';
 import { safeRoute } from './route.ts';
@@ -49,7 +50,7 @@ function interceptInput(ai: AiState, s: MatchState, data: GameData, elixir: numb
   if (!ball) { ai.watch = null; return null; }
   if (ai.watch?.ballId !== ball.id) ai.watch = { ballId: ball.id, go: random(ai) < cfg.interceptChance, wait: Math.round(cfg.interceptReactSec * data.match.hz) };
   if (!ai.watch.go || ai.watch.wait-- > 0) return null;
-  const card: CardKey = 'receiver', c = data.cards[card], f = data.field;
+  const card = s.decks[ai.side].receiver, c = data.cards[card], f = data.field;
   const y = worldY(data, ai.side, clamp(worldY(data, ai.side, ball.y1), f.height / 2 + f.deploy.midMarginPx, f.height - f.deploy.backPx));
   const at = { x: clamp(ball.x1, 0, f.width), y };
   if (dist(at, { x: ball.x1, y: ball.y1 }) > data.pass.fallPx + c.catchPx) return null; // 내 진영 밖
@@ -83,11 +84,12 @@ function passSoon(ai: AiState, s: MatchState, data: GameData): boolean {
 }
 
 type Pt = { x: number; y: number };
-/** sec초 뒤 받을 선수의 위치. 경로가 있으면 따라가고, 적이 추적 거리 안에 있으면 제자리로 본다. */
+/** sec초 뒤 받을 선수의 위치. 곧장 달리는 선수는 그 방향으로, 경로가 있으면 따라가고, 적이 추적 거리 안에 있으면 제자리로 본다. */
 function predict(ai: AiState, s: MatchState, data: GameData, u: MatchState['units'][number], sec: number): Pt {
   const cfg = cfgOf(ai, data), c = data.cards[u.card] as UnitCard;
   let left = c.speed * sec * cfg.leadFrac;
   const straight = (p: Pt): Pt => ({ x: p.x, y: p.y + forward(ai.side) * left });
+  if (u.run) return { x: clamp(u.x + Math.cos(u.run.dir) * left, 0, data.field.width), y: clamp(u.y + Math.sin(u.run.dir) * left, 0, data.field.height) }; // 곧장 달리는 선수
   if (!cfg.predictMove) return straight(u);
   let at: Pt = { x: u.x, y: u.y };
   for (const p of u.route) {
@@ -132,16 +134,16 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
   if (s.over) return out;
 
   const steal = interceptInput(ai, s, data, elixir);
-  if (steal) { out.push(steal); elixir -= data.cards.receiver.cost; }
+  if (steal) { out.push(steal); elixir -= data.cards[s.decks[side].receiver].cost; }
 
   ai.thinkTicks--;
   if (ai.thinkTicks <= 0 && !steal) { // 가로채러 나선 틱에는 한도를 넘지 않게 다른 배치를 하지 않는다
     ai.thinkTicks = ticksOf(data, cfg.thinkSec);
     const soon = passSoon(ai, s, data);
-    const all = threatCount(ai, s, data) >= cfg.threatMinAttackers ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal;
+    const all = threatCount(ai, s, data) >= cfg.threatMinAttackers ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal; // 계열 자리 목록
     const free = cfg.skipFull ? all.filter(k => !deployFull(s, data, side, k)) : all;
     const pool = free.length > 0 ? free : all;
-    const card: CardKey = pool[randomInt(ai, pool.length)];
+    const card = deckCard(data, s.decks[side], pool[randomInt(ai, pool.length)]);
     const def = data.cards[card];
     if (elixir - (soon ? data.pass.cost : 0) >= def.cost && random(ai) < cfg.deployChance) {
       const atk = def.kind === 'unit' && def.startMode === 'atk';

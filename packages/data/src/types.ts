@@ -1,4 +1,8 @@
-export type CardKey = 'guard' | 'receiver' | 'lineman' | 'turret';
+export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'turret';
+export type UnitKey = Exclude<CardKey, 'turret'>;
+/** 선수 계열. 덱은 계열마다 한 명을 고른다 */
+export type Family = 'guard' | 'receiver' | 'lineman';
+export type Deck = Record<Family, UnitKey>;
 export type StartMode = 'def' | 'atk';
 export type Range = [number, number];
 
@@ -18,18 +22,31 @@ export interface Field {
 }
 
 export interface UnitCard {
-  name: string; icon: string; cost: number; kind: 'unit';
+  name: string; icon: string; cost: number; kind: 'unit'; family: Family;
   hp: number; speed: number; dmg: number; rateSec: number; rangePx: number;
-  aggroPx: number; leashPx: number; carrySpeedMult: number; startMode: StartMode; r: number;
+  /** 상대 선수를 알아채는 거리 (0 = 선수를 무시하고 건물만 노린다) */
+  aggroPx: number;
+  leashPx: number; carrySpeedMult: number; startMode: StartMode; r: number;
   catchPx: number; catchRank: number; buildingDmgMult: number;
-  /** 같은 종류의 선수를 때릴 때 피해 배율 */
+  /** 같은 계열의 선수를 때릴 때 피해 배율 */
   mirrorDmgMult: number;
   /** 잡는 범위(fallPx + catchPx) 밖으로 이만큼까지 몸을 날려 잡는다 (0 = 다이빙 없음) */
   divePx: number;
+  /** 수비 모드일 때 속도 (0 = speed와 같음) */
+  defSpeed: number;
   /** 수비 모드일 때 초당 체력 감소 */
   defDecayPerSec: number;
   /** 배치 때 받을 수 있는 경로점 최대 개수 (0 = 경로 없음) */
   routeMaxPts: number;
+  /** 경로 대신 한 방향으로 곧장 달리며, 우리 편 패스가 떨어질 자리 쪽으로 초당 이만큼(도) 튼다 (0 = 경로형) */
+  steerDegPerSec: number;
+  /** 처음 방향에서 가장 많이 틀 수 있는 각(도) */
+  steerMaxDeg: number;
+  /** 달려서 받을 수 있는 공에도 늘 몸을 날린다 */
+  alwaysDive: boolean;
+  /** 공을 받은 순간부터 rollSec 동안 구르며 나아가는 거리(px). 0 = 구르지 않음 */
+  rollPx: number;
+  rollSec: number;
 }
 export interface BuildingCard {
   name: string; icon: string; kind: 'building'; cost: number; hp: number; rangePx: number; dmg: number;
@@ -93,6 +110,6 @@ export type AiLevel = 'normal' | 'hard' | 'expert';
 
 export interface GameData {
   meta: Meta; field: Field;
-  cards: { guard: UnitCard; receiver: UnitCard; lineman: UnitCard; turret: BuildingCard };
+  cards: Record<UnitKey, UnitCard> & { turret: BuildingCard };
   pass: PassData; scoring: Scoring; match: MatchData; ai: Record<AiLevel, AiData>;
 }

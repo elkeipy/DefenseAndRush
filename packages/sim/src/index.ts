@@ -3,6 +3,7 @@ export type { RngHolder } from './rng.ts';
 export { hashState } from './hash.ts';
 export { createMatch, stepMatch, spawnUnit, cleanRoute } from './match.ts';
 export { deployCount, deployFull, deployLimit } from './limit.ts';
+export { baseDeck, cardsOf, deckWith, randomDeck, deckCard } from './deck.ts';
 export { turretCell, cellBlocked } from './grid.ts';
 export { finalMult, addScore, checkEnd } from './scoring.ts';
 export { mid, worldY, forward, pastMidYd, qbPos, dist, clamp, inField, ticksOf } from './geom.ts';

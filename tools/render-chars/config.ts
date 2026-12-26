@@ -1,7 +1,9 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(파일 8MB, GPU 80MB): 역할 4 × 팀 2 = 시트 8장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
+// 용량 상한(파일 8MB, GPU 80MB): 한 경기에 받는 시트(쿼터백 2장 + 팀마다 계열별 1장) 기준. 캐릭터 9 × 팀 2 = 시트 18장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
 
-export type Role = 'guard' | 'receiver' | 'lineman' | 'qb';
+/** 카드 키와 같은 이름 + 쿼터백 */
+export type Role = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'qb';
+export type Family = 'guard' | 'receiver' | 'lineman' | 'qb';
 
 /** 뼈대와 동작을 가져오는 모델(원본 파일 character-<이름>.glb). 몸은 body.ts가 새로 만든다. */
 export const BASE_CHAR = 'male-b';
@@ -11,47 +13,65 @@ export interface Helmet { r: number; shell: string; stripe: string; stripes: 1 |
 /** 어깨 패드: 중심까지 거리 x, 크기 w·h·d, 높이 y. */
 export interface Pads { x: number; w: number; h: number; d: number; y: number; color: string; trim: string }
 /** beard가 null이면 수염이 없다. scale은 체형만(화면 크기는 게임의 CHAR_SCALE). */
-export interface Look { scale: [number, number, number]; skin: string; beard: string | null; helmet: Helmet; pads: Pads }
+export interface Look { family: Family; /** 등번호 */ num: string; /** 장식(extras.ts) */ extra?: 'rhino' | 'cheetah' | 'visor' | 'mohawk' | 'horns'; scale: [number, number, number]; skin: string; beard: string | null; helmet: Helmet; pads: Pads }
 
 export const TEAMS: Record<0 | 1, string> = { 0: '#1f6fe5', 1: '#e3262e' };
 const DARK = ['#16327f', '#8f1420'];
-const WHITE = '#f8fafc', GOLD = '#ffc220', STEEL = '#e5e7eb';
+const WHITE = '#f8fafc', GOLD = '#ffc220', STEEL = '#e5e7eb', BLACK = '#111827', YELLOW = '#fde047', LIME = '#a3e635', PINK = '#d946ef';
+
+/** 기본형에서 몇 가지만 바꾼 생김새. */
+function dressed(base: Role, team: 0 | 1, own: Partial<Look>, helmet: Partial<Helmet>, pads: Partial<Pads>): Look {
+  const l = look(base, team);
+  return { ...l, ...own, helmet: { ...l.helmet, ...helmet }, pads: { ...l.pads, ...pads } };
+}
 
 /** 역할과 팀의 생김새. */
 export function look(role: Role, team: 0 | 1): Look {
   const c = TEAMS[team];
   switch (role) {
     case 'guard': return {
+      family: 'guard', num: '52',
       scale: [1.02, 1.06, 1.02], skin: '#b87a4b', beard: '#3b2a20',
       helmet: { r: 0.235, shell: c, stripe: WHITE, stripes: 1, stripeW: 1, bars: 2, mask: STEEL },
       pads: { x: 0.218, w: 0.27, h: 0.15, d: 0.29, y: 0.32, color: c, trim: WHITE },
     };
     case 'receiver': return {
+      family: 'receiver', num: '81',
       scale: [0.9, 1.14, 0.92], skin: '#7a4a2b', beard: null,
       helmet: { r: 0.222, shell: WHITE, stripe: c, stripes: 1, stripeW: 3.6, bars: 1, mask: c },
       pads: { x: 0.146, w: 0.177, h: 0.108, d: 0.205, y: 0.34, color: c, trim: WHITE },
     };
     case 'lineman': return {
+      family: 'lineman', num: '74',
       scale: [1.12, 1, 1.12], skin: '#f0b48a', beard: '#c2562d',
       helmet: { r: 0.238, shell: DARK[team], stripe: GOLD, stripes: 2, stripeW: 1, bars: 3, mask: STEEL },
       pads: { x: 0.224, w: 0.295, h: 0.18, d: 0.324, y: 0.315, color: c, trim: GOLD },
     };
+    case 'rhino': return dressed('guard', team, { num: '99', extra: 'rhino', scale: [1.04, 1.05, 1.03], beard: BLACK },
+      { stripe: BLACK, stripeW: 2.6, bars: 3, mask: BLACK }, { x: 0.214, w: 0.268, h: 0.16, d: 0.295, trim: BLACK });
+    case 'cheetah': return dressed('guard', team, { num: '21', extra: 'cheetah', scale: [0.91, 1.08, 0.93], beard: null },
+      { r: 0.224, stripe: YELLOW, stripes: 2, bars: 1, mask: YELLOW }, { x: 0.18, w: 0.21, h: 0.115, d: 0.23, trim: YELLOW });
+    case 'hawk': return dressed('receiver', team, { num: '11', extra: 'visor' }, { shell: '#1f2937', stripe: c }, { trim: '#ff8a00' });
+    case 'acro': return dressed('receiver', team, { num: '7', extra: 'mohawk', scale: [0.9, 1.06, 0.92] },
+      { shell: c, stripe: LIME, stripeW: 1, mask: PINK }, { x: 0.132, w: 0.14, h: 0.085, trim: PINK });
+    case 'bulldozer': return dressed('lineman', team, { num: '66', extra: 'horns', beard: '#3b2a20' }, { shell: '#4b5563', stripe: c, stripeW: 3 }, { trim: BLACK });
     case 'qb': return {
+      family: 'qb', num: '12',
       scale: [1, 1, 1], skin: '#f0b48a', beard: null,
       helmet: { r: 0.232, shell: GOLD, stripe: c, stripes: 1, stripeW: 1.6, bars: 1, mask: STEEL },
       pads: { x: 0.168, w: 0.189, h: 0.096, d: 0.216, y: 0.32, color: WHITE, trim: c },
     };
   }
 }
-export const ROLES: Role[] = ['guard', 'receiver', 'lineman', 'qb'];
+export const ROLES: Role[] = ['guard', 'rhino', 'cheetah', 'receiver', 'hawk', 'acro', 'lineman', 'bulldozer', 'qb'];
 /** 역할이 게임에서 쓰는 동작인지. 쓰지 않는 동작은 그리지 않는다. */
 export const plays = (role: Role, anim: AnimDef['name']): boolean =>
-  (role === 'qb' ? ['idle', 'throw', 'cheer'].includes(anim) : anim === 'dive' ? role === 'receiver' : anim !== 'throw');
+  (role === 'qb' ? ['idle', 'throw', 'cheer'].includes(anim) : anim === 'dive' ? look(role, 0).family === 'receiver' : anim === 'roll' ? role === 'acro' : anim !== 'throw');
 
 /** 자세 키: [진행도 0~1, x, y, z(도)]. 오른팔은 z가 작을수록(왼팔은 클수록) 위로, y가 클수록(왼팔은 작을수록) 앞으로. */
 export type PoseKey = [number, number, number, number];
 export interface AnimDef {
-  name: 'idle' | 'run' | 'attack' | 'die' | 'catch' | 'dive' | 'carry' | 'throw' | 'cheer';
+  name: 'idle' | 'run' | 'attack' | 'die' | 'catch' | 'dive' | 'carry' | 'throw' | 'cheer' | 'roll';
   /** 바탕 동작(원본 이름) */
   src: string; frames: number; loop: boolean;
   /** 길이를 바꿀 때(ms) */
@@ -101,14 +121,22 @@ export const ANIMS: AnimDef[] = [
     'arm-right': [[0, 0, 15, -12], [0.5, 0, 0, -45], [1, 0, 15, -12]], // 헬멧이 커서 머리 옆으로 벌려야 보인다
     'arm-left': [[0, 0, -15, 12], [0.5, 0, 0, 45], [1, 0, -15, 12]],
   } },
+  // 다이빙해서 받은 뒤 몸을 말고 앞으로 한 바퀴(시뮬 rollSec와 같은 길이). 발이 축이라 뒤집힐수록 몸을 띄운다
+  { name: 'roll', src: 'sprint', frames: 6, loop: false, ms: 400, ball: true, move: [[0, 0.02, 0], [0.2, 0.2, 0], [0.4, 0.44, 0], [0.6, 0.42, 0], [0.8, 0.16, 0], [1, 0, 0]], pose: {
+    root: [[0, 20, 0, 0], [0.2, 90, 0, 0], [0.4, 165, 0, 0], [0.6, 240, 0, 0], [0.8, 310, 0, 0], [1, 360, 0, 0]],
+    'leg-right': [[0, -70, 0, 0], [1, -70, 0, 0]], 'leg-left': [[0, -70, 0, 0], [1, -70, 0, 0]],
+    'arm-right': [[0, 0, 70, 20], [1, 0, 70, 20]], 'arm-left': [[0, 0, -70, -20], [1, 0, -70, -20]],
+  } },
 ];
 
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N'] as const;
-/** 화면에 그리는 칸(배율 1 = 약 50px, 라인맨 약 62px)의 2배 남짓 */
-export const FRAME_PX = 126;
+/** VIEW_H와 같은 비율로 바꾼다: 세계 높이 1이 약 102px, 화면에 그리는 크기의 2배 남짓. 빈 가장자리는 잘라 저장하므로 틀이 커도 시트는 커지지 않는다 */
+export const FRAME_PX = 252;
+/** 초상화로 잘라 쓰는 칸: 크기와 그 안의 발 위치 */
+export const PORTRAIT = { px: 126, foot: { x: 63, y: 96 } };
 export const ELEVATION_DEG = 36; // 낮을수록 얼굴과 몸통이 보인다
-/** 프레임 한 칸에 담는 세계 높이(헬멧 쓴 키 + 달리기 출렁임 + 먹선 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
-export const VIEW_H = 1.24;
+/** 프레임 한 칸에 담는 세계 높이(뿔·볏을 단 키 + 구르기 + 먹선 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
+export const VIEW_H = 2.48;
 /** 카메라가 바라보는 높이(세계 y). 발이 프레임 아래쪽에 오게 한다. */
 export const LOOK_Y = 0.4;

@@ -12,6 +12,7 @@
     "dev": "npm run dev -w @dr/client --",
     "build": "npm run build -w @dr/client",
     "sim": "node tools/match-sim.ts",
+    "balance": "node tools/balance.ts",
     "smoke": "node tools/client-smoke.ts",
     "render:chars": "node tools/render-chars.ts",
     "render:buildings": "node tools/render-buildings.ts",

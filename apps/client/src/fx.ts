@@ -96,7 +96,7 @@ export class Fx {
     else if (ev.type === 'caught') {
       const p = this.unitPos(c, ev.unitId);
       if (!p) return;
-      this.sprites.grab(ev.unitId, this.scene.time.now);
+      this.sprites.grab(ev.unitId, this.scene.time.now, ev.roll);
       const word = ev.intercepted ? (ev.dive ? 'DIVING INT!' : 'INT!') : ev.dive ? DIVE_WORDS[Math.floor(Math.random() * DIVE_WORDS.length)] : 'CATCH', mine = ev.catcherSide === 0;
       this.catchBurst(p, ev.catcherSide);
       if (ev.dive) this.dust(p, 8, 26); // 수치 아님: 바닥에 미끄러지는 먼지

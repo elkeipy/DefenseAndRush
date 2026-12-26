@@ -5,11 +5,12 @@ import type { UnitCard } from '@dr/data';
 import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
-import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, type RouteDraw } from './input.ts';
-import { ASSETS, ASSET_BASE, BALL_KEY, LOOK, charKey } from './assets.ts';
+import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, straightEnd, type RouteDraw } from './input.ts';
+import { ASSETS, ASSET_BASE, BALL_KEY, CHAR_PREFIX, LOOK } from './assets.ts';
 import { passMeter } from './meter.ts';
 import { BLD, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
+import { sheetsFor } from './deck.ts';
 import { BALL_SHEET, ballPose, ballTrail, flightHeight } from './ball.ts';
 import { UNIT_SIZE, markerPoints, type RoleKind } from './look.ts';
 import { FIELD_KEY, FIELD_RES, fieldCanvas } from './field.ts';
@@ -25,6 +26,7 @@ const GAUGE_W = 16; // 수치 아님: 파워 게이지 표시 크기
 
 const PASS_HINT_DY = 24; // 수치 아님: 패스 모드 안내 문구 위치(가운데선 아래)
 const ROUTE_GAP_PX = 12; // 수치 아님: 경로를 그릴 때 점을 남기는 최소 간격
+const RUN_AHEAD_PX = 60; // 수치 아님: 곧장 달리는 내 선수 앞에 그리는 점선 길이
 const DASH_PX = 6; // 수치 아님: 점선 칸 길이
 const QB_RING_PX = 12; // 수치 아님: 상대 QB 패스 기회 고리 반지름(발밑)
 const MY_RING = { r: 17, dy: -10 } as const; // 수치 아님: 내 QB 고리 반지름과 높이(몸 전체를 두른다)
@@ -65,6 +67,12 @@ export class FieldScene extends Phaser.Scene {
   private ready = false;
   /** 다 받은 뒤 경기를 시작하기까지 미리 그려 볼 프레임 수 */
   private warmUp = WARM_FRAMES;
+  /** 고른 덱의 시트를 기다리는 중. 효과음도 같은 로더로 받으므로 로더가 아니라 시트마다 끝났는지 본다. */
+  private waiting = true;
+  /** 지금 고른 덱에 모자란 시트 → 받은 비율 */
+  private need = new Map<string, number>();
+  /** 받고 있는 시트(예전에 고른 덱의 것도 들어 있다) */
+  private readonly fetching = new Set<string>();
 
   private readonly controller: MatchController;
   private readonly hud: Hud;
@@ -80,25 +88,48 @@ export class FieldScene extends Phaser.Scene {
     this.add.image(0, 0, FIELD_KEY).setOrigin(0).setScale(1 / FIELD_RES).setDepth(DEPTH.grass);
     this.queueImages();
     // 진행률: 용량의 대부분인 캐릭터 시트가 받아진 비율
-    const sheets = new Map(Object.entries(CHAR.sheets).flatMap(([ch, files]) => files.map((_, side) => [charKey(ch, side as Side), 0] as [string, number])));
     const got = (file: Phaser.Loader.File, frac: number): void => {
-      if (file.type !== 'image' || !sheets.has(file.key)) return;
-      sheets.set(file.key, frac);
-      this.hud.loading([...sheets.values()].reduce((a, b) => a + b, 0) / sheets.size);
+      if (file.type !== 'image' || !this.need.has(file.key)) return;
+      this.need.set(file.key, frac);
+      this.hud.loading([...this.need.values()].reduce((a, b) => a + b, 0) / this.need.size);
     };
     this.load.on(Phaser.Loader.Events.FILE_PROGRESS, got);
     this.load.on(Phaser.Loader.Events.FILE_LOAD, (f: Phaser.Loader.File) => got(f, 1));
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (f: Phaser.Loader.File) => this.fetching.delete(f.key)); // 못 받은 것도 끝난 것
+    this.textures.on(Phaser.Textures.Events.ADD, (key: string) => this.fetching.delete(key));
+    this.load.on(Phaser.Loader.Events.COMPLETE, () => this.fetching.clear()); // 깨진 그림은 오류 사건 없이 끝나므로, 로더가 비면 모두 끝난 것으로 본다
     this.load.once(Phaser.Loader.Events.COMPLETE, () => this.setup());
+    this.hud.onDecks = () => this.loadDecks();
+    this.loadDecks();
     this.load.start();
+  }
+
+  /** 고른 덱에 필요한 시트 중 없는 것만 받는다. 실패하면 SpriteLayer가 탑다운 그림으로 대체한다. */
+  loadDecks(): void {
+    const lack = sheetsFor(this.controller.decks).filter(s => !this.textures.exists(s.key));
+    this.need = new Map(lack.map(s => [s.key, 0]));
+    if (lack.length === 0) return; // 기다리던 중이었으면 다음 프레임에 끝난다
+    this.waiting = true;
+    this.hud.holding();
+    for (const s of lack) {
+      if (this.fetching.has(s.key)) continue;
+      this.fetching.add(s.key);
+      this.load.atlas(s.key, 'assets/' + CHAR.sheets[s.ch][s.side], 'assets/' + CHAR.atlas[s.ch]);
+    }
+    if (this.ready) this.load.start(); // 이미 받는 중이면 아무 일도 하지 않고, 새 파일은 이어서 받는다
+  }
+
+  /** 고른 덱에 없는 시트를 지운다. 옛 그림을 모두 치운 뒤에만 부른다.
+   * 첫 화면에서는 아직 경기를 만들기 전이라 state.decks가 아니라 다음 경기의 덱을 본다(방금 받은 시트를 지우지 않게). */
+  private dropSheets(): void {
+    const keep = new Set(sheetsFor(this.controller.decks).map(s => s.key));
+    for (const key of this.textures.getTextureKeys()) if (key.startsWith(CHAR_PREFIX) && !keep.has(key)) this.textures.remove(key);
+    this.sprites.forget();
   }
 
   private queueImages(): void {
     for (const a of ASSETS) this.load.image(a.key, ASSET_BASE + a.file);
     this.load.spritesheet(BALL_KEY, 'assets/' + BALL_SHEET.file, { frameWidth: BALL_SHEET.framePx, frameHeight: BALL_SHEET.framePx });
-    // 쿼터뷰 캐릭터 시트(팀 0, 1). 실패하면 SpriteLayer가 탑다운 그림으로 대체한다.
-    for (const [ch, files] of Object.entries(CHAR.sheets)) {
-      files.forEach((file, side) => this.load.atlas(charKey(ch, side as Side), 'assets/' + file, 'assets/' + CHAR.atlas[ch]));
-    }
     // 쿼터뷰 건물: 몸체 그림 + 16방향 무기 시트(팀 0, 1). 실패하면 탑다운 받침+머리로 대체한다.
     for (const [kind, k] of Object.entries(BLD.kinds) as [BldKind, (typeof BLD.kinds)[BldKind]][]) {
       k.body.files.forEach((file, side) => this.load.image(bodyKey(kind, side as Side), 'assets/' + file));
@@ -258,17 +289,23 @@ export class FieldScene extends Phaser.Scene {
   private drawRoutes(): void {
     const c = this.controller;
     for (const u of c.state.units) {
-      if (u.side !== 0 || u.route.length === 0) continue;
+      if (u.side !== 0) continue;
+      if (u.run) {
+        const p = c.pos(u.id, u.x, u.y);
+        this.dashed([p, { x: p.x + Math.cos(u.run.dir) * RUN_AHEAD_PX, y: p.y + Math.sin(u.run.dir) * RUN_AHEAD_PX }], 2, 0xffffff, 0.7);
+      }
+      if (u.route.length === 0) continue;
       this.dashed([c.pos(u.id, u.x, u.y), ...u.route], 2, 0xffffff, 0.7);
       const end = u.route[u.route.length - 1];
       this.g.fillStyle(0xffffff, 0.8).fillCircle(end.x, end.y, 3);
     }
     const rd = this.routeDraw;
     if (rd) {
-      const pts = [rd, ...rd.pts, ...(this.hover ? [this.hover] : [])];
+      const straight = (c.data.cards[rd.card] as UnitCard).steerDegPerSec > 0;
+      const pts = straight ? [rd, straightEnd(c.data, rd, this.hover ?? rd, ROUTE_GAP_PX)] : [rd, ...rd.pts, ...(this.hover ? [this.hover] : [])];
       this.dashed(pts, 3, 0xfde047, 1);
       this.g.fillStyle(0xfde047, 1).fillCircle(rd.x, rd.y, 5);
-      this.label('놓으면 이 경로로 달립니다', rd.x, rd.y + 18, 11, '#fde047');
+      this.label(straight ? '놓으면 이 방향으로 달립니다' : '놓으면 이 경로로 달립니다', rd.x, rd.y + 18, 11, '#fde047');
     }
   }
 
@@ -324,7 +361,8 @@ export class FieldScene extends Phaser.Scene {
 
   update(): void {
     if (!this.ready) return;
-    if (this.warmUp > 0 && --this.warmUp === 0) this.hud.loaded();
+    if (this.warmUp > 0) this.warmUp--;
+    else if (this.waiting && [...this.need.keys()].every(k => !this.fetching.has(k))) { this.waiting = false; this.sprites.forget(); this.hud.loaded(); }
     const at = performance.now(), slower = this.guard?.feed(at - this.lastFrame);
     this.lastFrame = at;
     if (slower) this.setRes(slower);
@@ -333,7 +371,7 @@ export class FieldScene extends Phaser.Scene {
     const g = this.g, ug = this.under, sg = this.shapes;
     g.clear(); ug.clear(); sg.clear();
     this.used = 0;
-    if (s !== this.lastState) { this.sprites.clear(); this.fx.clear(); this.lastState = s; } // 다시 하기: state 객체가 바뀜
+    if (s !== this.lastState) { this.sprites.clear(); this.fx.clear(); this.dropSheets(); this.lastState = s; } // 다시 하기: state 객체가 바뀜
     this.fx.onSync(this.sprites.sync(c, this.time.now));
 
     // QB 표식: 내 QB는 충전되는 만큼 도는 고리, 패스 창이 열려 있으면 노란 원 강조 (헬멧 그림 아래)
@@ -393,7 +431,7 @@ export class FieldScene extends Phaser.Scene {
         sg.lineStyle(1, 0x111111, 1).strokeCircle(p.x, p.y, card.r);
         this.label(u.carrier ? '🏈' : card.icon, p.x, p.y + 1, card.r + 2);
       } else {
-        this.roleMark(u.card as RoleKind, u.side, p, card.r, this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), u.card === 'guard' && u.mode === 'atk');
+        this.roleMark(card.family, u.side, p, card.r, this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), card.family === 'guard' && u.mode === 'atk');
       }
       if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, drawn ? (card.r + 2) * UNIT_SIZE : card.r + 2);
       if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, drawn ? (card.r + 6) * UNIT_SIZE : card.r + 6);

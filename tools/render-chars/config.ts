@@ -45,12 +45,13 @@ export function look(role: Role, team: 0 | 1): Look {
 }
 export const ROLES: Role[] = ['guard', 'receiver', 'lineman', 'qb'];
 /** 역할이 게임에서 쓰는 동작인지. 쓰지 않는 동작은 그리지 않는다. */
-export const plays = (role: Role, anim: AnimDef['name']): boolean => (role === 'qb' ? ['idle', 'throw', 'cheer'].includes(anim) : anim !== 'throw');
+export const plays = (role: Role, anim: AnimDef['name']): boolean =>
+  (role === 'qb' ? ['idle', 'throw', 'cheer'].includes(anim) : anim === 'dive' ? role === 'receiver' : anim !== 'throw');
 
 /** 자세 키: [진행도 0~1, x, y, z(도)]. 오른팔은 z가 작을수록(왼팔은 클수록) 위로, y가 클수록(왼팔은 작을수록) 앞으로. */
 export type PoseKey = [number, number, number, number];
 export interface AnimDef {
-  name: 'idle' | 'run' | 'attack' | 'die' | 'jump' | 'carry' | 'throw' | 'cheer';
+  name: 'idle' | 'run' | 'attack' | 'die' | 'catch' | 'dive' | 'carry' | 'throw' | 'cheer';
   /** 바탕 동작(원본 이름) */
   src: string; frames: number; loop: boolean;
   /** 길이를 바꿀 때(ms) */
@@ -59,6 +60,10 @@ export interface AnimDef {
   pose?: Record<string, PoseKey[]>;
   /** 몸 전체가 뛰어오르는 높이 */
   hop?: number;
+  /** 몸 전체의 위치 키: [진행도 0~1, 위, 앞]. hop 대신 쓴다 */
+  move?: [number, number, number][];
+  /** 두 팔 배율 [길이, 굵기]. 큰 헬멧에 가리지 않게 뻗은 팔을 늘린다. 한 번 재생 동작은 처음·끝이 1 */
+  reach?: [number, number];
   /** 바탕 동작의 위아래 출렁임 배율 */
   bounce?: number;
   /** 끝날 때까지 몸을 옮기고(앞으로, 위로) 줄이는 정도. 쓰러진 몸이 프레임 안에 들어오게 한다 */
@@ -71,7 +76,19 @@ export const ANIMS: AnimDef[] = [
   { name: 'run', src: 'sprint', frames: 16, loop: true, bounce: 0.8 },
   { name: 'attack', src: 'attack-melee-right', frames: 8, loop: false },
   { name: 'die', src: 'die', frames: 7, loop: false, settle: { forward: 0.26, up: 0.08, scale: 0.6 } },
-  { name: 'jump', src: 'jump', frames: 8, loop: false },
+  // 달리면서 받기: 걸음은 run과 같고 두 팔만 머리 위로 뻗는다(공은 오른손에)
+  { name: 'catch', src: 'sprint', frames: 16, loop: true, bounce: 0.8, ball: true, reach: [1.35, 1.15], pose: {
+    'arm-right': [[0, 0, 0, -52], [0.5, 0, 0, -46], [1, 0, 0, -52]],
+    'arm-left': [[0, 0, 0, 52], [0.5, 0, 0, 46], [1, 0, 0, 52]],
+  } },
+  // 다이빙: 앞 절반은 몸을 날려 뻗고(시뮬 diveSec와 같은 길이), 뒤 절반은 미끄러지다 일어나 달린다
+  { name: 'dive', src: 'sprint', frames: 12, loop: false, ms: 600, reach: [2, 1.25], move: [[0, 0, 0], [0.12, 0.12, -0.12], [0.3, 0.26, -0.36], [0.5, 0.13, -0.4], [0.68, 0.12, -0.38], [0.86, 0.06, -0.2], [1, 0, 0]], pose: {
+    root: [[0, 12, 0, 0], [0.12, 45, 0, 0], [0.3, 78, 0, 0], [0.5, 88, 0, 0], [0.68, 84, 0, 0], [0.86, 45, 0, 0], [1, 8, 0, 0]],
+    'arm-right': [[0, 0, 40, 0], [0.12, 0, 0, -45], [0.3, 0, 0, -66], [0.68, 0, 0, -66], [1, 0, 28, 22]],
+    'arm-left': [[0, 0, -40, 0], [0.12, 0, 0, 45], [0.3, 0, 0, 66], [0.68, 0, 0, 66], [1, 0, -28, -22]],
+    'leg-right': [[0, -40, 0, 0], [0.3, 22, 0, 0], [0.68, 8, 0, 0], [0.86, -60, 0, 0], [1, -20, 0, 0]],
+    'leg-left': [[0, 40, 0, 0], [0.3, -8, 0, 0], [0.68, 12, 0, 0], [0.86, 20, 0, 0], [1, 30, 0, 0]],
+  } },
   // 달리기 그대로, 오른팔만 공을 옆구리에 낀다(프레임·빠르기가 run과 같아 걸음이 이어진다)
   { name: 'carry', src: 'sprint', frames: 16, loop: true, bounce: 0.8, ball: true, pose: { 'arm-right': [[0, 0, 28, 22], [0.5, 0, 34, 16], [1, 0, 28, 22]] } },
   // 공이 이미 떠난 순간부터 재생된다: 치켜든 자세에서 바로 휘두르고 마무리

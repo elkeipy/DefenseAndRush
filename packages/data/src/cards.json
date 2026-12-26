@@ -2,17 +2,17 @@
   "guard": {
     "name": "수비수", "icon": "🛡", "cost": 3, "kind": "unit", "hp": 420, "speed": 38, "dmg": 34, "rateSec": 0.9,
     "rangePx": 24, "aggroPx": 105, "leashPx": 140, "carrySpeedMult": 0.6, "startMode": "def", "r": 11,
-    "catchPx": 17, "catchRank": 1, "buildingDmgMult": 1, "defDecayPerSec": 5, "routeMaxPts": 0
+    "catchPx": 17, "catchRank": 1, "divePx": 0, "buildingDmgMult": 1, "defDecayPerSec": 5, "routeMaxPts": 0
   },
   "receiver": {
     "name": "리시버", "icon": "🏃", "cost": 3, "kind": "unit", "hp": 170, "speed": 66, "dmg": 16, "rateSec": 0.8,
     "rangePx": 22, "aggroPx": 70, "leashPx": 140, "carrySpeedMult": 0.8, "startMode": "atk", "r": 9,
-    "catchPx": 24, "catchRank": 2, "buildingDmgMult": 1, "defDecayPerSec": 0, "routeMaxPts": 24
+    "catchPx": 24, "catchRank": 2, "divePx": 12, "buildingDmgMult": 1, "defDecayPerSec": 0, "routeMaxPts": 24
   },
   "lineman": {
     "name": "라인맨", "icon": "🦬", "cost": 5, "kind": "unit", "hp": 950, "speed": 26, "dmg": 55, "rateSec": 1.2,
     "rangePx": 26, "aggroPx": 70, "leashPx": 140, "carrySpeedMult": 0.45, "startMode": "atk", "r": 14,
-    "catchPx": 16, "catchRank": 1, "buildingDmgMult": 2, "defDecayPerSec": 0, "routeMaxPts": 0
+    "catchPx": 16, "catchRank": 1, "divePx": 0, "buildingDmgMult": 2, "defDecayPerSec": 0, "routeMaxPts": 0
   },
   "turret": {
     "name": "방어탑", "icon": "🏹", "kind": "building", "cost": 4, "hp": 650, "rangePx": 125, "dmg": 32,

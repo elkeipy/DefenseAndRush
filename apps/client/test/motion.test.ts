@@ -52,7 +52,7 @@ describe('drop-in spawn', () => {
   });
 });
 
-describe('lunge / knock / jump', () => {
+describe('lunge / knock / catch', () => {
   function settled() {
     const scene = fakeScene(), sp = new SpriteLayer(scene as never), c = ctl([mk(1)]);
     sp.sync(c, 0); sp.sync(c, MOTION.DROP_MS);
@@ -74,16 +74,17 @@ describe('lunge / knock / jump', () => {
     sp.sync(c, t0 + 1);
     expect(last(img, 'setPosition')[0] as number).toBeLessThan(100);
   });
-  it('jump scales up mid-way', () => {
+  it('a catch neither moves nor resizes the runner', () => {
     const { sp, c, img } = settled();
     const t0 = MOTION.DROP_MS;
-    sp.jump(1, t0);
-    sp.sync(c, t0 + MOTION.JUMP_MS / 2);
-    expect(last(img, 'setScale')[0] as number).toBeGreaterThanOrEqual(REST * 1.3);
+    sp.grab(1, t0);
+    sp.sync(c, t0 + MOTION.CATCH_MS / 2);
+    expect(last(img, 'setScale')[0] as number).toBeCloseTo(REST);
+    expect(last(img, 'setPosition')).toEqual([100, 500]);
   });
   it('unknown ids are ignored', () => {
     const { sp } = settled();
-    expect(() => { sp.lunge(9, { x: 0, y: 0 }, 0); sp.knock(9, { x: 0, y: 0 }, 0); sp.jump(9, 0); }).not.toThrow();
+    expect(() => { sp.lunge(9, { x: 0, y: 0 }, 0); sp.knock(9, { x: 0, y: 0 }, 0); sp.grab(9, 0); sp.dive(9, 1, 0, 0); }).not.toThrow();
   });
 });
 

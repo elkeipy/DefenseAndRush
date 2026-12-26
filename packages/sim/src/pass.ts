@@ -1,4 +1,5 @@
 import type { GameData, UnitCard } from '@dr/data';
+import { predictPos } from './combat.ts';
 import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf } from './geom.ts';
 import { random } from './rng.ts';
 import { addPoints, addScore, finalMult } from './scoring.ts';
@@ -71,10 +72,13 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
   if (!inField(data, land.x, land.y)) return passFailed(s, ball, 'out', events);
   const cands = s.units
     .filter(u => u.hp > 0 && !u.carrier && dist(u, land) <= pp.fallPx + unitCard(data, u).catchPx)
-    .sort((a, b) => unitCard(data, b).catchRank - unitCard(data, a).catchRank || dist(a, land) - dist(b, land));
+    .sort((a, b) => unitCard(data, b).catchRank - unitCard(data, a).catchRank 
+      || Number(!!a.dive) - Number(!!b.dive) || dist(a, land) - dist(b, land)); // 같은 순위면 먼저 자리 잡은 쪽이 다이빙보다 우선
   const u = cands[0];
   if (u) {
     s.balls = s.balls.filter(b => b !== ball);
+    const dive = !!u.dive;
+    delete u.dive;
     u.carrier = true;
     u.mode = 'atk';
     u.runStartYd = Math.max(0, pastMidYd(data, u.side, u.y));
@@ -86,7 +90,7 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
       const base = yards * data.scoring.passPtsPerYard * (yards >= data.scoring.longPassYards ? data.scoring.longPassMult : 1);
       pts = addScore(s, data, ball.side, base, 'pass', events);
     }
-    events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce });
+    events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce, dive });
     return;
   }
   if (ball.bounce < pp.bounces.distPx.length) {
@@ -138,6 +142,28 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
       u.carrier = false;
       u.route = []; // 터치다운 후 리셋 위치에서는 남은 경로를 버린다
       u.y = u.side === 0 ? f.endzonePx + data.pass.tdResetPx : f.height - f.endzonePx - data.pass.tdResetPx;
+    }
+  }
+}
+
+/** 착지 diveSec 전(더 짧은 튕김은 튀는 순간)에 한 번: 이대로 달리면 착지 때 잡는 범위를 살짝 벗어날 가장 가까운 선수가 몸을 날린다.
+ * 달려서 받을 동료가 있으면 날리지 않는다. */
+export function stepDives(s: MatchState, data: GameData, events: SimEvent[]): void {
+  const pp = data.pass, full = ticksOf(data, pp.diveSec);
+  for (const ball of s.balls) {
+    const land = { x: ball.x1, y: ball.y1 }, ticks = Math.min(full, ball.T);
+    if (ball.T - ball.t !== ticks || !inField(data, land.x, land.y)) continue;
+    for (const side of SIDES) {
+      const team = s.units.filter(u => u.side === side && u.hp > 0 && !u.carrier && !u.dive);
+      const list = team.map(u => ({ u, over: dist(predictPos(s, data, u, ticks), land) - pp.fallPx - unitCard(data, u).catchPx })); // 착지 때 잡는 범위를 벗어날 거리
+      if (list.some(e => e.over <= 0)) continue;
+      const u = list.filter(e => e.over <= unitCard(data, e.u).divePx).sort((a, b) => a.over - b.over)[0]?.u;
+      if (!u) continue;
+      const c = unitCard(data, u), d = dist(u, land);
+      const leap = Math.min(Math.max(0, d - pp.fallPx), c.speed / data.match.hz * ticks + c.divePx); // 달릴 거리 + divePx면 늘 닿는다. 공이 떨어지는 원보다 더 가지는 않는다
+      const k = d > 0 ? leap / d / ticks : 0;
+      u.dive = { left: ticks, dx: (land.x - u.x) * k, dy: (land.y - u.y) * k };
+      events.push({ type: 'dive', side, unitId: u.id });
     }
   }
 }

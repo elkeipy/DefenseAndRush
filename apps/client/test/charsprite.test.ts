@@ -116,11 +116,53 @@ describe('character sheet units', () => {
     const ball = () => scene.images.find(i => i.texture.key === LOOK.ball);
     expect(inSpan(last(img, 'setFrame')[0] as number, span('carry', 4))).toBe(true);
     expect(ball() ? last(ball()!, 'setVisible') : [false]).toEqual([false]);
-    sp.jump(1, 200); // 캐치 점프: 시트에 공이 없으니 따로 그린다
+    sp.playOnce(1, 'attack', 200); // 시트에 공이 없는 동작이면 따로 그린다
     sp.sync(c, 210);
     expect(last(ball()!, 'setVisible')).toEqual([true]);
-    sp.sync(c, 200 + oneShotMs('jump') + 1);
+    sp.sync(c, 200 + oneShotMs('attack') + 1);
     expect(last(ball()!, 'setVisible')).toEqual([false]);
+  });
+
+  it('catching keeps the running steps going, then carries on', () => {
+    const scene = fakeScene(), sp = new SpriteLayer(scene as never);
+    const c = ctl([{ ...mk(1, 'receiver', 100, 490), carrier: true }], new Map([[1, { x: 100, y: 500 }]]));
+    sp.sync(c, 100);
+    const img = unitImg(scene), step = (anim: 'catch' | 'carry') => (last(img, 'setFrame')[0] as number) - span(anim, 4)[0];
+    sp.grab(1, 200);
+    const seen = new Set<number>();
+    let t = 200;
+    for (; t < 200 + MOTION.CATCH_MS; t += 16) { sp.sync(c, t); expect(inSpan(last(img, 'setFrame')[0] as number, span('catch', 4))).toBe(true); seen.add(step('catch')); }
+    expect(seen.size).toBeGreaterThanOrEqual(3); // 발이 멈추지 않는다
+    const before = step('catch');
+    sp.sync(c, t);
+    expect((step('carry') - before + 16) % 16).toBeLessThanOrEqual(1); // 걸음이 이어진다
+    expect(scene.images.some(i => i.texture.key === LOOK.ball)).toBe(false); // 공은 그림 안에 있다
+  });
+
+  it('a dive plays once, faces the ball the whole time, and is not cut short by the catch', () => {
+    const scene = fakeScene(), sp = new SpriteLayer(scene as never), u = mk(1, 'receiver', 100, 500);
+    const c = ctl([u], new Map([[1, { x: 100, y: 500 }]]));
+    sp.sync(c, 0);
+    sp.dive(1, 1, 0, 100); // 오른쪽으로
+    sp.sync(c, 110);
+    expect(inSpan(last(unitImg(scene), 'setFrame')[0] as number, span('dive', 2))).toBe(true);
+    Object.assign(u, { carrier: true, y: 490 }); // 받고 위로 달린다
+    sp.grab(1, 400);
+    sp.sync(c, 420);
+    expect(inSpan(last(unitImg(scene), 'setFrame')[0] as number, span('dive', 2))).toBe(true);
+    expect(last(scene.images.find(i => i.texture.key === LOOK.ball)!, 'setVisible')).toEqual([true]); // 뻗은 손에 공
+    sp.sync(c, 100 + oneShotMs('dive') + 1);
+    expect(inSpan(last(unitImg(scene), 'setFrame')[0] as number, span('dive', 2))).toBe(false);
+  });
+
+  it('an attack does not cut a touchdown cheer short', () => {
+    const scene = fakeScene(), sp = new SpriteLayer(scene as never), c = ctl([mk(1, 'receiver')]);
+    sp.sync(c, 0);
+    sp.cheer(0, 1, 1000);
+    sp.playOnce(1, 'attack', 1100);
+    sp.sync(c, 1120);
+    const f = last(unitImg(scene), 'setFrame')[0] as number;
+    expect([0, 1, 2, 3, 4].some(d => inSpan(f, span('cheer', d)))).toBe(true);
   });
 
   it('a touchdown cheer plays on the scorer and on the QB, then ends', () => {

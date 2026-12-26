@@ -28,20 +28,21 @@ describe('chars manifest', () => {
     roles: Record<string, string[]>; sheets: Record<string, string[]>; atlas: Record<string, string>; portraits: Record<string, string>;
   };
 
-  it('has five directions and the eight animations, back to back without overlap', () => {
+  it('has five directions and the nine animations, back to back without overlap', () => {
     expect(m.dirs).toEqual(['S', 'SE', 'E', 'NE', 'N']);
-    expect(Object.keys(m.anims).sort()).toEqual(['attack', 'carry', 'cheer', 'die', 'idle', 'jump', 'run', 'throw']);
+    expect(Object.keys(m.anims).sort()).toEqual(['attack', 'carry', 'catch', 'cheer', 'die', 'dive', 'idle', 'run', 'throw']);
     const spans = Object.values(m.anims).map(a => [a.start, a.start + a.frames]).sort((a, b) => a[0] - b[0]);
     let at = 0;
     for (const [s, e] of spans) { expect(s).toBe(at); at = e; }
     expect(at).toBe(perDir(m));
     expect(m.anims.idle.loop && m.anims.run.loop && m.anims.carry.loop && m.anims.cheer.loop).toBe(true);
-    expect(m.anims.attack.loop || m.anims.die.loop || m.anims.jump.loop || m.anims.throw.loop).toBe(false);
+    expect(m.anims.attack.loop || m.anims.die.loop || m.anims.dive.loop || m.anims.throw.loop).toBe(false);
     expect([m.anims.carry.frames, m.anims.carry.fps]).toEqual([m.anims.run.frames, m.anims.run.fps]); // 공을 잡아도 걸음이 이어진다
+    expect([m.anims.catch.frames, m.anims.catch.fps, m.anims.catch.loop]).toEqual([m.anims.run.frames, m.anims.run.fps, true]); // 달리면서 받는다
     expect(m.foot.x).toBeGreaterThan(0); expect(m.foot.y).toBeLessThanOrEqual(m.framePx);
   });
 
-  const UNIT = ['idle', 'run', 'attack', 'die', 'jump', 'carry', 'cheer'], QB = ['idle', 'throw', 'cheer'];
+  const UNIT = ['idle', 'run', 'attack', 'die', 'catch', 'carry', 'cheer'], QB = ['idle', 'throw', 'cheer'];
   it('every role has two team sheets and an atlas with every frame it plays', () => {
     for (const role of ['guard', 'receiver', 'lineman', 'qb']) {
       expect(m.roles[role]?.length).toBeGreaterThan(0);
@@ -51,7 +52,7 @@ describe('chars manifest', () => {
         expect(sizes[0]).toEqual(sizes[1]); // 두 팀이 같은 배치를 쓴다
         expect(Math.max(sizes[0].w, sizes[0].h)).toBeLessThanOrEqual(MAX_SIDE);
         const { frames } = JSON.parse(readFileSync(join(PUB, m.atlas[ch]), 'utf8')) as { frames: Record<string, { frame: Box; spriteSourceSize: Box; sourceSize: { w: number; h: number } }> };
-        for (const anim of role === 'qb' ? QB : UNIT) for (let d = 0; d < m.dirs.length; d++) for (let k = 0; k < m.anims[anim].frames; k++) {
+        for (const anim of role === 'qb' ? QB : role === 'receiver' ? [...UNIT, 'dive'] : UNIT) for (let d = 0; d < m.dirs.length; d++) for (let k = 0; k < m.anims[anim].frames; k++) {
           const e = frames[String(d * perDir(m) + m.anims[anim].start + k)];
           expect(e, `${ch} ${anim} ${d} ${k}`).toBeTruthy();
           expect(e.frame.x + e.frame.w).toBeLessThanOrEqual(sizes[0].w);

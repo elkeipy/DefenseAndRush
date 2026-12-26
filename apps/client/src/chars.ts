@@ -3,7 +3,7 @@
 import manifest from './chars.manifest.json' with { type: 'json' };
 import { UNIT_SIZE, variantFor } from './look.ts';
 
-export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'jump' | 'carry' | 'throw' | 'cheer';
+export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'catch' | 'dive' | 'carry' | 'throw' | 'cheer';
 export type CharRole = 'guard' | 'receiver' | 'lineman' | 'qb';
 interface AnimSpan { start: number; frames: number; fps: number; loop: boolean }
 

@@ -48,7 +48,7 @@ describe('Sfx', () => {
 });
 
 describe('eventSounds', () => {
-  const c = (side: 0 | 1, intercepted = false): SimEvent => ({ type: 'caught', side: intercepted ? (side ? 0 : 1) : side, unitId: 1, catcherSide: side, yards: 1, pts: 1, intercepted, bounces: 0 });
+  const c = (side: 0 | 1, intercepted = false): SimEvent => ({ type: 'caught', side: intercepted ? (side ? 0 : 1) : side, unitId: 1, catcherSide: side, yards: 1, pts: 1, intercepted, bounces: 0, dive: false });
   const cases: [SimEvent, SoundName[]][] = [
     [c(0), ['catchHit', 'catchWin']], [c(0, true), ['catchHit', 'catchWin']], [c(1), ['catchFoe']],
     [{ type: 'touchdown', side: 0, unitId: 1 }, ['touchdown']], [{ type: 'touchdown', side: 1, unitId: 1 }, ['lost']],

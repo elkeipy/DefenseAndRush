@@ -15,6 +15,8 @@ export interface Unit {
   killedBy?: Side; // 마지막 일격을 가한 쪽
   /** 남은 경로점(절대 좌표). 공격 모드에서 다 뛸 때까지 적을 무시하고 따라간다. */
   route: { x: number; y: number }[];
+  /** 다이빙 중: 남은 틱과 틱당 이동. 끝난 다음 틱에 지운다. */
+  dive?: { left: number; dx: number; dy: number };
 }
 export interface Building {
   id: number; side: Side; kind: 'king' | 'tower' | 'card'; x: number; y: number; hp: number; maxHp: number;
@@ -44,7 +46,8 @@ export type SimEvent =
   | { type: 'passWindowOpen' | 'passWindowMissed'; side: Side }
   | { type: 'thrown'; side: Side; x1: number; y1: number; power: number }
   | { type: 'bounced'; side: Side; bounce: number }
-  | { type: 'caught'; side: Side; unitId: number; catcherSide: Side; yards: number; pts: number; intercepted: boolean; bounces: number }
+  | { type: 'caught'; side: Side; unitId: number; catcherSide: Side; yards: number; pts: number; intercepted: boolean; bounces: number; dive: boolean }
+  | { type: 'dive'; side: Side; unitId: number }
   | { type: 'passFailed'; side: Side; why: 'stopped' | 'out' }
   | { type: 'score'; side: Side; pts: number; source: ScoreSource }
   | { type: 'touchdown'; side: Side; unitId: number }

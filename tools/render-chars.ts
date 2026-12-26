@@ -102,6 +102,8 @@ else {
     const seq = (anim: string, d: number): number[] => Array.from({ length: anims[anim].frames }, (_, f) => at(anim, d, f));
     for (const d of [0, 4]) await row('qb', d ? 0 : 1, 'throw', seq('throw', d));
     for (const d of [0, 4]) await row('receiver', 0, 'cheer', seq('cheer', d));
+    for (const d of [0, 2, 4]) await row('receiver', 0, 'catch', seq('catch', d));
+    for (const d of [0, 1, 2, 3, 4]) await row('receiver', 0, 'dive', seq('dive', d));
     for (const a of ['cheer', 'die', 'attack']) await row('lineman', 0, a, seq(a, a === 'cheer' ? 4 : 2));
     const url = await page.evaluate(([r, fp]) => (window as unknown as { preview(r: unknown, fp: number): Promise<string> }).preview(r, fp), [rows, FRAME_PX] as const);
     writeFileSync(PREVIEW, png(url));

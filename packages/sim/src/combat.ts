@@ -1,4 +1,4 @@
-import type { GameData } from '@dr/data';
+import type { GameData, UnitCard } from '@dr/data';
 import { clamp, dist, ticksOf } from './geom.ts';
 import { addScore } from './scoring.ts';
 import type { Building, MatchState, SimEvent, Unit } from './types.ts';
@@ -34,12 +34,41 @@ function moveToward(u: Unit, to: { x: number; y: number }, maxStep: number): voi
   u.y += (to.y - u.y) * k;
 }
 
+/** 경로가 없을 때 갈 곳: 추적할 상대(reach 앞에서 멈춤) 또는 지키던 자리. from에 서 있다고 보고 고른다. */
+function goal(s: MatchState, data: GameData, u: Unit, c: UnitCard, from: { x: number; y: number }): { to: { x: number; y: number }; reach: number; target: Target | null } | null {
+  const enemies = s.units.filter(e => e.side !== u.side), post = { x: u.postX, y: u.postY };
+  const near = nearest(from, enemies, e => dist(from, e) <= c.aggroPx && (u.mode === 'atk' || dist(post, e) <= c.leashPx));
+  if (!near && u.mode === 'def') return dist(from, post) > data.field.postSlackPx ? { to: post, reach: 0, target: null } : null;
+  const target = near ?? nearest<Target>(from, s.buildings.filter(b => b.side !== u.side), () => true);
+  return target && { to: target, reach: c.rangePx + (isBuilding(target) ? target.r : 0), target };
+}
+
+/** 지금처럼 움직이면 ticks 뒤에 있을 위치. 상대가 그동안 움직이는 것은 보지 않는다. */
+export function predictPos(s: MatchState, data: GameData, u: Unit, ticks: number): { x: number; y: number } {
+  const c = data.cards[u.card] as UnitCard; // 유닛은 항상 유닛 카드
+  const at = { x: u.x, y: u.y };
+  let left = c.speed / data.match.hz * ticks;
+  const go = (to: { x: number; y: number }, stop: number): void => {
+    const d = dist(at, to), k = d > 0 ? clamp(d - stop, 0, left) / d : 0;
+    at.x += (to.x - at.x) * k; at.y += (to.y - at.y) * k;
+    left -= d * k;
+  };
+  if (u.mode === 'atk') for (const p of u.route) go(p, 0);
+  const g = left > 0 ? goal(s, data, u, c, at) : null;
+  if (g) go(g.to, g.reach);
+  return at;
+}
+
 export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): void {
   for (const u of s.units) {
     if (u.carrier || u.hp <= 0) continue; // 공을 든 유닛은 Task 7이 움직인다
     u.cdTicks = Math.max(0, u.cdTicks - 1);
     const c = data.cards[u.card];
     if (c.kind !== 'unit') continue;
+    if (u.dive) { // 몸을 날리는 동안에는 다른 행동을 하지 않는다
+      if (u.dive.left > 0) { u.x += u.dive.dx; u.y += u.dive.dy; u.dive.left--; continue; }
+      delete u.dive;
+    }
     if (u.mode === 'def' && c.defDecayPerSec > 0) { // 자리를 지키는 동안 체력이 준다
       u.hp -= c.defDecayPerSec / data.match.hz;
       if (u.hp <= 0) continue; // 감소로 죽으면 그 틱에 행동하지 않는다(killedBy 없음)
@@ -51,21 +80,11 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
       else moveToward(u, p, step);
       continue;
     }
-    const enemies = s.units.filter(e => e.side !== u.side);
-    let target: Target | null;
-    if (u.mode === 'def') {
-      target = nearest(u, enemies, e => dist(u, e) <= c.aggroPx && dist({ x: u.postX, y: u.postY }, e) <= c.leashPx);
-      if (!target) {
-        if (dist(u, { x: u.postX, y: u.postY }) > data.field.postSlackPx) moveToward(u, { x: u.postX, y: u.postY }, step);
-        continue;
-      }
-    } else {
-      target = nearest(u, enemies, e => dist(u, e) <= c.aggroPx)
-        ?? nearest(u, s.buildings.filter(b => b.side !== u.side), () => true);
-      if (!target) continue;
-    }
+    const g = goal(s, data, u, c, u);
+    if (!g) continue;
+    const { target, reach } = g;
+    if (!target) { moveToward(u, g.to, step); continue; }
     const bld = isBuilding(target);
-    const reach = c.rangePx + (isBuilding(target) ? target.r : 0);
     const d = dist(u, target);
     if (d > reach) {
       moveToward(u, target, Math.min(step, d - reach));

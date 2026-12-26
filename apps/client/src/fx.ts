@@ -1,5 +1,5 @@
-// 짧은 효과: 포탄(포구 불꽃·포물선·착탄 충격파), 파편·피해 숫자, 캐치 폭발(느린 화면·확대), 사망 잔상·연기, 착지·배치·발밑 먼지, 포탑 회전,
-// 사건 글자(CATCH/INT/TACKLE/TOUCHDOWN), 색종이, 화면 흔들림.
+// 짧은 효과: 포탄(포구 불꽃·포물선·착탄 충격파), 파편·피해 숫자, 캐치 폭발(순간 확대), 사망 잔상·연기, 착지·배치·발밑 먼지, 포탑 회전,
+// 사건 글자(CATCH/DIVING/INT/TACKLE), 터치다운(색종이 비·불꽃놀이·득점자 확대·느린 화면. 큰 글자는 touchdown.ts), 화면 흔들림.
 // 효과 오브젝트는 Tween이 끝나면 파괴한다. clear()는 남은 효과를 모두 파괴한다(다시 하기).
 import type Phaser from 'phaser';
 import type { Building, SimEvent } from '@dr/sim';
@@ -31,11 +31,14 @@ const DMG_PX = 12; // 수치 아님: 피해 숫자 크기
 const DMG_MS = 520; // 수치 아님: 피해 숫자 시간
 const DMG_COLOR = ['#fca5a5', '#ffffff'] as const; // 수치 아님: 피해 숫자 색 [내가 맞음, 상대가 맞음]
 const SPARK_COLOR = 0xfff1a8; // 수치 아님: 파편 색
-const SLOW = [420, 0.25] as const; // 수치 아님: 내 캐치 느린 화면 [실제 ms, 배속]
 const ZOOM = [1.08, 420] as const; // 수치 아님: 내 캐치 확대 [배율, 되돌아오는 ms]
 const CATCH_MS = 520; // 수치 아님: 캐치 빛줄기·고리 시간
 const CATCH_COLOR = [0xfde047, 0xf87171] as const; // 수치 아님: 캐치 빛 색 [나, 상대]
+const UNDER_UNIT = DEPTH.unit - 0.01; // 수치 아님: 선수 바로 아래 층
 const CATCH_PX = 26; // 수치 아님: 내 캐치 글자 크기
+/** 다이빙해서 받았을 때 무작위로 나오는 문구 */
+export const DIVE_WORDS = ['Diving catch!', 'What a diving catch!', 'What a move~', 'Diving grab!'];
+const POP_HOLD = { catch: 450, dive: 1500 } as const; // 수치 아님: 캐치 글자가 떠오르기 전에 머무는 ms
 const SMOKE_MS = 400; // 수치 아님: 사망 연기 표시 시간
 const BOOM_MS = 600; // 수치 아님: 건물 파괴 폭발 표시 시간
 const DUST_MS = 300; // 수치 아님: 공 착지 먼지 표시 시간
@@ -43,15 +46,19 @@ const FALL_MS = 420; // 수치 아님: 쓰러지는 잔상 시간
 const TEXT_MS = 900; // 수치 아님: 사건 글자가 떠올라 사라지는 시간
 const TEXT_RISE_PX = 28; // 수치 아님: 사건 글자가 떠오르는 높이
 const TEXT_PX = 15; // 수치 아님: 사건 글자 크기
-const BANNER_PX = 40; // 수치 아님: 터치다운 글자 크기
-const BANNER_MS = 1300; // 수치 아님: 터치다운 글자 표시 시간
-const CONFETTI_N = 24; // 수치 아님: 색종이 개수
-const CONFETTI_MS = 1100; // 수치 아님: 색종이 낙하 시간
-const CONFETTI_SPREAD = 160; // 수치 아님: 색종이가 퍼지는 거리
+const BANNER_PX = 40; // 수치 아님: LONG PASS 글자 크기
+const BANNER_MS = 1300; // 수치 아님: LONG PASS 글자 표시 시간
+const TD_SLOW = [1100, 0.3] as const; // 수치 아님: 내 터치다운 느린 화면 [실제 ms, 배속]
+const TD_CAM = { zoom: 1.25, moveMs: 380, holdMs: 900 } as const; // 수치 아님: 득점자에게 다가갔다 돌아오는 확대와 시간
+const CONFETTI_N = 70; // 수치 아님: 색종이 개수
+const CONFETTI_MS = 1700; // 수치 아님: 색종이 하나가 떨어지는 시간
+const CONFETTI_RAIN_MS = 1100; // 수치 아님: 색종이를 뿌리는 시간
+const FIREWORKS = [[0.5, 0.2, 0], [0.2, 0.32, 260], [0.8, 0.28, 520], [0.35, 0.62, 860], [0.7, 0.58, 1180], [0.5, 0.3, 1500]] as const; // 수치 아님: 불꽃 [화면 가로 비율, 세로 비율, 시작 ms]
+const FIREWORK = { n: 12, r: 74, ms: 700 } as const; // 수치 아님: 불꽃 빛줄기 수, 반지름, 시간
 const CONFETTI_COLORS = [0xfde047, 0x60a5fa, 0xf87171, 0x4ade80, 0xffffff]; // 수치 아님: 색종이 색
 const BALL_POP_PX = 26; // 수치 아님: 태클 때 공이 튀어나가는 거리
 const BALL_POP_MS = 380; // 수치 아님: 태클 공 표시 시간
-const SHAKE = { catch: [160, 0.006], td: [260, 0.008], tower: [180, 0.006], king: [420, 0.014] } as const; // 수치 아님: 화면 흔들림 [ms, 세기]
+const SHAKE = { catch: [160, 0.006], td: [420, 0.012], foeTd: [260, 0.006], tower: [180, 0.006], king: [420, 0.014] } as const; // 수치 아님: 화면 흔들림 [ms, 세기]
 export const MAX_LIVE = 200; // 수치 아님: 동시에 살아 있는 효과 상한(넘으면 새 효과를 건너뜀)
 const FIRE = [0xff7a1a, 0xffd23f, 0xffffff] as const; // 수치 아님: 불덩이 바깥·가운데·심 색
 const SMOKE_COLOR = 0xe5e7eb; // 수치 아님: 연기 색(어두우면 잔디에 묻힌다)
@@ -67,6 +74,8 @@ export class Fx {
   private readonly scene: Phaser.Scene;
   private readonly sprites: SpriteLayer;
   private live = new Set<Obj>();
+  /** 그림이 아닌 Tween 대상(늦게 시작하는 불꽃, 터치다운 카메라) */
+  private plain = new Set<object>();
 
   private readonly play: (name: SoundName) => void;
 
@@ -83,30 +92,42 @@ export class Fx {
     else if (ev.type === 'caught') {
       const p = this.unitPos(c, ev.unitId);
       if (!p) return;
-      this.sprites.jump(ev.unitId, this.scene.time.now);
-      const word = ev.intercepted ? 'INT!' : 'CATCH', mine = ev.catcherSide === 0;
+      this.sprites.grab(ev.unitId, this.scene.time.now);
+      const word = ev.intercepted ? (ev.dive ? 'DIVING INT!' : 'INT!') : ev.dive ? DIVE_WORDS[Math.floor(Math.random() * DIVE_WORDS.length)] : 'CATCH', mine = ev.catcherSide === 0;
       this.catchBurst(p, ev.catcherSide);
-      this.pop(p, ev.pts > 0 ? `${word} +${ev.pts}` : word, ev.catcherSide, mine ? CATCH_PX : TEXT_PX);
+      if (ev.dive) this.dust(p, 8, 26); // 수치 아님: 바닥에 미끄러지는 먼지
+      const W = c.data.field.width, half = (word.length + 4) * (mine ? CATCH_PX : TEXT_PX) * 0.36; // 수치 아님: 글자 폭 어림. 화면 밖으로 잘리지 않게
+      this.pop({ x: Math.min(W - half, Math.max(half, p.x)), y: p.y }, ev.pts > 0 ? `${word} +${ev.pts}` : word, ev.catcherSide, mine ? CATCH_PX : TEXT_PX, ev.dive ? POP_HOLD.dive : POP_HOLD.catch);
       if (!ev.intercepted && ev.yards >= c.data.scoring.longPassYards) this.banner({ x: c.data.field.width / 2, y: c.data.field.height / 2 }, 'LONG PASS!', ev.catcherSide);
       if (mine && !c.state.over) {
-        c.slowMo(...SLOW);
         this.shake(SHAKE.catch);
         const cam = this.scene.cameras.main; // 순간 확대했다가 부드럽게 돌아온다
         cam.setZoom(ZOOM[0] * this.res());
         cam.zoomTo(this.res(), ZOOM[1], 'Cubic.easeOut', true);
       }
+    } else if (ev.type === 'dive') {
+      const u = c.state.units.find(v => v.id === ev.unitId);
+      if (!u?.dive) return;
+      this.sprites.dive(u.id, u.dive.dx, u.dive.dy, this.scene.time.now);
+      this.dust(c.pos(u.id, u.x, u.y), 6, 16); // 수치 아님: 박차고 뛰는 먼지
     } else if (ev.type === 'tackled') {
       const p = this.unitPos(c, ev.unitId);
       if (!p) return;
       this.ballPop(p, ev.side);
       this.text(p, ev.runPts > 0 ? `TACKLE +${ev.runPts}` : 'TACKLE', ev.side);
     } else if (ev.type === 'touchdown') {
-      const f = c.data.field;
-      const center = { x: f.width / 2, y: f.height / 2 };
-      this.banner(center, 'TOUCHDOWN!', ev.side);
+      const f = c.data.field, mine = ev.side === 0;
       this.sprites.cheer(ev.side, ev.unitId, this.scene.time.now);
-      this.confetti(center);
-      if (!c.state.over) this.shake(SHAKE.td);
+      if (mine) {
+        this.confetti(f.width, f.height);
+        for (const [x, y, ms] of FIREWORKS) this.later(ms, () => this.firework({ x: x * f.width, y: y * f.height }));
+      }
+      if (c.state.over) return;
+      this.shake(mine ? SHAKE.td : SHAKE.foeTd);
+      if (mine) {
+        c.slowMo(...TD_SLOW);
+        this.closeUp(this.unitPos(c, ev.unitId) ?? { x: f.width / 2, y: 0 }, f.width, f.height);
+      }
     }
   }
 
@@ -133,6 +154,9 @@ export class Fx {
   clear(): void {
     for (const o of this.live) { this.scene.tweens.killTweensOf(o); o.destroy(); }
     this.live.clear();
+    for (const o of this.plain) this.scene.tweens.killTweensOf(o);
+    this.closing?.end();
+    this.plain.clear();
     this.scene.cameras.main.setZoom(this.res());
     this.scene.cameras.main.resetFX(); // 다시 하기 직전에 시작된 흔들림(왕 타워 파괴)도 멈춘다
   }
@@ -224,8 +248,8 @@ export class Fx {
   /** 캐치 폭발: 빛 번짐 + 사방 빛줄기 + 겹 고리. 내 캐치는 크게, 상대 캐치는 작게. */
   private catchBurst(p: Pt, side: 0 | 1): void {
     const at = { x: p.x, y: p.y - CHEST_PX }, col = CATCH_COLOR[side], k = side === 0 ? 1 : 0.5;
-    this.blob(at, col, 52 * k, 0.3, 1, CATCH_MS, 0.7); // 수치 아님: 빛 번짐 크기
-    this.blob(at, 0xffffff, 30 * k, 0.5, 1, CATCH_MS * 0.4, 0.95); // 수치 아님: 순간 번쩍이는 흰 빛
+    this.blob(at, col, 52 * k, 0.3, 1, CATCH_MS, 0.7, at, UNDER_UNIT); // 빛은 선수 뒤에 깔아 받는 동작이 보이게 한다. 수치 아님: 빛 번짐 크기
+    this.blob(at, 0xffffff, 30 * k, 0.5, 1, CATCH_MS * 0.4, 0.95, at, UNDER_UNIT); // 수치 아님: 순간 번쩍이는 흰 빛
     const n = Math.round(18 * k); // 수치 아님: 빛줄기 수
     for (let i = 0; i < n; i++) this.streak(at, (2 * Math.PI * i) / n, 14, (i % 2 ? 62 : 88) * k, 26 * k, 4 * k, i % 2 ? 0xffffff : col, CATCH_MS); // 수치 아님: 길고 짧은 빛줄기 교대
     this.ring(at, 0xffffff, 60 * k, 3, CATCH_MS * 0.7); // 수치 아님: 흰 고리
@@ -233,13 +257,13 @@ export class Fx {
   }
 
   /** 캐치 글자: 튀어나오듯 커졌다가 떠오르며 사라진다. */
-  private pop(p: Pt, s: string, side: 0 | 1, px: number): void {
-    const y = p.y - CHEST_PX - 34 * UNIT_SIZE; // 수치 아님: 머리 위
+  private pop(p: Pt, s: string, side: 0 | 1, px: number, holdMs: number): void {
+    const y = p.y - CHEST_PX - 64 * UNIT_SIZE; // 수치 아님: 머리 위(받는 선수를 가리지 않게)
     const o = this.label({ x: p.x, y }, s, side, px);
     if (!o) return;
     o.setScale(0.2); // 수치 아님: 처음 크기
     this.scene.tweens.add({ targets: o, scale: 1, duration: 200, ease: 'Back.easeOut' }); // 수치 아님: 튀어나오는 시간
-    this.scene.tweens.add({ targets: o, y: y - TEXT_RISE_PX, alpha: 0, delay: 450, duration: TEXT_MS * 0.7, ease: 'Cubic.easeIn', onComplete: () => this.done(o) }); // 수치 아님: 잠깐 머문 뒤 떠오름
+    this.scene.tweens.add({ targets: o, y: y - TEXT_RISE_PX, alpha: 0, delay: holdMs, duration: TEXT_MS * 0.7, ease: 'Cubic.easeIn', onComplete: () => this.done(o) }); // 수치 아님: 잠깐 머문 뒤 떠오름
   }
 
   /** 포탄: 포구 불꽃·연기 → 포물선 비행(연기 꼬리) → 착탄 폭발·충격파·먼지 후 land(). */
@@ -268,9 +292,9 @@ export class Fx {
   }
 
   /** 색 원 하나: 반지름 r의 s0배 → s1배로 퍼지며 사라진다. (팩의 폭발·연기 그림은 반투명한 어두운 얼룩이라 잔디에서 보이지 않는다) */
-  private blob(p: Pt, color: number, r: number, s0: number, s1: number, ms: number, alpha: number, to: Pt = p): void {
+  private blob(p: Pt, color: number, r: number, s0: number, s1: number, ms: number, alpha: number, to: Pt = p, depth: number = DEPTH.fx): void {
     if (this.full()) return;
-    const o = this.track(this.scene.add.circle(p.x, p.y, r, color, alpha).setScale(s0).setDepth(DEPTH.fx));
+    const o = this.track(this.scene.add.circle(p.x, p.y, r, color, alpha).setScale(s0).setDepth(depth));
     this.scene.tweens.add({ targets: o, x: to.x, y: to.y, scale: s1, alpha: FADE, duration: ms, ease: 'Cubic.easeOut', onComplete: () => this.done(o) });
   }
 
@@ -349,16 +373,56 @@ export class Fx {
     this.scene.tweens.add({ targets: o, scale: 1.2, alpha: 0, duration: BANNER_MS, ease: 'Back.easeOut', onComplete: () => this.done(o) }); // 수치 아님: 커지며 사라짐
   }
 
-  private confetti(p: Pt): void {
+  /** ms 뒤에 fn. clear()가 취소한다. */
+  private later(ms: number, fn: () => void): void {
+    const o = { k: 0 };
+    this.tweenPlain(o, { k: 1, duration: ms || 1, onComplete: fn });
+  }
+
+  private tweenPlain(o: object, cfg: { onComplete: () => void } & Record<string, unknown>): void {
+    this.plain.add(o);
+    this.scene.tweens.add({ ...cfg, targets: o, onComplete: () => { this.plain.delete(o); cfg.onComplete(); } });
+  }
+
+  /** 불꽃 하나: 번쩍 + 사방으로 퍼지는 두 색 빛줄기 + 고리. */
+  private firework(p: Pt): void {
+    const n = FIREWORK.n, a0 = Math.random() * Math.PI, pick = (): number => CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)]; // 표시 전용 무작위
+    const [c1, c2] = [pick(), pick()];
+    this.blob(p, 0xffffff, 26, 0.3, 1, FIREWORK.ms * 0.4, 0.9); // 수치 아님: 가운데 번쩍임
+    for (let i = 0; i < n; i++) this.streak(p, a0 + (2 * Math.PI * i) / n, 6, FIREWORK.r * (i % 2 ? 0.65 : 1), 20, 4, i % 2 ? c2 : c1, FIREWORK.ms); // 수치 아님: 길고 짧은 빛줄기 교대
+    this.ring(p, c1, FIREWORK.r * 0.9, 3, FIREWORK.ms * 0.8); // 수치 아님: 고리 크기
+    this.play('boom');
+  }
+
+  private closing: { o: object; end: () => void } | null = null;
+
+  /** 득점자에게 다가갔다가 돌아온다. 필드 밖은 보이지 않게 막고, 화면 배율(res)이 도중에 바뀌어도 맞는다. */
+  private closeUp(p: Pt, W: number, H: number): void {
+    const cam = this.scene.cameras.main, o = { k: 0 };
+    if (this.closing) { this.scene.tweens.killTweensOf(this.closing.o); this.plain.delete(this.closing.o); } // 연달아 넣으면 새 득점자로
+    const end = (): void => { this.closing = null; cam.setZoom(this.res()); cam.centerOn(W / 2, H / 2); };
+    this.closing = { o, end };
+    const show = (): void => {
+      const z = 1 + (TD_CAM.zoom - 1) * o.k, hw = W / 2 / z, hh = H / 2 / z;
+      const x = W / 2 + (p.x - W / 2) * o.k, y = H / 2 + (p.y - H / 2) * o.k;
+      cam.setZoom(z * this.res());
+      cam.centerOn(Math.min(W - hw, Math.max(hw, x)), Math.min(H - hh, Math.max(hh, y)));
+    };
+    this.tweenPlain(o, {
+      k: 1, duration: TD_CAM.moveMs, hold: TD_CAM.holdMs, yoyo: true, ease: 'Cubic.easeOut', onUpdate: show,
+      onComplete: end,
+    });
+  }
+
+  /** 색종이 비: 화면 위에서 흔들리며 떨어진다. */
+  private confetti(W: number, H: number): void {
     for (let i = 0; i < CONFETTI_N; i++) {
       if (this.full()) return;
-      const col = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
-      const o = this.track(this.scene.add.rectangle(p.x, p.y, 4, 7, col).setDepth(DEPTH.text)); // 수치 아님: 색종이 크기
-      const a = (2 * Math.PI * i) / CONFETTI_N + Math.random() * 0.3; // 수치 아님: 방향을 조금씩 흩뜨림(표시 전용, 시뮬 무관)
-      const d = CONFETTI_SPREAD * (0.5 + Math.random() * 0.5);
+      const x = W * Math.random(), size = 0.8 + Math.random() * 0.8; // 수치 아님: 자리·크기 흩뜨림(표시 전용, 시뮬 무관)
+      const o = this.track(this.scene.add.rectangle(x, -12, 5 * size, 9 * size, CONFETTI_COLORS[i % CONFETTI_COLORS.length]).setDepth(DEPTH.text)); // 수치 아님: 색종이 크기
       this.scene.tweens.add({
-        targets: o, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d + CONFETTI_SPREAD / 2, angle: 540, alpha: 0, duration: CONFETTI_MS, // 수치 아님: 떨어지며 돈다
-        onComplete: () => this.done(o),
+        targets: o, x: x + (Math.random() - 0.5) * 120, y: H * (0.55 + Math.random() * 0.45), angle: 720 * (Math.random() < 0.5 ? -1 : 1), scaleX: { value: 0.2, duration: CONFETTI_MS / 8, yoyo: true, repeat: 3 }, alpha: FADE, // 수치 아님: 뒤집히며 떨어진다
+        delay: CONFETTI_RAIN_MS * Math.random(), duration: CONFETTI_MS, onComplete: () => this.done(o),
       });
     }
   }

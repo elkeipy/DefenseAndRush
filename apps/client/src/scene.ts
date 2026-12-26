@@ -363,6 +363,8 @@ export class FieldScene extends Phaser.Scene {
         const cr = (data.cards[u.card] as UnitCard).catchPx;
         ug.fillStyle(u.side === 0 ? 0x93c5fd : 0xfca5a5, 0.25).fillCircle(p.x, p.y, cr);
         ug.lineStyle(1, u.side === 0 ? 0x93c5fd : 0xfca5a5, 0.8).strokeCircle(p.x, p.y, cr);
+        const dive = (data.cards[u.card] as UnitCard).divePx;
+        if (dive > 0 && !u.carrier) ug.lineStyle(1, 0xffffff, 0.35).strokeCircle(p.x, p.y, cr + dive); // 몸을 날리면 닿는 범위
       }
     }
 

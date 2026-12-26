@@ -27,7 +27,7 @@ npm 워크스페이스. Node 24 이상(빌드 없이 TypeScript 실행).
 |---|---|
 | `packages/data` (`@dr/data`) | 게임 수치 JSON(`meta` `field` `cards` `pass` `scoring` `match` `ai`), 타입, 불러올 때 검사(`validate.ts`), 부분 덮어쓰기(`override.ts`). 자세한 내용은 [`packages/data/README.md`](../packages/data/README.md) |
 | `packages/sim` (`@dr/sim`) | 결정론적 시뮬 코어. Phaser·DOM 의존 없음. `match.ts`(틱), `pass.ts`(패스·공·캐치), `combat.ts`(유닛·건물), `limit.ts`(동시 배치 한도), `scoring.ts`, `ai.ts`, `stats.ts`(매치 분석), `geom.ts`, `rng.ts`, `hash.ts` |
-| `apps/client` (`@dr/client`) | Phaser 3 + Vite 클라이언트. `controller.ts`(고정 틱 구동), `scene.ts`(필드 렌더링·그리기 층), `assets.ts`(그림 목록: 키 → 파일·배율·회전 보정), `look.ts`(그림 표시용 순수 계산), `sprites.ts`(상태 ↔ id별 그림 동기화, 그림이 없으면 도형 대체), `sound.ts`(효과음 목록·사건 연결·음소거), `fx.ts`(총알·폭발·번쩍임·연기·먼지 효과), `input.ts`(탭·조준 규칙), `hud.ts`(DOM HUD·끝 화면), `main.ts` |
+| `apps/client` (`@dr/client`) | Phaser 3 + Vite 클라이언트. `controller.ts`(고정 틱 구동), `scene.ts`(필드 렌더링·그리기 층), `assets.ts`(그림 목록: 키 → 파일·배율·회전 보정), `look.ts`(그림 표시용 순수 계산), `sprites.ts`(상태 ↔ id별 그림 동기화, 그림이 없으면 도형 대체), `sound.ts`(효과음 목록·사건 연결·음소거), `fx.ts`(총알·폭발·번쩍임·연기·먼지 효과), `input.ts`(탭·조준 규칙), `hud.ts`(DOM HUD·끝 화면), `touchdown.ts`(터치다운 글자 연출), `main.ts` |
 | `tools/match-sim.ts` | 봇 대 봇 대량 매치 측정 |
 | `tools/client-smoke.ts` | 헤드리스 Edge/Chrome 스모크 |
 
@@ -39,7 +39,7 @@ npm 워크스페이스. Node 24 이상(빌드 없이 TypeScript 실행).
 
 ### 틱 순서 (`stepMatch`)
 
-1. 입력 → 2. 엘릭서 → 3. 패스 타이머 → 4. 공 비행·착지·캐치 → 5. 볼 캐리어 이동·득점 → 6. 일반 유닛 → 7. 건물(감쇠 포함) → 8. 죽은 것 제거 → 9. 종료 판정 → 10. `tick++`
+1. 입력 → 2. 엘릭서 → 3. 패스 타이머 → 4. 공 비행·착지·캐치, 다이빙 시작 → 5. 볼 캐리어 이동·득점 → 6. 일반 유닛 → 7. 건물(감쇠 포함) → 8. 죽은 것 제거 → 9. 종료 판정 → 10. `tick++`
 
 이전 틱에 죽은 유닛은 착지 시점에 이미 없습니다.
 

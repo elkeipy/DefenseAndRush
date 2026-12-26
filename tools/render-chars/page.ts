@@ -45,7 +45,7 @@ function poseTrack(bone: string, keys: PoseKey[], sec: number): THREE.Quaternion
 function buildClip(base: THREE.AnimationClip, a: AnimDef): THREE.AnimationClip {
   const sec = a.ms ? a.ms / 1000 : base.duration, k = sec / base.duration;
   const over = new Set(Object.keys(a.pose ?? {}).map(b => `${b}.quaternion`));
-  if (a.hop) over.add('root.position');
+  if (a.hop || a.move) over.add('root.position');
   const tracks = base.tracks.filter(t => !over.has(t.name)).map(t => { const c = t.clone(); c.times = c.times.map(v => v * k); c.values = c.values.slice(); return c; });
   const root = tracks.find(t => t.name === 'root.position');
   if (root) for (let i = 0; i < root.times.length; i++) {
@@ -60,6 +60,13 @@ function buildClip(base: THREE.AnimationClip, a: AnimDef): THREE.AnimationClip {
     for (let i = 0; i <= n; i++) { times.push((sec * i) / n); vals.push(0, a.hop * Math.sin((Math.PI * i) / n), 0); }
     tracks.push(new THREE.VectorKeyframeTrack('root.position', times, vals));
   }
+  if (a.reach) { // 반복 동작은 내내, 한 번 재생은 가운데 구간만 늘린다
+    const [l, w] = a.reach, on = [l, w, w], off = [1, 1, 1];
+    for (const arm of ['arm-right', 'arm-left']) tracks.push(a.loop
+      ? new THREE.VectorKeyframeTrack(`${arm}.scale`, [0, sec], [...on, ...on])
+      : new THREE.VectorKeyframeTrack(`${arm}.scale`, [0, 0.2 * sec, 0.7 * sec, sec], [...off, ...on, ...on, ...off]));
+  }
+  if (a.move) tracks.push(new THREE.VectorKeyframeTrack('root.position', a.move.map(m => m[0] * sec), a.move.flatMap(([, up, fwd]) => [0, up, fwd])));
   return new THREE.AnimationClip(a.name, sec, tracks);
 }
 
@@ -108,7 +115,7 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
     }
     // 공: 든 자세에서 손 옆에 놓고 팔에 붙인다
     const ball = football();
-    const hold = req.anims.find(a => a.ball);
+    const hold = req.anims.find(a => a.name === 'carry'); // 옆구리에 낀 자세가 기준. 다른 동작도 같은 손 위치를 쓴다
     if (hold) {
       mixer.clipAction(clips.get(hold.name)!).play();
       mixer.setTime(0);

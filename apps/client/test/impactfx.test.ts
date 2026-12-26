@@ -1,4 +1,4 @@
-// 타격감: 포탑 발사(반동·포구 불꽃·포물선 탄·착탄), 맞는 반응(눌림·흔들림·파편·피해 숫자), 캐치 폭발(느린 화면·확대).
+// 타격감: 포탑 발사(반동·포구 불꽃·포물선 탄·착탄), 맞는 반응(눌림·흔들림·파편·피해 숫자), 캐치 폭발(확대, 경기는 늦추지 않음).
 import { describe, expect, it } from 'vitest';
 import { gameData as data } from '@dr/data';
 import type { SimEvent } from '@dr/sim';
@@ -44,6 +44,7 @@ function setup(units: unknown[], buildings: unknown[] = [], finish = true, res =
 }
 const unit = (id: number, side: 0 | 1, x: number, y: number) => ({ id, side, card: 'receiver', x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
 const tower = { id: 9, side: 1, kind: 'tower', x: 100, y: 100, r: 18, hp: 100, maxHp: 100 };
+const lastCam = (cam: Call[], name: string): unknown[] => cam.filter(k => k[0] === name).at(-1)!.slice(1);
 const last = (s: Stub, name: string): unknown[] => s.calls.filter(k => k[0] === name).at(-1)!.slice(1);
 
 describe('turret shot', () => {
@@ -112,11 +113,11 @@ describe('being hit', () => {
 });
 
 describe('catch burst', () => {
-  const caught = (catcherSide: 0 | 1, yards = 10, intercepted = false): SimEvent => ({ type: 'caught', side: intercepted ? (catcherSide ? 0 : 1) : catcherSide, unitId: 1, catcherSide, yards, pts: intercepted ? 0 : 5, intercepted, bounces: 0 });
-  it('my catch slows time, zooms, and bursts', () => {
+  const caught = (catcherSide: 0 | 1, yards = 10, intercepted = false): SimEvent => ({ type: 'caught', side: intercepted ? (catcherSide ? 0 : 1) : catcherSide, unitId: 1, catcherSide, yards, pts: intercepted ? 0 : 5, intercepted, bounces: 0, dive: false });
+  it('my catch zooms and bursts without slowing the game (the catcher keeps running)', () => {
     const t = setup([unit(1, 0, 100, 200)]);
     t.fx.onEvent(caught(0), t.c);
-    expect(t.slow).toHaveLength(1);
+    expect(t.slow).toEqual([]);
     expect(t.cam.some(k => k[0] === 'zoomTo')).toBe(true);
     expect(t.circles.length).toBeGreaterThanOrEqual(2);
     expect(t.rects.length).toBeGreaterThanOrEqual(12);
@@ -140,6 +141,24 @@ describe('catch burst', () => {
     expect(two('setZoom')).toEqual(one('setZoom').map(z => z * 2));
     expect(two('zoomTo')).toEqual([2]);
     expect(two('shake')[0] * 2 * 2).toBeCloseTo(one('shake')[0]); // Phaser: 폭 = 세기 × 카메라 폭(2배) × 확대(2배)
+  });
+  it('my touchdown closes in on the scorer without showing past the field, then settles back', () => {
+    const t = setup([unit(1, 0, 10, 60)], [], false, 2);
+    let cfg: { onUpdate?: () => void; targets?: { k: number }; onComplete?: () => void } = {};
+    t.scene.tweens.add = (a => { const x = a as typeof cfg; if (x.targets && 'k' in x.targets) cfg = x; }) as typeof t.scene.tweens.add;
+    t.fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, t.c);
+    cfg.targets!.k = 1; cfg.onUpdate!();
+    const z = lastCam(t.cam, 'setZoom')[0] as number, [x, y] = lastCam(t.cam, 'centerOn') as number[];
+    expect(z).toBeGreaterThan(2);
+    expect(x).toBeGreaterThanOrEqual(data.field.width / z * 2 / 2 - 0.01); // 보이는 폭의 절반
+    expect(y).toBeGreaterThanOrEqual(data.field.height / z * 2 / 2 - 0.01);
+    t.fx.clear(); // 도중에 다시 하기
+    expect(lastCam(t.cam, 'setZoom')).toEqual([2]);
+    expect(lastCam(t.cam, 'centerOn')).toEqual([data.field.width / 2, data.field.height / 2]);
+    t.fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, t.c);
+    cfg.targets!.k = 1; cfg.onUpdate!(); cfg.onComplete!();
+    expect(lastCam(t.cam, 'setZoom')).toEqual([2]);
+    expect(lastCam(t.cam, 'centerOn')).toEqual([data.field.width / 2, data.field.height / 2]);
   });
   it('clear() restores the camera zoom', () => {
     const t = setup([unit(1, 0, 100, 200)], [], false);

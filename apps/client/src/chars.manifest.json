@@ -38,26 +38,32 @@
       "fps": 21,
       "loop": false
     },
-    "jump": {
+    "catch": {
       "start": 39,
-      "frames": 8,
-      "fps": 16,
+      "frames": 16,
+      "fps": 32,
+      "loop": true
+    },
+    "dive": {
+      "start": 55,
+      "frames": 12,
+      "fps": 20,
       "loop": false
     },
     "carry": {
-      "start": 47,
+      "start": 67,
       "frames": 16,
       "fps": 32,
       "loop": true
     },
     "throw": {
-      "start": 63,
+      "start": 83,
       "frames": 8,
       "fps": 19,
       "loop": false
     },
     "cheer": {
-      "start": 71,
+      "start": 91,
       "frames": 9,
       "fps": 23,
       "loop": true

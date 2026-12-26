@@ -9,6 +9,7 @@ import { markerSvg, type RoleKind } from './look.ts';
 import { CHAR } from './chars.ts';
 import { BLD } from './bldgs.ts';
 import type { Sfx } from './sound.ts';
+import { TouchdownShow } from './touchdown.ts';
 
 export interface AimState { x: number; y: number; startMs: number }
 
@@ -71,6 +72,8 @@ export class Hud {
   private readonly gains = [new ScoreGain(), new ScoreGain()];
 
   private readonly sfx: Sfx;
+  private readonly td = new TouchdownShow(el('td'));
+  private tdPts = 0;
 
   constructor(controller: MatchController, sfx: Sfx) {
     this.c = controller;
@@ -118,6 +121,8 @@ export class Hud {
       if (ev.type === 'denied' && ev.input.side === 0) {
         this.toast(ev.reason === 'limit' && ev.input.type === 'deploy' ? limitText(this.c.data, ev.input.card) : DENY_TEXT[ev.reason]);
       }
+      else if (ev.type === 'score' && ev.source === 'td') this.tdPts = ev.pts; // 바로 뒤에 touchdown 사건이 온다
+      else if (ev.type === 'touchdown') this.td.play(ev.side, this.tdPts);
       else if (ev.type === 'over') this.showEnd();
     });
     el('end').addEventListener('click', e => {
@@ -165,6 +170,7 @@ export class Hud {
   /** 난이도 선택 화면. 고를 때까지 경기를 멈춰 둔다. */
   showMenu(): void {
     this.c.paused = true;
+    this.td.clear();
     const end = el('end');
     end.innerHTML = menuHtml();
     end.hidden = false;
@@ -173,6 +179,7 @@ export class Hud {
   restart(level?: AiLevel): void {
     this.c.restart((Date.now() & 0x7fffffff) || 1, level);
     this.c.paused = false;
+    this.td.clear();
     this.selected = null;
     this.aim = null;
     this.passMode = false;

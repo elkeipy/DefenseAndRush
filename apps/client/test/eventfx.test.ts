@@ -1,7 +1,7 @@
 // 사건 연출: 캐치·태클·터치다운 글자, 쓰러짐 잔상, 색종이, 화면 흔들림, 상한, 정리.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { gameData as data } from '@dr/data';
-import { Fx, MAX_LIVE } from '../src/fx.ts';
+import { DIVE_WORDS, Fx, MAX_LIVE } from '../src/fx.ts';
 import { MOTION, SpriteLayer } from '../src/sprites.ts';
 import { CHAR } from '../src/chars.ts';
 import type { MatchController } from '../src/controller.ts';
@@ -34,7 +34,7 @@ function fakeScene(finish = true) {
       rectangle: () => { const o = stub('rect'); rects.push(o); return o; },
     },
     tweens: { add: (cfg: { onComplete?: () => void }) => { if (finish) cfg.onComplete?.(); }, killTweensOf: () => {} },
-    cameras: { main: { shake: (ms: number, k: number) => { shakes.push([ms, k]); }, resetFX: () => { resets.n++; }, setZoom: () => {}, zoomTo: () => {} } },
+    cameras: { main: { shake: (ms: number, k: number) => { shakes.push([ms, k]); }, resetFX: () => { resets.n++; }, setZoom: () => {}, zoomTo: () => {}, centerOn: () => {} } },
   };
 }
 type U = { id: number; side: 0 | 1; card: string; x: number; y: number; hp: number; maxHp: number; carrier: boolean; mode: string; route: unknown[] };
@@ -47,16 +47,46 @@ function setup(units: U[], finish = true) {
   sprites.sync(c, 0); sprites.sync(c, MOTION.DROP_MS);
   return { scene, sprites, fx, c };
 }
-const caught = (pts: number, intercepted = false): SimEvent => ({ type: 'caught', side: 0, unitId: 1, catcherSide: intercepted ? 1 : 0, yards: 10, pts, intercepted, bounces: 0 });
+const caught = (pts: number, intercepted = false, dive = false): SimEvent => ({ type: 'caught', side: 0, unitId: 1, catcherSide: intercepted ? 1 : 0, yards: 10, pts, intercepted, bounces: 0, dive });
 
 describe('catch', () => {
-  it('shows CATCH +N and makes the catcher jump', () => {
+  it('shows CATCH +N and makes the catcher reach for it', () => {
     const { scene, sprites, fx, c } = setup([mk(1)]);
-    const jumped: number[] = [];
-    sprites.jump = (id: number) => { jumped.push(id); };
+    const grabs: number[] = [];
+    sprites.grab = (id: number) => { grabs.push(id); };
     fx.onEvent(caught(5), c);
     expect(scene.texts.map(t => t.s)).toContain('CATCH +5');
-    expect(jumped).toEqual([1]);
+    expect(grabs).toEqual([1]);
+  });
+  it('a diving catch is called out, and the dive animation starts when the player leaps', () => {
+    const u = { ...mk(1), dive: { left: 5, dx: 3, dy: 0 } };
+    const { scene, sprites, fx, c } = setup([u]);
+    const dives: number[][] = [];
+    sprites.dive = (id: number, dx: number, dy: number) => { dives.push([id, dx, dy]); };
+    fx.onEvent({ type: 'dive', side: 0, unitId: 1 }, c);
+    expect(dives).toEqual([[1, 3, 0]]);
+    fx.onEvent(caught(5, false, true), c);
+    expect(DIVE_WORDS.map(w => `${w} +5`)).toContain(scene.texts.at(-1)!.s);
+    fx.onEvent(caught(0, true, true), c);
+    expect(scene.texts.map(t => t.s)).toContain('DIVING INT!');
+  });
+  it('a diving phrase stays up for about two seconds, longer than a plain catch', () => {
+    const shown = (dive: boolean): number => {
+      const { scene, fx, c } = setup([mk(1)]);
+      let ms = 0;
+      scene.tweens.add = ((cfg: { delay?: number; duration: number; targets: unknown }) => { if (cfg.targets === scene.texts[0]?.o) ms = Math.max(ms, (cfg.delay ?? 0) + cfg.duration); }) as never;
+      fx.onEvent(caught(5, false, dive), c);
+      return ms;
+    };
+    expect(shown(true)).toBeGreaterThanOrEqual(2000);
+    expect(shown(false)).toBeLessThan(shown(true));
+  });
+  it('every diving phrase can come up', () => {
+    const { scene, fx, c } = setup([mk(1)]), rnd = vi.spyOn(Math, 'random');
+    DIVE_WORDS.forEach((_, i) => { rnd.mockReturnValue((i + 0.5) / DIVE_WORDS.length); fx.onEvent(caught(5, false, true), c); });
+    rnd.mockRestore();
+    const said = scene.texts.map(t => t.s);
+    for (const w of ['Diving catch!', 'What a diving catch!', 'What a move~', 'Diving grab!']) expect(said).toContain(`${w} +5`);
   });
   it('interceptions read INT!', () => {
     const { scene, fx, c } = setup([mk(1)]);
@@ -82,12 +112,21 @@ describe('tackle', () => {
 });
 
 describe('touchdown', () => {
-  it('shows a banner, confetti and shakes the camera', () => {
-    const { scene, fx, c } = setup([mk(1)]);
-    fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, c);
-    expect(scene.texts.map(t => t.s)).toContain('TOUCHDOWN!');
-    expect(scene.rects).toHaveLength(24);
-    expect(scene.shakes).toHaveLength(1);
+  it('mine rains confetti with fireworks, slows time once and shakes; theirs is quiet', () => {
+    const run = (side: 0 | 1) => { const t = setup([mk(1, side)]), slow: number[] = []; (t.c as unknown as { slowMo: (ms: number) => void }).slowMo = ms => { slow.push(ms); }; t.fx.onEvent({ type: 'touchdown', side, unitId: 1 }, t.c); return { ...t, slow }; };
+    const me = run(0), foe = run(1);
+    expect(me.scene.rects.length).toBeGreaterThanOrEqual(100);
+    expect(me.slow).toHaveLength(1);
+    expect(me.scene.shakes).toHaveLength(1);
+    expect(me.fx.count).toBe(0);
+    expect(foe.scene.rects).toHaveLength(0);
+    expect(foe.slow).toEqual([]);
+    expect(foe.scene.shakes).toHaveLength(1);
+  });
+  it('at the end of the match nothing slows, shakes or zooms', () => {
+    const { scene, fx } = setup([mk(1)]);
+    fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, { ...ctl([mk(1)], [], {}), slowMo: () => { throw new Error('slow'); } } as never);
+    expect(scene.shakes).toHaveLength(0);
   });
 });
 

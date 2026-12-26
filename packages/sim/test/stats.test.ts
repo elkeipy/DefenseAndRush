@@ -43,8 +43,8 @@ describe('analyzeMatch', () => {
     const t = { type: 'thrown', side: 0, x1: 0, y1: 0, power: 1 } as const;
     const ev: SimEvent[] = [
       t, t, t,
-      { type: 'caught', side: 0, unitId: 1, catcherSide: 0, yards: 5, pts: 2, intercepted: false, bounces: 0 },
-      { type: 'caught', side: 0, unitId: 2, catcherSide: 1, yards: 0, pts: 0, intercepted: true, bounces: 0 },
+      { type: 'caught', side: 0, unitId: 1, catcherSide: 0, yards: 5, pts: 2, intercepted: false, bounces: 0, dive: false },
+      { type: 'caught', side: 0, unitId: 2, catcherSide: 1, yards: 0, pts: 0, intercepted: true, bounces: 0, dive: false },
       { type: 'passFailed', side: 0, why: 'out' },
     ];
     const st = analyzeMatch(fake([], null), ev, gameData);

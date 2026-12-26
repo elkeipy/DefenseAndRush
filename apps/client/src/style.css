@@ -37,7 +37,7 @@ body {
 .band.open i { background: #dc2626; }
 .band.open span { font-size: 11px; font-weight: 800; color: #fff; }
 .band span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; }
-#game { flex: 1; min-height: 0; }
+#game { flex: 1; min-height: 0; position: relative; }
 #game canvas { display: block; touch-action: none; }
 #bottom { padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
 #elixir { position: relative; height: 16px; background: #1e293b; border-radius: 8px; overflow: hidden; }
@@ -95,3 +95,29 @@ body {
 #end button.hard { background: #dc2626; }
 #end button.sub { background: #475569; }
 #mute { position: relative; z-index: 11; border: 0; background: none; font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+/* 터치다운 연출. 전체 시간은 touchdown.ts의 SHOW_MS와 맞춘다 */
+#td { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; container-type: inline-size; --t: 3s; animation: td-show var(--t) linear both; background: radial-gradient(circle at 50% 42%, #0000 0, #000a 75%); }
+#td[hidden] { display: none; }
+#td.foe { --t: 1.8s; }
+@keyframes td-show { 0% { opacity: 0; } 4%, 86% { opacity: 1; } 100% { opacity: 0; } }
+#td .rays { position: absolute; left: 50%; top: 42%; width: 240cqw; height: 240cqw; margin: -120cqw; background: repeating-conic-gradient(#fde04766 0 9deg, #fde04700 9deg 20deg); -webkit-mask: radial-gradient(circle, #000 0, #0000 62%); mask: radial-gradient(circle, #000 0, #0000 62%); animation: td-rays 3s ease-out both; }
+#td.foe .rays { display: none; }
+@keyframes td-rays { from { transform: scale(0.2) rotate(0); } 15% { transform: scale(1) rotate(12deg); } to { transform: scale(1.1) rotate(60deg); } }
+#td .flash { position: absolute; inset: 0; background: #fff; animation: td-flash 0.45s ease-out both; }
+#td.foe .flash { background: #dc2626; }
+@keyframes td-flash { from { opacity: 0.75; } to { opacity: 0; } }
+#td .word { position: absolute; left: 0; right: 0; top: 42%; transform: translateY(-50%) rotate(-5deg); text-align: center; white-space: nowrap; font: 900 12cqw/1 'Arial Black', system-ui, 'Malgun Gothic', sans-serif; letter-spacing: -0.02em; }
+#td .word b { position: relative; display: inline-block; font-weight: inherit; color: #fbbf24; -webkit-text-stroke: 0.14em #7c2d12; paint-order: stroke fill; filter: drop-shadow(0 0.07em 0 #451a03); animation: td-letter 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) calc(0.12s + var(--i) * 0.06s) both, td-wave 0.7s ease-in-out calc(1s + var(--i) * 0.06s) 2; }
+#td .word b::after { content: attr(data-c); position: absolute; inset: 0; -webkit-text-stroke: 0; color: transparent; background: linear-gradient(#fffbeb 18%, #fde047 45%, #f97316 88%); -webkit-background-clip: text; background-clip: text; }
+#td.foe .word { font-size: 11cqw; }
+#td.foe .word b { color: #ef4444; -webkit-text-stroke-color: #450a0a; animation: td-letter 0.3s ease-out both; }
+#td.foe .word b::after { background-image: linear-gradient(#fecaca 18%, #ef4444 80%); }
+@keyframes td-letter { from { opacity: 0; transform: translateY(-1.6em) scale(3.2) rotate(18deg); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes td-wave { 50% { transform: translateY(-0.16em) scale(1.12); } }
+#td .pts { position: absolute; left: 0; right: 0; top: calc(42% + 9cqw); text-align: center; font: 900 17cqw/1 'Arial Black', system-ui, sans-serif; color: #fff; -webkit-text-stroke: 0.12em #1e3a8a; paint-order: stroke fill; animation: td-pts 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) 0.85s both; }
+#td.foe .pts { font-size: 11cqw; -webkit-text-stroke-color: #450a0a; animation-delay: 0.3s; }
+@keyframes td-pts { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  #td .rays, #td .word b, #td .pts { animation: none; }
+  #td .flash { display: none; }
+}

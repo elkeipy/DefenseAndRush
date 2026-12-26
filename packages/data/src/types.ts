@@ -22,6 +22,8 @@ export interface UnitCard {
   hp: number; speed: number; dmg: number; rateSec: number; rangePx: number;
   aggroPx: number; leashPx: number; carrySpeedMult: number; startMode: StartMode; r: number;
   catchPx: number; catchRank: number; buildingDmgMult: number;
+  /** 잡는 범위(fallPx + catchPx) 밖으로 이만큼까지 몸을 날려 잡는다 (0 = 다이빙 없음) */
+  divePx: number;
   /** 수비 모드일 때 초당 체력 감소 */
   defDecayPerSec: number;
   /** 배치 때 받을 수 있는 경로점 최대 개수 (0 = 경로 없음) */
@@ -38,6 +40,8 @@ export interface PassData {
   minThrowPx: number; maxThrowPx: number; flightBaseSec: number; flightPxPerSec: number; fallPx: number; arcPx: number;
   bounces: { distPx: number[]; timeSec: number[]; arcPx: number[] };
   tdResetPx: number;
+  /** 착지 이만큼 전에 다이빙을 시작한다 */
+  diveSec: number;
 }
 
 export interface Scoring {

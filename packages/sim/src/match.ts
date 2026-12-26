@@ -1,6 +1,6 @@
 import type { CardKey, GameData } from '@dr/data';
 import { clamp, ticksOf, worldY } from './geom.ts';
-import { canThrow, stepBalls, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
+import { canThrow, stepBalls, stepDives, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { deployFull } from './limit.ts';
@@ -126,6 +126,7 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
   }
   stepPassTimers(s, data, ev); // 3. 패스 타이머
   stepBalls(s, data, ev); // 4. 공 비행·착지·캐치
+  stepDives(s, data, ev); // 착지 직전 다이빙 시작
   stepCarriers(s, data, ev); // 5. 볼 캐리어 이동·득점
   stepUnits(s, data, ev); // 6. 일반 유닛
   stepBuildings(s, data, ev); // 7. 건물(감쇠 포함)

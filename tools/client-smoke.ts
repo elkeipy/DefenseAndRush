@@ -249,12 +249,43 @@ const catcher = await waitFor(async () => (await st()).units.find(u => u.side ==
 const baseZoom = await zoomNow(); // 화면 배율(view.ts)
 const punched = await page.evaluate(id => {
   const w = globalThis as unknown as { __dr: { listeners: ((e: unknown) => void)[] }; __game: { scene: { scenes: { cameras: { main: { zoom: number } } }[] } } };
-  for (const fn of w.__dr.listeners) fn({ type: 'caught', side: 0, unitId: id, catcherSide: 0, yards: 50, pts: 30, intercepted: false, bounces: 0 });
+  for (const fn of w.__dr.listeners) fn({ type: 'caught', side: 0, unitId: id, catcherSide: 0, yards: 50, pts: 30, intercepted: false, bounces: 0, dive: false });
   return w.__game.scene.scenes[0].cameras.main.zoom;
 }, catcher?.id ?? -1);
 await page.waitForTimeout(120);
 await shot('6-catch');
 check('catch zooms in and settles back', punched > baseZoom && !!(await waitFor(async () => (await zoomNow()) === baseZoom, 3000)), `zoom ${baseZoom} → ${punched}`);
+
+// 11. 실제 다이빙: 잡는 범위 바로 밖에 떨어지는 공으로 몸을 날려 받고, 받은 뒤에도 경기 속도 그대로 계속 달린다
+const dive = await page.evaluate(() => new Promise<{ dived: boolean; caught: boolean; moved: number; ms: number }>(done => {
+  type U = { id: number; x: number; y: number; hp: number; side: number; card: string; route: unknown[]; cdTicks: number };
+  const c = (globalThis as unknown as { __dr: { state: { units: U[]; buildings: { rangePx: number }[]; balls: unknown[]; nextId: number }; on(fn: (e: { type: string; unitId?: number; dive?: boolean }) => void): void } }).__dr, s = c.state;
+  s.units = s.units.filter(u => u.side === 0).slice(0, 1);
+  for (const b of s.buildings) b.rangePx = 1; // 맞아 죽지 않게
+  const u = s.units[0];
+  Object.assign(u, { card: 'receiver', mode: 'atk', x: 200, y: 420, route: [{ x: 200, y: 200 }], hp: 1e6, maxHp: 1e6 });
+  s.balls = [{ id: s.nextId++, side: 0, x0: 220, y0: 690, x1: 245, y1: 370, t: 0, T: 16, bounce: 0, qbY: 690 }];
+  let dived = false, at = 0, y = 0;
+  c.on(e => {
+    if (e.type === 'dive' && e.unitId === u.id) dived = true;
+    if (e.type === 'caught' && e.unitId === u.id && !at) { at = performance.now(); y = u.y; setTimeout(() => done({ dived, caught: !!e.dive, moved: y - u.y, ms: performance.now() - at }), 600); }
+  });
+  setTimeout(() => done({ dived, caught: false, moved: 0, ms: 0 }), 4000);
+}));
+const speed = dive.moved / (dive.ms / 1000); // 운반 속도 66 × 0.8 ≈ 53px/s
+check('a receiver dives for a ball just out of reach and keeps running after the catch', dive.dived && dive.caught && speed > 35, JSON.stringify({ ...dive, speed: Math.round(speed) }));
+
+// 12. 터치다운: 큰 글자가 2초 넘게 보이고, 입력을 막지 않으며, 화면 배율이 돌아온다
+await page.evaluate(() => { const s = (globalThis as unknown as { __dr: { state: { units: { carrier: boolean; route: unknown[]; y: number }[] } } }).__dr.state; Object.assign(s.units[0], { carrier: true, route: [], y: 28 }); });
+const tdUp = (): Promise<boolean> => page.evaluate(() => !document.getElementById('td')!.hidden);
+const tdShown = !!(await waitFor(tdUp, 2000, 30));
+const tdText = await page.locator('#td').innerText();
+await page.waitForTimeout(1200);
+await shot('7-touchdown');
+const through = await page.evaluate(() => { const r = document.querySelector('#game canvas')!.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.tagName; });
+await page.waitForTimeout(900);
+const tdStill = await tdUp();
+check('touchdown show stays up over two seconds, lets input through, then clears', tdShown && tdStill && through === 'CANVAS' && /\+\d+/.test(tdText) && !!(await waitFor(async () => !(await tdUp()) && (await zoomNow()) === baseZoom, 4000)), JSON.stringify({ tdShown, tdStill, through, tdText }));
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');

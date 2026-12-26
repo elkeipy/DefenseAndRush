@@ -9,6 +9,7 @@ import { markerSvg, type RoleKind } from './look.ts';
 import { CHAR } from './chars.ts';
 import { BLD } from './bldgs.ts';
 import type { Sfx } from './sound.ts';
+import { ClockCue, ClockShow } from './clock.ts';
 import { StartGate } from './start.ts';
 import { TouchdownShow } from './touchdown.ts';
 
@@ -78,10 +79,13 @@ export class Hud {
   private readonly sfx: Sfx;
   private readonly td = new TouchdownShow(el('td'));
   private tdPts = 0;
+  private readonly clock = new ClockShow(el('count'));
+  private readonly cue: ClockCue;
   private readonly gate = new StartGate<AiLevel>(level => this.restart(level));
 
   constructor(controller: MatchController, sfx: Sfx) {
     this.c = controller;
+    this.cue = new ClockCue(controller.data.scoring.finalSec);
     this.sfx = sfx;
     const mute = el<HTMLButtonElement>('mute');
     const showMute = (): void => { mute.textContent = sfx.muted ? '🔇' : '🔊'; mute.title = sfx.muted ? '소리 켜기 (M)' : '소리 끄기 (M)'; };
@@ -176,6 +180,7 @@ export class Hud {
   showMenu(): void {
     this.c.paused = true;
     this.td.clear();
+    this.clock.clear();
     const end = el('end');
     end.innerHTML = menuHtml();
     end.hidden = false;
@@ -203,6 +208,7 @@ export class Hud {
     this.c.restart((Date.now() & 0x7fffffff) || 1, level);
     this.c.paused = false;
     this.td.clear();
+    this.clock.clear();
     this.selected = null;
     this.aim = null;
     this.passMode = false;
@@ -212,6 +218,7 @@ export class Hud {
   showEnd(): void {
     const sum = this.c.summary();
     if (!sum) return;
+    this.clock.clear();
     const end = el('end');
     end.innerHTML = endHtml(sum, this.c.state.balanceVersion, this.c.ai.level);
     end.hidden = false;
@@ -223,6 +230,12 @@ export class Hud {
     this.score(1, 'foe');
     this.score(0, 'me');
     el('time').textContent = mmss(left);
+    const cue = s.over ? null : this.cue.feed(left);
+    if (cue) {
+      this.clock.play(cue, data.scoring.finalSec, data.scoring.finalMult);
+      this.sfx.play(cue.kind === 'final' ? 'finalCall' : cue.n <= 3 ? 'tickLast' : 'tick'); // 수치 아님: 마지막 3초는 높은 소리
+    }
+    el('time').classList.toggle('hurry', left <= data.scoring.finalSec && !s.over);
     el('final').hidden = !(left <= data.scoring.finalSec && !s.over);
     this.foeBand();
     this.passButton();

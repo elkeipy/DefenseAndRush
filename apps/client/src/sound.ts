@@ -29,6 +29,9 @@ export const SOUNDS = { // 수치 아님: 크기·간격·음높이는 표시(�
   win: snd(['jingles_STEEL07'], 0.9, 500),
   lose: snd(['jingles_SAX03'], 0.9, 500),
   denied: snd(['error_004'], 0.25, 150),
+  finalCall: snd(['confirmation_001'], 0.6, 500, 0.8),
+  tick: snd(['select_002'], 0.6, 100, 0.8),
+  tickLast: snd(['select_002'], 0.8, 100, 1.3),
   tap: snd(['select_002'], 0.25, 40),
 };
 export type SoundName = keyof typeof SOUNDS;

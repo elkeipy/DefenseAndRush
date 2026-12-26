@@ -82,6 +82,8 @@ await page.click('button[data-level=normal]');
 await page.waitForTimeout(100);
 check('pass button shows the charge countdown', Number(await page.textContent('#cards .pass .secs')) > 0 && (await page.textContent('#cards .pass .nm')) === '패스 충전');
 check('normal starts the match', !!(await waitFor(async () => (await st()).tick > 0, 3000)) && (await levelNow()) === 'normal');
+// 거의 수비하지 않고 20배속으로 돌리므로, 확인이 끝나기 전에 본진이 부서져 경기가 끝나지 않게 한다
+await page.evaluate(() => { for (const b of (globalThis as unknown as { __dr: { state: { buildings: { kind: string; hp: number; maxHp: number }[] } } }).__dr.state.buildings) if (b.kind === 'king') b.hp = b.maxHp = 1e6; });
 await shot('1-start');
 const objStart = await objCount();
 check('start', objStart > 0, `objects ${objStart}`);
@@ -160,7 +162,14 @@ check('turret snaps to the tile grid', !!tur, `${JSON.stringify((await st()).tur
 await setSpeed(20);
 
 // 5. 패스 창이 열리고 엘릭서 ≥ 3 → 1배속으로 낮춰 조준
-const open = await waitFor(async () => { const s = await st(); return s.win !== null && s.elixir >= 3 && !s.over; }, 20000, 50);
+// 20배속에서는 기회가 0.5초뿐이라, 열리는 순간 페이지 안에서 바로 1배속으로 낮춘다
+const open = await page.waitForFunction(() => {
+  const c = (globalThis as unknown as { __dr: Dr }).__dr, s = c.state, win = s.pass[0].windowTicks;
+  if (win === null || win < 120 || s.elixir[0] < 3 || s.over) return false; // 남은 기회가 6초 이상일 때
+  c.speed = 1;
+  return true;
+}, null, { timeout: 20000 }).then(() => true, () => false);
+await page.waitForTimeout(100); // 버튼 글자 갱신
 check('pass window open', !!open);
 check('pass button says throw', (await page.textContent('#cards .pass .nm')) === '던져!');
 await shot('1f-pass-ready'); // 패스 버튼·QB 고리 강조
@@ -184,9 +193,31 @@ const thrown = (await thrownBy0()) > before;
 check('thrown event (side 0)', thrown);
 await setSpeed(20);
 
+// 남은 시간 알림: 30초에 안내, 10초부터 큰 숫자가 초마다 바뀐다
+const leftTo = (sec: number) => page.evaluate(n => { const s = (globalThis as unknown as { __dr: { state: { tick: number; durationTicks: number } } }).__dr.state; s.tick = s.durationTicks - n * 20; }, sec);
+const countText = (): Promise<string> => page.evaluate(() => { const e = document.getElementById('count')!; return e.hidden ? '' : e.innerText; });
+await setSpeed(1);
+await leftTo(30.3);
+const notice = await waitFor(async () => { const t = await countText(); return /30초/.test(t) && t; }, 3000, 30);
+await page.waitForTimeout(500);
+await shot('3b-final30');
+await leftTo(10.2);
+const ten = await waitFor(async () => (await countText()).trim() === '10', 2000, 20);
+await page.waitForTimeout(300);
+await shot('3c-count10');
+const nine = await waitFor(async () => (await countText()).trim() === '9', 2500, 20);
+await leftTo(3.2);
+await waitFor(async () => (await countText()).trim() === '3', 2000, 20);
+await page.waitForTimeout(300);
+await shot('3d-count3');
+const mid3 = await page.evaluate(() => { const q = (sel: string) => document.querySelector(sel)!.getBoundingClientRect(), a = q('#count b'), f = q('#game canvas'); return { dx: a.x + a.width / 2 - f.x - f.width / 2, dy: a.y + a.height / 2 - f.y - f.height / 2, tall: a.height / f.height }; });
+check('countdown sits in the middle of the field and stays small', Math.abs(mid3.dx) < 4 && Math.abs(mid3.dy) < 4 && mid3.tall < 0.25, JSON.stringify(mid3));
+check('30s notice and a big 10s countdown', !!notice && /2배/.test(notice) && !!ten && !!nine, JSON.stringify({ notice, ten, nine }));
+await setSpeed(20);
+
 // 6. 경기 종료 대기
 const endShown = await waitFor(async () => (await page.locator('#end:not([hidden])').count()) > 0, 30000, 250);
-check('end screen shown', !!endShown);
+check('end screen shown', !!endShown && (await countText()) === '');
 const objEnd = await objCount();
 await page.waitForTimeout(300);
 await shot('4-end');
@@ -247,7 +278,9 @@ await fillElixir();
 await page.keyboard.press('1');
 await clickField(220, 500);
 const catcher = await waitFor(async () => (await st()).units.find(u => u.side === 0) ?? null, 3000, 50);
-const baseZoom = await zoomNow(); // 화면 배율(view.ts)
+/** 지금 화면 배율(view.ts). 느린 컴퓨터에서는 게임이 도중에 낮출 수 있어 그때그때 읽는다. */
+const resNow = () => page.evaluate(() => (globalThis as unknown as { __game: { scale: { width: number } } }).__game.scale.width / 440);
+const baseZoom = await zoomNow();
 const punched = await page.evaluate(id => {
   const w = globalThis as unknown as { __dr: { listeners: ((e: unknown) => void)[] }; __game: { scene: { scenes: { cameras: { main: { zoom: number } } }[] } } };
   for (const fn of w.__dr.listeners) fn({ type: 'caught', side: 0, unitId: id, catcherSide: 0, yards: 50, pts: 30, intercepted: false, bounces: 0, dive: false });
@@ -255,14 +288,15 @@ const punched = await page.evaluate(id => {
 }, catcher?.id ?? -1);
 await page.waitForTimeout(120);
 await shot('6-catch');
-check('catch zooms in and settles back', punched > baseZoom && !!(await waitFor(async () => (await zoomNow()) === baseZoom, 3000)), `zoom ${baseZoom} → ${punched}`);
+check('catch zooms in and settles back', punched > baseZoom && !!(await waitFor(async () => Math.abs((await zoomNow()) - (await resNow())) < 0.01, 3000)), `zoom ${baseZoom} → ${punched}`);
 
 // 11. 실제 다이빙: 잡는 범위 바로 밖에 떨어지는 공으로 몸을 날려 받고, 받은 뒤에도 경기 속도 그대로 계속 달린다
 const dive = await page.evaluate(() => new Promise<{ dived: boolean; caught: boolean; moved: number; ms: number }>(done => {
   type U = { id: number; x: number; y: number; hp: number; side: number; card: string; route: unknown[]; cdTicks: number };
-  const c = (globalThis as unknown as { __dr: { state: { units: U[]; buildings: { rangePx: number }[]; balls: unknown[]; nextId: number }; on(fn: (e: { type: string; unitId?: number; dive?: boolean }) => void): void } }).__dr, s = c.state;
+  const c = (globalThis as unknown as { __dr: { state: { units: U[]; buildings: { rangePx: number }[]; balls: unknown[]; nextId: number; elixir: number[] }; on(fn: (e: { type: string; unitId?: number; dive?: boolean }) => void): void } }).__dr, s = c.state;
   s.units = s.units.filter(u => u.side === 0).slice(0, 1);
   for (const b of s.buildings) b.rangePx = 1; // 맞아 죽지 않게
+  s.elixir[1] = 0; // 그 사이 AI가 선수를 놓아 공을 가로채지 않게
   const u = s.units[0];
   Object.assign(u, { card: 'receiver', mode: 'atk', x: 200, y: 420, route: [{ x: 200, y: 200 }], hp: 1e6, maxHp: 1e6 });
   s.balls = [{ id: s.nextId++, side: 0, x0: 220, y0: 690, x1: 245, y1: 370, t: 0, T: 16, bounce: 0, qbY: 690 }];
@@ -286,7 +320,9 @@ await shot('7-touchdown');
 const through = await page.evaluate(() => { const r = document.querySelector('#game canvas')!.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.tagName; });
 await page.waitForTimeout(900);
 const tdStill = await tdUp();
-check('touchdown show stays up over two seconds, lets input through, then clears', tdShown && tdStill && through === 'CANVAS' && /\+\d+/.test(tdText) && !!(await waitFor(async () => !(await tdUp()) && (await zoomNow()) === baseZoom, 4000)), JSON.stringify({ tdShown, tdStill, through, tdText }));
+check('touchdown show stays up over two seconds, lets input through, then clears', tdShown && tdStill && through === 'CANVAS' && /\+\d+/.test(tdText) && !!(await waitFor(async () => !(await tdUp()) && Math.abs((await zoomNow()) - (await resNow())) < 0.01, 4000)), JSON.stringify({ tdShown, tdStill, through, tdText }));
+
+console.log(`배율 처음 ${baseZoom}, 지금 ${await resNow()}, 카메라 ${await zoomNow()}`);
 
 // 13. 느린 회선(휴대폰): 그림을 받는 동안 경기장이 보이고, 난이도를 미리 골라도 다 받은 뒤에 시작한다
 const slow = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });

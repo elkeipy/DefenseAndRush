@@ -40,7 +40,7 @@ body {
 .band.open i { background: var(--red); }
 .band.open span { font-size: 11px; font-weight: 800; color: #fff; }
 .band span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; }
-#game { flex: 1; min-height: 0; position: relative; }
+#game { flex: 1; min-height: 0; position: relative; container-type: size; } /* 안쪽 글자 크기(cq 단위)의 기준 */
 #game canvas { display: block; touch-action: none; }
 #bottom { padding: 6px 10px calc(12px + env(safe-area-inset-bottom)); }
 #elixir { position: relative; height: 20px; background: var(--deep); border: 2.5px solid var(--ink); border-radius: 10px; overflow: hidden; }
@@ -103,14 +103,33 @@ body {
 #end .load span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; }
 #end button.sub { background: #6b5b3e; }
 #mute { position: relative; z-index: 11; border: 0; background: none; font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+#time.hurry { color: #ff6a5c; }
+/* 남은 시간: 30초 안내와 10초 카운트다운(clock.ts). 경기를 가리지 않게 작고 반투명하게, 글꼴 폭과 상관없이 정가운데에 */
+#count { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; }
+#count[hidden] { display: none; }
+#count b { white-space: nowrap; font: 900 1em/1 var(--comic); -webkit-text-stroke: 0.14em var(--ink); paint-order: stroke fill; }
+#count.num { font-size: 22cqmin; }
+#count.num b { color: var(--gold); opacity: 0.35; animation: count-pop 1s ease-out both; }
+#count.last { font-size: 28cqmin; }
+#count.last b { color: #ff4a3d; }
+@keyframes count-pop { from { opacity: 0; transform: scale(1.5); } 18% { opacity: 0.65; transform: scale(1); } 45% { opacity: 0.6; } to { opacity: 0.3; transform: scale(0.95); } }
+#count.notice { font-size: 7cqmin; opacity: 0.65; animation: count-notice 2.6s ease-out both; }
+#count.notice b { color: var(--gold); }
+#count.notice small { white-space: nowrap; margin-top: 0.7em; font: 900 0.52em/1 var(--comic); background: var(--red); border: 2px solid var(--ink); border-radius: 8px; padding: 0.4em 0.7em; }
+@keyframes count-notice { from { opacity: 0; transform: scale(1.5); } 9% { opacity: 0.7; transform: none; } 85% { opacity: 0.65; transform: none; } to { opacity: 0; } }
+#td:not([hidden]) ~ #count { justify-content: flex-start; padding-top: 5cqh; } /* 터치다운 글자와 겹치지 않게 위로 비킨다 */
+
 /* 터치다운 연출. 전체 시간은 touchdown.ts의 SHOW_MS와 맞춘다 */
 #td { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; container-type: inline-size; --t: 3s; animation: td-show var(--t) linear both; background: radial-gradient(circle at 50% 42%, #0000 0, #000a 75%); }
 #td[hidden] { display: none; }
 #td.foe { --t: 1.8s; }
 @keyframes td-show { 0% { opacity: 0; } 4%, 86% { opacity: 1; } 100% { opacity: 0; } }
-#td .rays { position: absolute; left: 50%; top: 42%; width: 240cqw; height: 240cqw; margin: -120cqw; background: repeating-conic-gradient(var(--gold) 0 10deg, var(--red) 10deg 20deg); -webkit-mask: radial-gradient(circle, #000 20%, #0000 36%); mask: radial-gradient(circle, #000 20%, #0000 36%); animation: td-rays 3s ease-out both; }
-#td.foe .rays { display: none; }
-@keyframes td-rays { from { transform: scale(0.2) rotate(0); } 15% { transform: scale(1) rotate(12deg); } 40% { opacity: 1; } 58%, to { opacity: 0.3; } to { transform: scale(1.1) rotate(60deg); } }
+#td .burst { position: absolute; left: 50%; top: 46%; width: 128cqw; transform: translate(-50%, -50%); overflow: visible; animation: td-burst 3s ease-out both; }
+#td .burst .edge { fill: var(--gold); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+#td .burst .fill { fill: var(--blue); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+#td .burst circle { fill: #6fb0ff; }
+#td.foe .burst { display: none; }
+@keyframes td-burst { from { transform: translate(-50%, -50%) scale(0.1) rotate(-14deg); } 9% { transform: translate(-50%, -50%) scale(1.12); } 14% { transform: translate(-50%, -50%); } 45% { opacity: 1; } 62%, to { opacity: 0.4; } to { transform: translate(-50%, -50%) scale(1.04); } }
 #td .flash { position: absolute; inset: 0; background: #fff; animation: td-flash 0.45s ease-out both; }
 #td.foe .flash { background: var(--red); }
 @keyframes td-flash { from { opacity: 0.75; } to { opacity: 0; } }
@@ -126,6 +145,6 @@ body {
 #td.foe .pts { font-size: 11cqw; animation-delay: 0.3s; }
 @keyframes td-pts { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  #td .rays, #td .word b, #td .pts { animation: none; }
+  #td .burst, #td .word b, #td .pts, #count, #count.num b { animation: none; }
   #td .flash { display: none; }
 }

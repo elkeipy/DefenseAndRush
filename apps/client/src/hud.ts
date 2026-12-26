@@ -31,6 +31,9 @@ export const DENY_TEXT: Record<DenyReason, string> = {
 const limitText = (data: GameData, k: CardKey): string =>
   k === 'turret' ? `방어탑은 동시에 ${deployLimit(data, k)}개까지입니다` : `선수는 합쳐서 동시에 ${deployLimit(data, k)}명까지입니다`;
 
+/** 지금 실행 중인 버전(vite.config.ts가 채운다). 깃 페이지에 새 버전이 올라갔는지 눈으로 확인하는 용도. */
+const BUILD: string = import.meta.env.VITE_BUILD;
+
 const LEVEL_NAME: Record<AiLevel, string> = { normal: '보통', hard: '어려움' };
 
 const CARD_KEYS: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
@@ -280,6 +283,7 @@ function menuHtml(): string {
   <button data-level="normal">${LEVEL_NAME.normal}</button>
   <button data-level="hard" class="hard">${LEVEL_NAME.hard}</button>
   <div class="load"><i></i><span></span></div>
+  <p class="ver">${BUILD}</p>
 </div>`;
 }
 
@@ -292,7 +296,7 @@ function endHtml(sum: MatchSummary, balanceVersion: string, level: AiLevel): str
   <p class="why">${why} · ${sum.score[0]} : ${sum.score[1]} · 난이도 ${LEVEL_NAME[level]}</p>
   <p class="pass">시도 ${ps.thrown} · 캐치 ${ps.caught} · 가로채기 당함 ${ps.intercepted} · 실패 ${ps.failed}</p>
   <p class="src">패스 ${src.pass} · 전진 ${src.run} · 터치다운 ${src.td} · 방어탑 ${src.tower}</p>
-  <p class="ver">${balanceVersion}</p>
+  <p class="ver">${BUILD} · 밸런스 ${balanceVersion}</p>
   <button data-action="restart">다시 하기</button>
   <button data-action="menu" class="sub">난이도 바꾸기</button>
 </div>`;

@@ -76,6 +76,7 @@ await page.waitForTimeout(500); // 그림 로딩·씬 생성 대기
 // 난이도 선택 화면: 고를 때까지 경기가 멈춰 있다
 const levelNow = () => page.evaluate(() => (globalThis as unknown as { __dr: { ai: { level: string } } }).__dr.ai.level);
 check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 2 && (await st()).tick === 0);
+check('menu shows the running version', /버전 \d+/.test((await page.textContent('#end .ver')) ?? ''));
 await shot('0-menu');
 await page.click('button[data-level=normal]');
 await page.waitForTimeout(100);

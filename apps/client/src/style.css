@@ -89,7 +89,7 @@ body {
 #end .card { background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: 16px; box-shadow: 0 8px 0 var(--ink); padding: 22px 26px 26px; text-align: center; min-width: 260px; }
 #end h2 { margin: 0 0 6px; font-size: 28px; font-style: italic; color: var(--gold); -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; }
 #end p { margin: 6px 0; }
-#end .ver { color: #7a6a4a; font-size: 11px; }
+#end .ver { margin: 14px 0 0; color: #5c4d30; font-size: 13px; }
 #end button {
   appearance: none; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); background: var(--blue); color: #fff; font: inherit; font-weight: 900;
   padding: 10px 22px; border-radius: 12px; margin-top: 10px;

@@ -90,6 +90,33 @@ describe('combat', () => {
     expect(hp - e.hp).toBe(55);
   });
 
+  test('units that meet always fight: no stall at the edge of the attack range', () => {
+    // 재현: 사거리 끝에 멈춘 거리가 소수 오차로 26.000000000000004가 되면 때리지도 다가가지도 못했다
+    const cards = ['guard', 'receiver', 'lineman'] as const;
+    const stalled: string[] = [];
+    for (const a of cards) for (const b of cards) for (let i = 0; i < 40; i++) {
+      const s = newMatch();
+      s.buildings = s.buildings.filter(x => x.kind === 'king');
+      const x = 60 + (i * 37.137) % 320, dx = (i * 13.77) % 60 - 30, dy = 30 + (i * 7.31) % 30;
+      const pair = [unit(spawnUnit(s, data, 0, a, x, 360 + dy / 2)), unit(spawnUnit(s, data, 1, b, x + dx, 360 - dy / 2))];
+      for (const u of pair) { u.mode = 'atk'; u.hp = 1e6; }
+      const ev = stepN(s, 5 * hz);
+      for (const u of pair) if (!ev.some(e => e.type === 'hit' && e.fromId === u.id)) stalled.push(`${a}/${b}#${i} ${u.card}`);
+    }
+    expect(stalled).toEqual([]);
+  });
+
+  test('an attacker that reaches a building always hits it', () => {
+    const stalled: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const s = newMatch();
+      const u = unit(spawnUnit(s, data, 0, 'lineman', 40 + (i * 37.137) % 360, 200));
+      u.hp = 1e6;
+      if (!stepN(s, 15 * hz).some(e => e.type === 'hit' && e.fromId === u.id)) stalled.push(i);
+    }
+    expect(stalled).toEqual([]);
+  });
+
   test('king shoots the nearest enemy unit in range once per second', () => {
     const s = newMatch();
     s.buildings = s.buildings.filter(b => !(b.side === 0 && b.kind === 'tower'));

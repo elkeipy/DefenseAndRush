@@ -4,6 +4,8 @@ import { addScore } from './scoring.ts';
 import type { Building, MatchState, SimEvent, Unit } from './types.ts';
 
 type Target = Unit | Building;
+/** 사거리 끝에 딱 멈추면 거리가 소수 오차로 사거리보다 아주 조금 클 수 있다. 이만큼은 닿은 것으로 본다. */
+const REACH_EPS = 1e-6; // 수치 아님: 소수 오차 허용치
 const isBuilding = (t: Target): t is Building => 'kind' in t;
 
 export function hit(s: MatchState, data: GameData, attacker: Target, target: Target, dmg: number, events: SimEvent[]): void {
@@ -86,7 +88,7 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     if (!target) { moveToward(u, g.to, step); continue; }
     const bld = isBuilding(target);
     const d = dist(u, target);
-    if (d > reach) {
+    if (d > reach + REACH_EPS) {
       moveToward(u, target, Math.min(step, d - reach));
     } else if (u.cdTicks <= 0) {
       hit(s, data, u, target, c.dmg * (bld ? c.buildingDmgMult : 1), events);

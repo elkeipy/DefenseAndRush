@@ -99,6 +99,21 @@ const sounds = await page.evaluate(() => {
 check('sounds loaded', !!(await waitFor(() => page.evaluate(n => (globalThis as unknown as SndWin).__game.cache.audio.getKeys().length === n, SOUND_FILES.length), 5000)) || sounds === SOUND_FILES.length, `${sounds}/${SOUND_FILES.length}`);
 const playedCount = () => page.evaluate(() => (globalThis as unknown as SndWin).__snd.length);
 
+// 1b. 카드를 여러 번 눌러도 선택이 유지되고, 다른 카드를 누르면 옮겨 간다(버튼·단축키)
+const selNow = () => page.evaluate(async () => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return [...document.querySelectorAll<HTMLElement>('#cards .sel')].map(b => b.dataset.card ?? b.dataset.action).join(); });
+await waitElixir(3);
+await setSpeed(1);
+await page.click('button[data-card=guard]'); await page.click('button[data-card=guard]');
+const sel2 = await selNow();
+await page.click('button[data-card=guard]'); await page.keyboard.press('1');
+const sel4 = await selNow();
+await page.click('button[data-card=receiver]'); await page.keyboard.press('2');
+const selMoved = await selNow();
+await page.keyboard.press('Escape');
+const selNone = await selNow();
+check('pressing a card again keeps it selected; another card moves the selection', sel2 === 'guard' && sel4 === 'guard' && selMoved === 'receiver' && selNone === '', JSON.stringify({ sel2, sel4, selMoved, selNone }));
+await setSpeed(20);
+
 // 2. guard 배치
 await waitElixir(3);
 await page.click('button[data-card=guard]');
@@ -177,7 +192,9 @@ await setSpeed(1);
 const before = await thrownBy0();
 {
   // 5키로 패스 모드 → 필드를 눌러 위쪽으로 끌어냄: 방향만 정하고 파워는 누른 시간이 결정
-  await page.keyboard.press('5');
+  await page.keyboard.press('5'); await page.click('button[data-action=pass]'); await page.keyboard.press('5');
+  const passSel = await selNow();
+  check('pressing pass again keeps pass mode on', passSel === 'pass', passSel);
   const down = await toScreen(220, 600);
   const up = await toScreen(220, 200);
   await page.mouse.move(down.x, down.y);

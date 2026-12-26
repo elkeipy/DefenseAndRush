@@ -111,13 +111,13 @@ export class Hud {
     this.passBtn.title = `패스 모드 (단축키 ${PASS_KEY})`;
     this.passBtn.innerHTML = `<i class="fill"></i><span class="key">${PASS_KEY}</span><span class="nm">패스</span><span class="cost">${data.pass.cost}</span>`;
     this.passBtn.insertBefore(iconSpan(CARD_ICON.pass, '🏈'), this.passBtn.querySelector('.nm')).insertAdjacentHTML('beforeend', '<b class="secs"></b>');
-    this.passBtn.addEventListener('click', () => { this.togglePass(); this.passBtn.blur(); });
+    this.passBtn.addEventListener('click', () => { this.startPass(); this.passBtn.blur(); });
     this.cardBar.appendChild(this.passBtn);
-    // 단축키: 1~4 = 카드 선택(같은 키 다시 누르면 해제), Esc = 선택·조준 취소
+    // 단축키: 1~4 = 카드 선택, 5 = 패스, Esc = 선택·조준 취소
     window.addEventListener('keydown', e => {
       if (this.c.paused || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { this.selected = null; this.aim = null; this.passMode = false; return; }
-      if (e.key === PASS_KEY) { this.togglePass(); return; }
+      if (e.key === PASS_KEY) { this.startPass(); return; }
       const i = Number(e.key) - 1;
       const k = CARD_KEYS[i];
       if (!Number.isInteger(i) || !k) return;
@@ -142,18 +142,18 @@ export class Hud {
     });
   }
 
-  /** 카드 선택 토글 (버튼 클릭·단축키 공용) */
+  /** 카드 선택 (버튼 클릭·단축키 공용). 급하게 여러 번 눌러도 풀리지 않는다: 필드에 놓거나 다른 카드·패스를 고르거나 Esc를 눌러야 바뀐다. */
   private select(k: CardKey): void {
-    if (this.c.state.over || this.c.paused) return;
+    if (this.c.state.over || this.c.paused || this.selected === k) return;
     this.sfx.play('tap');
-    this.selected = this.selected === k ? null : k;
+    this.selected = k;
     this.aim = null;
     this.passMode = false;
   }
 
-  /** 패스 모드 토글. 던질 수 없으면 켜지 않고 이유를 알려 준다. */
-  togglePass(): void {
-    if (this.passMode) { this.passMode = false; this.aim = null; return; }
+  /** 패스 모드 켜기. 다시 눌러도 켜진 채로 둔다. 던질 수 없으면 켜지 않고 이유를 알려 준다. */
+  startPass(): void {
+    if (this.passMode) return;
     const why = passBlock(this.c.state, this.c.data);
     if (why !== null) { this.toast(this.passBlockText(why)); return; }
     this.passMode = true;

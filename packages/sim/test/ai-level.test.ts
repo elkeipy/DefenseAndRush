@@ -73,7 +73,7 @@ describe('hard AI', () => {
   });
   test('expert steals: a receiver lands on the spot after the reaction time; hard never does', () => {
     const y1 = 200, run = (level: 'hard' | 'expert', patch: object): { tick: number; x: number; y: number }[] => {
-      const d = applyOverride(data, { ai: { [level]: { deployChance: 0, ...patch } } });
+      const d = applyOverride(data, { ai: { [level]: { deployChance: 0, pushElixir: 0, ...patch } } });
       const s = fresh(); s.elixir = [10, 10];
       s.balls = [{ id: 99, side: 0, x0: 220, y0: 706, x1: 130, y1, t: 0, T: 40, bounce: 0, qbY: 706 }];
       const ai = createAi(1, 7, level), got: { tick: number; x: number; y: number }[] = [];
@@ -85,7 +85,7 @@ describe('hard AI', () => {
     expect(run('hard', {})).toEqual([]);
   });
   test('expert leaves a pass alone when it lands outside its half, or when it cannot pay', () => {
-    const d = applyOverride(data, { ai: { expert: { deployChance: 0, interceptChance: 1 } } });
+    const d = applyOverride(data, { ai: { expert: { deployChance: 0, pushElixir: 0, interceptChance: 1 } } });
     for (const [y1, elixir] of [[600, 10], [200, data.cards.receiver.cost - 1]] as const) {
       const s = fresh(); s.elixir = [10, elixir];
       s.balls = [{ id: 99, side: 0, x0: 220, y0: 706, x1: 130, y1, t: 0, T: 40, bounce: 0, qbY: 706 }];
@@ -110,7 +110,7 @@ describe('hard AI', () => {
   });
   test('each level reads its own numbers', () => {
     const s = fresh(); s.elixir = [10, 10];
-    expect(deploys(s, 600, applyOverride(data, { ai: { hard: { deployChance: 0 } } }))).toEqual([]);
+    expect(deploys(s, 600, applyOverride(data, { ai: { hard: { deployChance: 0, pushElixir: 0 } } }))).toEqual([]);
     expect(deploys(s, 600, applyOverride(data, { ai: { normal: { deployChance: 0 } } })).length).toBeGreaterThan(0);
   });
 });

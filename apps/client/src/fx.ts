@@ -118,7 +118,7 @@ export class Fx {
       const p = this.unitPos(c, ev.unitId);
       if (!p) return;
       this.ballPop(p, ev.side);
-      this.text(p, ev.runPts > 0 ? `TACKLE +${ev.runPts}` : 'TACKLE', ev.side);
+      this.text(p, ev.pts > 0 ? `TACKLE +${ev.pts}` : 'TACKLE', ev.by ?? ev.side); // 쓰러뜨린 편의 색과 점수
     } else if (ev.type === 'touchdown') {
       const f = c.data.field, mine = ev.side === 0;
       this.sprites.cheer(ev.side, ev.unitId, this.scene.time.now);

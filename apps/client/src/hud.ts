@@ -371,7 +371,7 @@ function endHtml(sum: MatchSummary, balanceVersion: string, level: AiLevel): str
   <h2>${title}</h2>
   <p class="why">${why} · ${sum.score[0]} : ${sum.score[1]} · 난이도 ${LEVEL_NAME[level]}</p>
   <p class="pass">시도 ${ps.thrown} · 캐치 ${ps.caught} · 가로채기 당함 ${ps.intercepted} · 실패 ${ps.failed}</p>
-  <p class="src">패스 ${src.pass} · 전진 ${src.run} · 터치다운 ${src.td} · 방어탑 ${src.tower}</p>
+  <p class="src">패스 ${src.pass} · 전진 ${src.run} · 터치다운 ${src.td} · 타워 ${src.tower} · 태클 ${src.tackle}</p>
   <p class="ver">${BUILD} · 밸런스 ${balanceVersion}</p>
   <button data-action="restart">다시 하기</button>
   <button data-action="menu" class="sub">선수·난이도 바꾸기</button>

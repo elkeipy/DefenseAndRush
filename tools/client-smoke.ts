@@ -69,8 +69,8 @@ type DeckWin = { __dr: Dr & { decks: Record<string, string>[]; state: { decks: R
 const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d, 'qb'].map(c => `ch_${c}_${side}`)).sort().join();
 const plain = new URL(url).origin + new URL(url).pathname;
 
-// 13~18은 다른 페이지를 쓰므로 함께 돌린다
-const others = Promise.all([slowLine(), phoneDeck(), hawkRun(), acroRoll(), changeWhileLoading(), brokenSheet()]).then(() => null, (e: Error) => e);
+// 13~19는 다른 페이지를 쓰므로 함께 돌린다
+const others = Promise.all([slowLine(), phoneDeck(), hawkRun(), acroRoll(), changeWhileLoading(), brokenSheet(), tackle()]).then(() => null, (e: Error) => e);
 
 await page.goto(url);
 await page.waitForSelector('#game canvas');
@@ -259,6 +259,7 @@ const objEnd = await objCount();
 await page.waitForTimeout(300);
 await shot('4-end');
 const s = await st();
+check('end screen lists tower and tackle points', /타워 \d+ · 태클 \d+/.test((await page.textContent('#end')) ?? ''));
 check('balanceVersion', typeof s.ver === 'string' && s.ver.length > 0 && ((await page.textContent('#end')) ?? '').includes(s.ver), s.ver);
 
 // 7. 다시 하기
@@ -513,6 +514,32 @@ async function brokenSheet(): Promise<void> {
   await p.click('button[data-level=normal]');
   const ok = await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: 10000 }).then(() => true, () => false);
   check('a broken sheet does not keep the match from starting', ok, (await p.textContent('#end .load').catch(() => '')) ?? '');
+  await p.close();
+}
+
+// 19. 태클: 수비수는 더 가까운 적을 두고 공 든 상대에게 가서 쓰러뜨리고, 우리 편 점수가 5점 오른다
+async function tackle(): Promise<void> {
+  const p = await matchPage('guard');
+  await p.keyboard.press('1');
+  const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
+  await p.mouse.click(box.x + 220 * k, box.y + 480 * k);
+  await p.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.units.some(u => u.side === 0));
+  await p.evaluate(() => {
+    type U = Record<string, unknown> & { id: number; side: number };
+    const w = globalThis as unknown as { __dr: { state: { units: U[]; buildings: { rangePx: number }[]; nextId: number }; on(fn: (e: { type: string; by?: number; pts?: number }) => void): void }; __tk: { by?: number; pts?: number } | null };
+    const s = w.__dr.state, g = s.units.find(u => u.side === 0)!;
+    for (const b of s.buildings) b.rangePx = 1;
+    const foe = (card: string, x: number, more: object): U => ({ ...structuredClone(g), id: s.nextId++, side: 1, card, x, y: 480, postX: x, postY: 480, mode: 'def', hp: 1e6, maxHp: 1e6, ...more });
+    s.units = [g, foe('lineman', 180, {}), foe('receiver', 240, { y: 400, carrier: true, hp: 1, maxHp: 170 })];
+    w.__tk = null;
+    w.__dr.on(e => { if (e.type === 'tackled') w.__tk = { by: e.by, pts: e.pts }; });
+  });
+  type W = { __tk: { by?: number; pts?: number } | null; __dr: { state: { scoreLog: { side: number; source: string; pts: number }[] } } };
+  await p.waitForFunction(() => (globalThis as unknown as W).__tk, null, { timeout: 5000 }).catch(() => {});
+  await p.waitForTimeout(150);
+  await p.screenshot({ path: join(out, '19-tackle.png') });
+  const r = await p.evaluate(() => { const w = globalThis as unknown as W; return { tk: w.__tk, log: w.__dr.state.scoreLog.filter(e => e.source === 'tackle') }; });
+  check('a guard goes for the ball carrier and the tackle pays its side', r.tk?.by === 0 && r.tk.pts === gameData.scoring.tackle && r.log.length === 1 && r.log[0].side === 0, JSON.stringify(r));
   await p.close();
 }
 

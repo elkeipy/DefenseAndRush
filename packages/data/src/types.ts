@@ -26,6 +26,8 @@ export interface UnitCard {
   hp: number; speed: number; dmg: number; rateSec: number; rangePx: number;
   /** 상대 선수를 알아채는 거리 (0 = 선수를 무시하고 건물만 노린다) */
   aggroPx: number;
+  /** 알아채는 거리 안에 공을 든 상대가 있으면 더 가까운 상대보다 먼저 노린다 */
+  carrierFirst: boolean;
   leashPx: number; carrySpeedMult: number; startMode: StartMode; r: number;
   catchPx: number; catchRank: number; buildingDmgMult: number;
   /** 같은 계열의 선수를 때릴 때 피해 배율 */
@@ -65,6 +67,8 @@ export interface PassData {
 
 export interface Scoring {
   passPtsPerYard: number; runPtsPerYard: number; touchdown: number; tower: number;
+  /** 공을 든 상대를 쓰러뜨린 편이 받는 점수 */
+  tackle: number;
   longPassYards: number; longPassMult: number; finalSec: number; finalMult: number; comebackCheckSec: number;
 }
 
@@ -105,6 +109,14 @@ export interface AiData {
   interceptChance: number;
   /** 상대가 던진 뒤 가로채러 나서기까지 걸리는 시간(사람의 반응 시간) */
   interceptReactSec: number;
+  /** 묶음 공격(라인 계열을 앞세우고 뒤를 받친다)을 준비하기까지의 시간 범위 */
+  pushEverySec: Range;
+  /** 준비가 되면 엘릭서를 이만큼 모아 시작한다. 모으는 동안 위협이나 패스가 없으면 다른 카드를 내지 않는다 (0 = 묶음 공격 없음) */
+  pushElixir: number;
+  /** 앞장선 선수 뒤로 차례로 내보낼 계열 자리 */
+  pushFollow: CardKey[];
+  /** 뒤따르는 선수가 앞장선 선수보다 이만큼 늦게 건물에 닿게 맞춘다 */
+  pushLagSec: number;
 }
 export type AiLevel = 'normal' | 'hard' | 'expert';
 

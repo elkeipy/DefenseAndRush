@@ -76,7 +76,7 @@ describe('combat', () => {
     expect(g.y).toBeLessThan(500);
   });
 
-  test('lineman hits buildings for 110 and units for 55', () => {
+  test('lineman hits buildings for 110 and units for 27.5', () => {
     const s = newMatch();
     const tw = s.buildings.find(b => b.side === 1 && b.kind === 'tower')!;
     spawnUnit(s, data, 0, 'lineman', tw.x, tw.y + tw.r + 20);
@@ -87,7 +87,7 @@ describe('combat', () => {
     spawnUnit(s2, data, 0, 'lineman', 220, 520);
     const hp = e.hp;
     stepN(s2, 1);
-    expect(hp - e.hp).toBe(55);
+    expect(hp - e.hp).toBe(27.5);
   });
 
   test('units that meet always fight: no stall at the edge of the attack range', () => {
@@ -153,14 +153,14 @@ describe('combat', () => {
     expect(t.hp).toBeCloseTo(data.cards.turret.hp - 9, 5);
   });
 
-  test('destroying a fixed tower gives +15 even in the final 30s; card turret gives 0', () => {
+  test('destroying a fixed tower gives +30 even in the final 30s; card turret gives 0', () => {
     const s = newMatch();
     s.tick = s.durationTicks - 10 * hz;
     const tw = s.buildings.find(b => b.side === 1 && b.kind === 'tower')!;
     tw.hp = 1;
     spawnUnit(s, data, 0, 'lineman', tw.x, tw.y + tw.r + 20);
     const ev = stepN(s, 2);
-    expect(s.score[0]).toBe(15);
+    expect(s.score[0]).toBe(30);
     expect(s.scoreLog.map(l => l.source)).toEqual(['tower']);
     expect(ev.filter(x => x.type === 'destroyed')).toEqual([{ type: 'destroyed', side: 1, kind: 'tower', by: 0 }]);
 

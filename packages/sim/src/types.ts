@@ -6,7 +6,7 @@ export type Input =
   | { type: 'deploy'; side: Side; card: CardKey; x: number; y: number; path?: { x: number; y: number }[] }
   | { type: 'switch'; side: Side; unitId: number }
   | { type: 'throw'; side: Side; angle: number; power: number };
-export type ScoreSource = 'pass' | 'run' | 'td' | 'tower';
+export type ScoreSource = 'pass' | 'run' | 'td' | 'tower' | 'tackle';
 
 export interface Unit {
   id: number; side: Side; card: CardKey; x: number; y: number; hp: number; maxHp: number;
@@ -57,7 +57,7 @@ export type SimEvent =
   | { type: 'passFailed'; side: Side; why: 'stopped' | 'out' }
   | { type: 'score'; side: Side; pts: number; source: ScoreSource }
   | { type: 'touchdown'; side: Side; unitId: number }
-  | { type: 'tackled'; side: Side; unitId: number; runPts: number }
+  | { type: 'tackled'; side: Side; unitId: number; runPts: number; /** 쓰러뜨린 편과 그 편이 받은 점수 */ by: Side | null; pts: number }
   | { type: 'hit'; side: Side; fromId: number; toId: number; dmg: number }
   | { type: 'destroyed'; side: Side; kind: Building['kind']; by: Side | null }
   | { type: 'over'; winner: Side | null; reason: 'time' | 'king' };

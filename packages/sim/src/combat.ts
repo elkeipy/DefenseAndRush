@@ -55,7 +55,8 @@ export function followRoute(u: Unit, step: number): number {
 /** 경로가 없을 때 갈 곳: 추적할 상대(reach 앞에서 멈춤) 또는 지키던 자리. from에 서 있다고 보고 고른다. */
 function goal(s: MatchState, data: GameData, u: Unit, c: UnitCard, from: { x: number; y: number }): { to: { x: number; y: number }; reach: number; target: Target | null } | null {
   const enemies = s.units.filter(e => e.side !== u.side), post = { x: u.postX, y: u.postY };
-  const near = nearest(from, enemies, e => c.aggroPx > 0 && dist(from, e) <= c.aggroPx && (u.mode === 'atk' || dist(post, e) <= c.leashPx));
+  const seen = (e: Unit): boolean => c.aggroPx > 0 && dist(from, e) <= c.aggroPx && (u.mode === 'atk' || dist(post, e) <= c.leashPx);
+  const near = (c.carrierFirst ? nearest(from, enemies, e => e.carrier && seen(e)) : null) ?? nearest(from, enemies, seen);
   if (!near && u.mode === 'def') return dist(from, post) > data.field.postSlackPx ? { to: post, reach: 0, target: null } : null;
   const target = near ?? nearest<Target>(from, s.buildings.filter(b => b.side !== u.side), () => true);
   return target && { to: target, reach: c.rangePx + (isBuilding(target) ? target.r : 0), target };
@@ -135,9 +136,12 @@ export function stepBuildings(s: MatchState, data: GameData, events: SimEvent[])
   }
 }
 
-export function removeDead(s: MatchState, _data: GameData, events: SimEvent[]): void {
+export function removeDead(s: MatchState, data: GameData, events: SimEvent[]): void {
   for (const u of s.units) {
-    if (u.hp <= 0 && u.carrier) events.push({ type: 'tackled', side: u.side, unitId: u.id, runPts: u.runPts });
+    if (u.hp > 0 || !u.carrier) continue;
+    const by = u.killedBy ?? null;
+    const pts = by !== null && data.scoring.tackle > 0 ? addScore(s, data, by, data.scoring.tackle, 'tackle', events) : 0;
+    events.push({ type: 'tackled', side: u.side, unitId: u.id, runPts: u.runPts, by, pts });
   }
   s.units = s.units.filter(u => u.hp > 0);
   for (const b of s.buildings) {

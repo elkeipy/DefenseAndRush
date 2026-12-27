@@ -96,14 +96,14 @@ describe('catch', () => {
 });
 
 describe('tackle', () => {
-  it('a tackled (already removed) carrier pops the ball and shows TACKLE +N', () => {
+  it('a tackled (already removed) carrier pops the ball and shows TACKLE +N of the tackling side', () => {
     const { scene, sprites, fx } = setup([mk(1)]);
     // 실제 순서: 시뮬 틱이 유닛을 지우고 사건을 낸 뒤, 다음 프레임 sync가 그림을 지운다
     const c2 = ctl([]);
     const before = scene.images.length;
-    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 3 }, c2);
+    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 3, by: 1, pts: 5 }, c2);
     fx.onSync(sprites.sync(c2, MOTION.DROP_MS + 16));
-    expect(scene.texts.map(t => t.s)).toContain('TACKLE +3');
+    expect(scene.texts.map(t => t.s)).toContain('TACKLE +5');
     const ball = scene.images.slice(before).find(i => i.texture === undefined || (i as unknown as { texture: { key: string } }).texture.key === 'ball');
     expect(ball).toBeTruthy();
     expect(ball!.calls.some(c => c[0] === 'destroy')).toBe(true);
@@ -166,7 +166,7 @@ describe('robustness', () => {
     const { scene, fx, c } = setup([]);
     expect(() => {
       fx.onEvent(caught(5), c);
-      fx.onEvent({ type: 'tackled', side: 0, unitId: 77, runPts: 0 }, c);
+      fx.onEvent({ type: 'tackled', side: 0, unitId: 77, runPts: 0, by: 1, pts: 0 }, c);
       fx.onEvent({ type: 'hit', side: 0, fromId: 77, toId: 78, dmg: 1 }, c);
     }).not.toThrow();
     expect(scene.texts).toHaveLength(0);

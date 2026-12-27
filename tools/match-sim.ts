@@ -32,7 +32,7 @@ for (const side of [0, 1] as const) {
   }, { thrown: 0, caught: 0, intercepted: 0, failed: 0 });
   console.log(`패스 사이드${side}: 시도 ${p.thrown} (판당 ${(p.thrown / games).toFixed(1)}), 캐치 ${pct(p.caught, p.thrown)}, 가로채기 ${pct(p.intercepted, p.thrown)}, 실패 ${pct(p.failed, p.thrown)}`);
 }
-const tot: Record<ScoreSource, number> = { pass: 0, run: 0, td: 0, tower: 0 };
+const tot: Record<ScoreSource, number> = { pass: 0, run: 0, td: 0, tower: 0, tackle: 0 };
 for (const m of sums) for (const side of [0, 1] as const) for (const k of scoreSources) tot[k] += m.bySource[side][k];
 const all = scoreSources.reduce((a, k) => a + tot[k], 0);
 console.log(`점수원: ${scoreSources.map(k => `${k} ${pct(tot[k], all)}`).join(', ')}`);

@@ -11,10 +11,16 @@ import type { Input, MatchState, Side } from './types.ts';
 
 export interface AiState extends RngHolder { side: Side; level: AiLevel; thinkTicks: number; throwAtTicks: number | null;
   /** 지켜보는 상대 공: 가로채러 갈지와 나서기까지 남은 틱 */
-  watch: { ballId: number; go: boolean; wait: number } | null }
+  watch: { ballId: number; go: boolean; wait: number } | null;
+  /** 다음 묶음 공격을 준비하기까지 남은 틱 (null = 아직 정하지 않음) */
+  pushTicks: number | null;
+  /** 진행 중인 묶음 공격: 줄, 앞장선 카드와 유닛 번호(배치된 다음 틱에 정해진다), 다음에 보낼 pushFollow 순번 */
+  push: { x: number; card: CardKey; leadId: number | null; next: number } | null;
+  /** 방금 뒤따르게 놓은 수비 계열 카드. 배치되면 바로 공격으로 돌린다 */
+  toSwitch: CardKey | null }
 
 export function createAi(side: Side, seed: number, level: AiLevel = 'normal'): AiState {
-  return { rng: seed, side, level, thinkTicks: 0, throwAtTicks: null, watch: null };
+  return { rng: seed, side, level, thinkTicks: 0, throwAtTicks: null, watch: null, pushTicks: null, push: null, toSwitch: null };
 }
 
 const randomIn = (ai: AiState, r: Range): number => r[0] + random(ai) * (r[1] - r[0]);
@@ -83,6 +89,46 @@ function passSoon(ai: AiState, s: MatchState, data: GameData): boolean {
   return sec > 0 && (p.windowTicks !== null || p.needTicks - p.chargeTicks <= ticksOf(data, sec));
 }
 
+/** 내가 가장 최근에 놓은 이 카드의 유닛. */
+function newest(ai: AiState, s: MatchState, card: CardKey): MatchState['units'][number] | null {
+  let best: MatchState['units'][number] | null = null;
+  for (const u of s.units) if (u.side === ai.side && u.card === card && u.hp > 0 && (!best || u.id > best.id)) best = u;
+  return best;
+}
+
+/** 묶음 공격 한 걸음. null = 묶음 공격과 상관없이 평소대로, 'hold' = 이번 생각에는 아무것도 내지 않는다(모으거나 때를 기다림). */
+function pushStep(ai: AiState, s: MatchState, data: GameData, elixir: number, soon: boolean): Extract<Input, { type: 'deploy' }> | 'hold' | null {
+  const cfg = cfgOf(ai, data), side = ai.side;
+  if (cfg.pushElixir <= 0) return null;
+  const budget = elixir - (soon ? data.pass.cost : 0);
+  const place = (card: CardKey, x: number): Extract<Input, { type: 'deploy' }> => ({ type: 'deploy', side, card, x, y: worldY(data, side, randomIn(ai, cfg.attackDeployY)) });
+  if (ai.push) {
+    const lead = s.units.find(u => u.id === ai.push!.leadId && u.hp > 0);
+    const slot = cfg.pushFollow[ai.push.next];
+    if (!lead || slot === undefined) { ai.push = null; return null; }
+    const card = deckCard(data, s.decks[side], slot), c = data.cards[card];
+    const goals = s.buildings.filter(b => b.side !== side && b.hp > 0).map(b => dist(lead, b));
+    const eta = (Math.min(...goals)) / (data.cards[lead.card] as UnitCard).speed + cfg.pushLagSec;
+    const at = place(card, ai.push.x);
+    const mine = c.kind === 'unit' ? Math.min(...s.buildings.filter(b => b.side !== side && b.hp > 0).map(b => dist(at, b))) / c.speed : Infinity;
+    if (eta > mine) return soon || budget >= cfg.pushElixir ? null : 'hold'; // 아직 이르다. 엘릭서가 넉넉하면 평소대로 쓴다
+    if (deployFull(s, data, side, card)) return null;
+    if (budget < c.cost) return soon ? null : 'hold';
+    ai.push.next++;
+    if (c.kind === 'unit' && c.startMode === 'def') ai.toSwitch = card;
+    return at;
+  }
+  ai.pushTicks ??= Math.round(randomIn(ai, cfg.pushEverySec) * data.match.hz);
+  ai.pushTicks -= ticksOf(data, cfg.thinkSec);
+  if (ai.pushTicks > 0 || soon) return null;
+  const card = s.decks[side].lineman;
+  if (deployFull(s, data, side, card)) return null;
+  if (budget < Math.max(cfg.pushElixir, data.cards[card].cost)) return 'hold';
+  ai.pushTicks = null;
+  ai.push = { x: pickX(ai, s, data, true), card, leadId: null, next: 0 };
+  return place(card, ai.push.x);
+}
+
 type Pt = { x: number; y: number };
 /** sec초 뒤 받을 선수의 위치. 곧장 달리는 선수는 그 방향으로, 경로가 있으면 따라가고, 적이 추적 거리 안에 있으면 제자리로 본다. */
 function predict(ai: AiState, s: MatchState, data: GameData, u: MatchState['units'][number], sec: number): Pt {
@@ -136,16 +182,27 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
   const steal = interceptInput(ai, s, data, elixir);
   if (steal) { out.push(steal); elixir -= data.cards[s.decks[side].receiver].cost; }
 
+  if (ai.push && ai.push.leadId === null) ai.push.leadId = newest(ai, s, ai.push.card)?.id ?? null; // 지난 틱에 놓은 앞장
+  if (ai.toSwitch) {
+    const u = newest(ai, s, ai.toSwitch);
+    if (u?.mode === 'def') out.push({ type: 'switch', side, unitId: u.id });
+    ai.toSwitch = null;
+  }
+
   ai.thinkTicks--;
   if (ai.thinkTicks <= 0 && !steal) { // 가로채러 나선 틱에는 한도를 넘지 않게 다른 배치를 하지 않는다
     ai.thinkTicks = ticksOf(data, cfg.thinkSec);
     const soon = passSoon(ai, s, data);
-    const all = threatCount(ai, s, data) >= cfg.threatMinAttackers ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal; // 계열 자리 목록
+    const threatened = threatCount(ai, s, data) >= cfg.threatMinAttackers;
+    const push = threatened ? null : pushStep(ai, s, data, elixir, soon); // 위협받으면 막는 것이 먼저다
+    const all = threatened ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal; // 계열 자리 목록
     const free = cfg.skipFull ? all.filter(k => !deployFull(s, data, side, k)) : all;
     const pool = free.length > 0 ? free : all;
     const card = deckCard(data, s.decks[side], pool[randomInt(ai, pool.length)]);
     const def = data.cards[card];
-    if (elixir - (soon ? data.pass.cost : 0) >= def.cost && random(ai) < cfg.deployChance) {
+    if (push) {
+      if (push !== 'hold') { out.push(push); elixir -= data.cards[push.card].cost; }
+    } else if (elixir - (soon ? data.pass.cost : 0) >= def.cost && random(ai) < cfg.deployChance) {
       const atk = def.kind === 'unit' && def.startMode === 'atk';
       const x = pickX(ai, s, data, atk);
       const y = worldY(data, side, randomIn(ai, atk ? cfg.attackDeployY : cfg.defenseDeployY));
@@ -156,7 +213,7 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
         elixir -= def.cost;
       }
     }
-    const defenders = s.units.filter(u => u.side === side && u.mode === 'def' && u.hp > 0);
+    const defenders = s.units.filter(u => u.side === side && u.mode === 'def' && u.hp > 0 && !out.some(o => o.type === 'switch' && o.unitId === u.id));
     if (defenders.length >= cfg.switchMinDefenders && random(ai) < cfg.switchChance) {
       out.push({ type: 'switch', side, unitId: defenders[0].id });
     }

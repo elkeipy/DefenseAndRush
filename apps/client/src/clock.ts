@@ -32,7 +32,7 @@ export class ClockShow {
     void this.el.offsetWidth; // 숫자마다 애니메이션을 처음부터
     this.el.className = cue.kind === 'final' ? 'notice' : cue.n <= 3 ? 'num last' : 'num'; // 수치 아님: 마지막 3초는 더 크게
     this.el.innerHTML = cue.kind === 'final'
-      ? `<b>${finalSec}초 남았다!</b>${mult > 1 ? `<small>패스·전진·터치다운 점수 ${mult}배</small>` : ''}`
+      ? `<b>${finalSec}초 남았다!</b>${mult > 1 ? `<small>패스·전진·터치다운·태클 점수 ${mult}배</small>` : ''}`
       : `<b>${cue.n}</b>`;
     this.el.hidden = false;
     if (cue.kind === 'final') this.timer = setTimeout(() => this.clear(), NOTICE_MS);

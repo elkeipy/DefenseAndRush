@@ -7,7 +7,7 @@ interface Schema { [key: string]: Leaf | Schema | { each: Schema } }
 const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'pos' } as const;
 const unitCard: Schema = {
   name: 'str', icon: 'str', cost: 'pos', kind: 'unitKind', family: 'family', hp: 'pos', speed: 'pos', defSpeed: 'nonneg', dmg: 'pos', rateSec: 'pos',
-  rangePx: 'pos', aggroPx: 'nonneg', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
+  rangePx: 'pos', aggroPx: 'nonneg', carrierFirst: 'bool', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
   catchPx: 'pos', catchRank: 'pos', divePx: 'nonneg', buildingDmgMult: 'pos', mirrorDmgMult: 'pos', defDecayPerSec: 'nonneg', routeMaxPts: 'nonneg', steerDegPerSec: 'nonneg', steerMaxDeg: 'nonneg',
   alwaysDive: 'bool', rollPx: 'nonneg', rollSec: 'nonneg',
 };
@@ -26,6 +26,7 @@ const aiLevel: Schema = {
   laneSamples: 'pos', lanePx: 'pos', skipFull: 'bool', openTargetPx: 'nonneg', passReserveSec: 'nonneg',
   routeEndY: 'nonneg', minThrowYd: 'nonneg', lastCallSec: 'nonneg', predictMove: 'bool',
   routeAvoid: 'nonneg', interceptChance: 'unit', interceptReactSec: 'nonneg',
+  pushEverySec: 'range', pushElixir: 'nonneg', pushFollow: 'cardList', pushLagSec: 'nonneg',
 };
 
 const schema: Schema = {
@@ -46,7 +47,7 @@ const schema: Schema = {
     tdResetPx: 'pos', diveSec: 'pos',
   },
   scoring: {
-    passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', longPassYards: 'pos',
+    passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', tackle: 'nonneg', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
   match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' } },
@@ -127,6 +128,8 @@ export function validateGameData(d: unknown): asserts d is GameData {
   lt('match.elixir.start', 'match.elixir.max', 'match.elixir.max 이하여야 함', false);
   lt('scoring.finalSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
   lt('scoring.comebackCheckSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
+
+  for (const k of ['normal', 'hard', 'expert']) lt(`ai.${k}.pushElixir`, 'match.elixir.max', 'match.elixir.max 이하여야 함', false); // 더 크면 영영 모으기만 한다
 
   const b = isObj(d.pass) && isObj(d.pass.bounces) ? d.pass.bounces : undefined;
   if (b && Array.isArray(b.distPx) && Array.isArray(b.timeSec) && Array.isArray(b.arcPx)

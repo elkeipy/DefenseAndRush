@@ -1,6 +1,6 @@
 # DEFENSE & RUSH v2 — 개발 계획
 
-> 갱신 2026-12-27 (`balanceVersion 2026.12.27-b`) · 처음 설계 근거: [`docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md`](./superpowers/specs/2026-12-18-v2-simultaneous-design.md) (승인된 스펙, 이후 바뀐 규칙은 [`CHANGELOG.md`](../CHANGELOG.md)), 선수·건물·AI의 행동 [`docs/character-behavior.md`](./character-behavior.md), 기획 보고서 [`docs/defense-rush-plan.html`](./defense-rush-plan.html)
+> 갱신 2026-12-28 (`balanceVersion 2026.12.28-a`) · 처음 설계 근거: [`docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md`](./superpowers/specs/2026-12-18-v2-simultaneous-design.md) (승인된 스펙, 이후 바뀐 규칙은 [`CHANGELOG.md`](../CHANGELOG.md)), 선수·건물·AI의 행동 [`docs/character-behavior.md`](./character-behavior.md), 기획 보고서 [`docs/defense-rush-plan.html`](./defense-rush-plan.html)
 > **v1(교대 공격 방식)** 은 git 태그 `v1-drive`와 [`docs/archive/`](./archive/)에 보관되어 있습니다. 이 문서는 v2만 다룹니다.
 
 ## 1. 게임과 범위

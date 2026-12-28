@@ -110,9 +110,8 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     if (!target) { moveToward(u, g.to, step); continue; }
     const mult = isBuilding(target) ? c.buildingDmgMult : (data.cards[target.card] as UnitCard).family === c.family ? c.mirrorDmgMult : 1;
     const d = dist(u, target);
-    if (d > reach + REACH_EPS) {
-      moveToward(u, target, Math.min(step, d - reach));
-    } else if (u.cdTicks <= 0) {
+    if (d > reach + REACH_EPS) moveToward(u, target, Math.min(step, d - reach));
+    if (u.cdTicks <= 0 && dist(u, target) <= reach + REACH_EPS) { // 다가간 틱에 바로 때린다: 미루면 달아나는 상대는 다시 벗어나 영영 맞지 않는다
       hit(s, data, u, target, c.dmg * mult, events);
       u.cdTicks = ticksOf(data, c.rateSec);
     }

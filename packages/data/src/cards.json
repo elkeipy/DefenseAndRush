@@ -25,9 +25,9 @@
     "catchPx": 17, "catchRank": 1, "divePx": 0, "buildingDmgMult": 1, "mirrorDmgMult": 1, "defDecayPerSec": 5, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
   },
   "bulldozer": {
-    "name": "불도저", "icon": "🚜", "cost": 5, "kind": "unit", "family": "lineman", "hp": 700, "speed": 24, "defSpeed": 0, "dmg": 27.5, "rateSec": 1.2,
+    "name": "불도저", "icon": "🚜", "cost": 5, "kind": "unit", "family": "lineman", "hp": 750, "speed": 24, "defSpeed": 0, "dmg": 27.5, "rateSec": 1.2,
     "rangePx": 26, "aggroPx": 0, "carrierFirst": false, "leashPx": 140, "carrySpeedMult": 0.45, "startMode": "atk", "r": 14,
-    "catchPx": 16, "catchRank": 1, "divePx": 0, "buildingDmgMult": 6, "mirrorDmgMult": 4, "defDecayPerSec": 0, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
+    "catchPx": 28, "catchRank": 1, "divePx": 0, "buildingDmgMult": 6, "mirrorDmgMult": 4, "defDecayPerSec": 0, "routeMaxPts": 0, "steerDegPerSec": 0, "steerMaxDeg": 0, "alwaysDive": false, "rollPx": 0, "rollSec": 0
   },
   "hawk": {
     "name": "호크", "icon": "🦅", "cost": 3, "kind": "unit", "family": "receiver", "hp": 170, "speed": 66, "defSpeed": 0, "dmg": 16, "rateSec": 0.8,

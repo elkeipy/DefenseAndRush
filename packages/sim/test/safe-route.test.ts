@@ -1,4 +1,4 @@
-import { gameData as data } from '@dr/data';
+import { gameData as data } from './helpers.ts';
 import { describe, expect, test } from 'vitest';
 import { aiInputs, createAi } from '../src/ai.ts';
 import { createMatch, spawnUnit } from '../src/match.ts';

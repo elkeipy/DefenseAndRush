@@ -1,7 +1,7 @@
 // 시뮬 상태 ↔ id별 그림 오브젝트 동기화. 그림이 없는 대상은 만들지 않고, 씬이 도형으로 대신 그린다.
 import type Phaser from 'phaser';
 import type { CardKey, Family, UnitCard, UnitKey } from '@dr/data';
-import { qbPos, type Building, type Side } from '@dr/sim';
+import { qbPos, worldY, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { ballPose } from './ball.ts';
 import { BALL_KEY, LOOK, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
@@ -44,6 +44,7 @@ const QB_CHAR_SCALE = 1.0 * CHAR.scale; // 수치 아님: QB 캐릭터 배율
 const DEPTH_SPREAD = 0.05; // 수치 아님: 화면 아래일수록 앞에 그리는 깊이 폭(unit~shapes 사이)
 const CHEST = 0.372 / CHAR.viewH; // 수치 아님: 공 든 높이(세계 높이) → 프레임 높이에 대한 비율(발 위)
 const WEAPON_ABOVE = 0.0001; // 수치 아님: 무기를 자기 몸체 바로 위 층에
+const SCRUM_SCALE = 1.05 * CHAR.scale; // 수치 아님: 스크럼 선수 배율(라인맨 카드보다 조금 작게)
 const HEAD = 0.794 / CHAR.viewH; // 수치 아님: 머리 꼭대기 높이(세계 높이) → 프레임 높이에 대한 비율(발 위)
 
 /** 움직임 연출 시간(ms). 테스트와 Fx가 함께 쓴다. */
@@ -101,6 +102,7 @@ export class SpriteLayer {
   private balls = new Map<number, BallSpr>();
   private last = new Map<number, Pt & { kind?: Building['kind'] }>();
   private qb: (QbSpr | null)[] = [];
+  private scrum: (Phaser.GameObjects.Image[] | undefined)[] = [];
   private readonly missingCache = new Map<string, boolean>();
 
   private lastMs = 0;
@@ -322,6 +324,19 @@ export class SpriteLayer {
     return out;
   }
 
+  /** 스크럼 선수들: 그 편 라인 선수의 그림으로 줄지어 선다(새 그림을 받지 않는다). 벽 막대는 씬이 그린다. */
+  syncScrums(c: MatchController, nowMs: number): void {
+    const { state: s, data } = c;
+    for (const side of [0, 1] as Side[]) {
+      const w = data.scrum, ck = charKey(charFor(s.decks[side].lineman, 0), side);
+      if (w.widthPx <= 0 || this.missing(ck)) continue;
+      const list = this.scrum[side] ??= Array.from({ length: w.men }, () => this.image(ck, DEPTH.unit)!.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx).setScale(SCRUM_SCALE));
+      const m = s.scrums[side], y = worldY(data, side, w.y), gap = w.widthPx / w.men, x0 = c.scrumX(side) - w.widthPx / 2 + gap / 2;
+      const a = pickAnim(m.x !== m.toX && !s.over, null, nowMs), df = dirFrame(side === 0 ? 0 : Math.PI);
+      list.forEach((img, i) => img.setPosition(x0 + gap * i, y).setFlipX(df.flip).setFrame(frameIndex(a.anim, df.dir, 0, nowMs + i * 97)).setDepth(DEPTH.unit + (y / data.field.height) * DEPTH_SPREAD)); // 수치 아님: 97 = 걸음 위상 어긋내기
+    }
+  }
+
   /** 근접 공격자: 대상 쪽으로 짧게 찌른다. 모르는 id는 무시. */
   lunge(id: number, toward: Pt, nowMs: number): void { this.push(id, toward, nowMs, 'lunge', 1); }
 
@@ -426,6 +441,8 @@ export class SpriteLayer {
     for (const e of this.units.values()) { e.img.destroy(); e.carry?.destroy(); }
     for (const e of this.blds.values()) { e.base?.destroy(); e.head?.destroy(); }
     for (const e of this.balls.values()) e.img?.destroy();
+    for (const list of this.scrum) for (const img of list ?? []) img.destroy();
+    this.scrum = [];
     this.units.clear(); this.blds.clear(); this.balls.clear(); this.last.clear();
   }
 }

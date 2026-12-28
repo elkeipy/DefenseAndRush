@@ -5,7 +5,9 @@ export type Side = 0 | 1;
 export type Input =
   | { type: 'deploy'; side: Side; card: CardKey; x: number; y: number; path?: { x: number; y: number }[] }
   | { type: 'switch'; side: Side; unitId: number }
-  | { type: 'throw'; side: Side; angle: number; power: number };
+  | { type: 'throw'; side: Side; angle: number; power: number }
+  /** 스크럼을 한 칸 민다. dir은 화면 기준: -1 왼쪽, 1 오른쪽 */
+  | { type: 'scrum'; side: Side; dir: -1 | 1 };
 export type ScoreSource = 'pass' | 'run' | 'td' | 'tower' | 'tackle';
 
 export interface Unit {
@@ -34,9 +36,13 @@ export interface Ball {
 export interface PassState { chargeTicks: number; needTicks: number; windowTicks: number | null }
 export interface ScoreEntry { tick: number; side: Side; pts: number; source: ScoreSource }
 
+/** 스크럼의 가운데 x, 미끄러져 갈 x, 다시 밀 수 있을 때까지 남은 틱 */
+export interface Scrum { x: number; toX: number; cdTicks: number }
+
 export interface MatchState extends RngHolder {
   tick: number; durationTicks: number; elixir: [number, number]; score: [number, number];
   units: Unit[]; buildings: Building[]; balls: Ball[]; pass: [PassState, PassState];
+  scrums: [Scrum, Scrum];
   scoreLog: ScoreEntry[];
   over: { winner: Side | null; reason: 'time' | 'king' } | null;
   nextId: number; balanceVersion: string;
@@ -44,10 +50,11 @@ export interface MatchState extends RngHolder {
   decks: [Deck, Deck];
 }
 
-export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit' | 'deck';
+export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit' | 'deck' | 'scrum-wait' | 'scrum-edge';
 export type SimEvent =
   | { type: 'denied'; input: Input; reason: DenyReason }
   | { type: 'deployed'; side: Side; card: CardKey; id: number }
+  | { type: 'scrumMoved'; side: Side; dir: -1 | 1 }
   | { type: 'switched'; side: Side; unitId: number }
   | { type: 'passWindowOpen' | 'passWindowMissed'; side: Side }
   | { type: 'thrown'; side: Side; x1: number; y1: number; power: number }

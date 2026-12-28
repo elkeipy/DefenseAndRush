@@ -1,6 +1,7 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { followRoute, predictPos, unitSpeed } from './combat.ts';
 import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
+import { advance, blockFor } from './scrum.ts';
 import { random } from './rng.ts';
 import { addPoints, addScore, finalMult } from './scoring.ts';
 import type { Ball, DenyReason, MatchState, Side, SimEvent, Unit } from './types.ts';
@@ -123,8 +124,9 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
     const c = unitCard(data, u);
     const step = u.roll ? c.rollPx / ticksOf(data, c.rollSec) : unitSpeed(c, u) * c.carrySpeedMult / data.match.hz;
     if (u.roll && --u.roll <= 0) delete u.roll;
-    const left = followRoute(u, step); // 공을 들어도 남은 경로를 먼저 따라가고(운반 속도), 남은 거리는 직진한다
-    u.y += forward(u.side) * left;
+    const k = blockFor(s, data, u.side);
+    const left = followRoute(u, step, k); // 공을 들어도 남은 경로를 먼저 따라가고(운반 속도), 남은 거리는 직진한다
+    advance(k, data, u.side, u, left);
     // 야드마다 그 시점의 배율로 소수 점수를 누적하고, 반올림한 누적값과 이미 준 점수의 차이만 준다.
     const yd = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd));
     if (yd > u.runYd) {

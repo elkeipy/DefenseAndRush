@@ -4,11 +4,12 @@ import cards from './cards.json' with { type: 'json' };
 import pass from './pass.json' with { type: 'json' };
 import scoring from './scoring.json' with { type: 'json' };
 import match from './match.json' with { type: 'json' };
+import scrum from './scrum.json' with { type: 'json' };
 import ai from './ai.json' with { type: 'json' };
 import type { GameData } from './types.ts';
 import { validateGameData } from './validate.ts';
 
-const raw: unknown = { meta, field, cards, pass, scoring, match, ai };
+const raw: unknown = { meta, field, cards, pass, scoring, match, scrum, ai };
 validateGameData(raw);
 
 export const gameData: GameData = raw;

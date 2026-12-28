@@ -5,7 +5,7 @@ import { predictPos } from '../src/combat.ts';
 import { dist } from '../src/geom.ts';
 import { spawnUnit } from '../src/match.ts';
 import type { Unit } from '../src/types.ts';
-import { newMatch, stepN } from './helpers.ts';
+import { gameData, newMatch, stepN } from './helpers.ts';
 
 const hz = data.match.hz, c = data.cards.cheetah;
 const cheetah = (x: number, y: number) => {

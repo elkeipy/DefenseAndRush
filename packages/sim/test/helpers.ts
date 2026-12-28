@@ -1,6 +1,9 @@
-import { gameData } from '@dr/data';
+import { applyOverride, gameData as real } from '@dr/data';
 import { createMatch, stepMatch } from '../src/match.ts';
 import type { Building, Input, MatchState, SimEvent } from '../src/types.ts';
+
+/** 스크럼 없는 필드: 이동·패스·전투 규칙만 따로 본다. 스크럼은 scrum.test.ts가 본다. */
+export const gameData = applyOverride(real, { scrum: { widthPx: 0 } });
 
 export function newMatch(seed = 1): MatchState { return createMatch(gameData, { seed }); }
 

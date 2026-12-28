@@ -6,6 +6,7 @@ import { cellBlocked, turretCell } from './grid.ts';
 import { baseDeck, inDeck } from './deck.ts';
 import { deployFull } from './limit.ts';
 import { checkEnd } from './scoring.ts';
+import { moveScrum, newScrum, scrumBlock, stepScrums } from './scrum.ts';
 import { startDir } from './steer.ts';
 import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
 
@@ -21,6 +22,7 @@ export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck,
     score: [0, 0],
     units: [], buildings: [], balls: [],
     pass: [0, 1].map(() => ({ chargeTicks: 0, needTicks: ticksOf(data, data.pass.chargeSec), windowTicks: null })) as MatchState['pass'],
+    scrums: [newScrum(data), newScrum(data)],
     scoreLog: [],
     over: null,
     nextId: 1,
@@ -109,6 +111,10 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     if (u.mode !== 'def') return deny('not-defender');
     u.mode = 'atk';
     ev.push({ type: 'switched', side: input.side, unitId: u.id });
+  } else if (input.type === 'scrum') {
+    const why = scrumBlock(s, data, input.side, input.dir);
+    if (why) return deny(why);
+    moveScrum(s, data, input.side, input.dir, ev);
   } else {
     const why = canThrow(s, data, input.side);
     if (why) return deny(why);
@@ -129,6 +135,7 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
     const per = 1 / (data.match.elixir.regenSec * data.match.hz);
     for (const side of SIDES) s.elixir[side] = Math.min(data.match.elixir.max, s.elixir[side] + per);
   }
+  stepScrums(s, data); // 스크럼 이동과 밀어내기
   stepPassTimers(s, data, ev); // 3. 패스 타이머
   stepBalls(s, data, ev); // 4. 공 비행·착지·캐치
   stepDives(s, data, ev); // 착지 직전 다이빙 시작

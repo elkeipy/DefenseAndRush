@@ -44,6 +44,7 @@ export const SHOT_SOUND: Record<Building['kind'], SoundName> = { tower: 'shotTow
 export function eventSounds(ev: SimEvent): SoundName[] {
   switch (ev.type) {
     case 'deployed': return ['deploy'];
+    case 'scrumMoved': return ev.side === 0 ? ['tap'] : [];
     case 'switched': return ev.side === 0 ? ['tap'] : [];
     case 'denied': return ev.input.side === 0 ? ['denied'] : [];
     case 'passWindowOpen': return ev.side === 0 ? ['ready'] : [];

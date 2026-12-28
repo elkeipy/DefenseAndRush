@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { dist, qbPos, ticksOf } from '../src/geom.ts';
 import { spawnUnit } from '../src/match.ts';
 import type { Ball, MatchState, Side, SimEvent, Unit } from '../src/types.ts';
-import { newMatch, stepN } from './helpers.ts';
+import { gameData, newMatch, stepN } from './helpers.ts';
 
 const c = data.cards.acro, hz = data.match.hz, LAND = { x: 200, y: 400 };
 const REACH = data.pass.fallPx + c.catchPx, T = ticksOf(data, data.pass.diveSec), ROLL = ticksOf(data, c.rollSec);

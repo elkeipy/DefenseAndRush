@@ -1,6 +1,6 @@
 // DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
 import type { AiLevel, CardKey, Deck, GameData, UnitKey } from '@dr/data';
-import { cardsOf, deployCount, deployFull, deployLimit, randomDeck, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
+import { cardsOf, deployCount, deployFull, deployLimit, randomDeck, scrumBlock, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { ScoreGain, passMeter } from './meter.ts';
@@ -28,6 +28,8 @@ export const DENY_TEXT: Record<DenyReason, string> = {
   occupied: '이미 건물이 있습니다',
   limit: '더 배치할 수 없습니다',
   deck: '덱에 없는 카드입니다',
+  'scrum-wait': '스크럼이 아직 준비되지 않았습니다',
+  'scrum-edge': '스크럼을 그쪽으로 더 밀 수 없습니다',
 };
 
 /** 한도 안내: 선수는 역할을 합쳐서 센다. */
@@ -42,6 +44,8 @@ const LEVEL_NAME: Record<AiLevel, string> = { normal: '보통', hard: '어려움
 /** 손패(단축키 1~4 순서): 덱의 수비·리시버·라인, 방어탑 */
 const handOf = (deck: Deck): CardKey[] => [deck.guard, deck.receiver, deck.lineman, 'turret'];
 const PASS_KEY = '5';
+/** 스크럼 단축키 */
+const SCRUM_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 const TOAST_MS = 2200;
 const MARK_PX = 14; // 수치 아님: 카드 버튼 역할 표식 크기
 /** 카드 버튼 그림: 유닛은 캐릭터 초상화(파랑, 정면). */
@@ -75,6 +79,7 @@ export class Hud {
   passMode = false;
   private readonly passBtn: HTMLButtonElement;
   private readonly c: MatchController;
+  private readonly scrumBtns = [...document.querySelectorAll<HTMLButtonElement>('#scrumline button')];
   private readonly cardBar = el('cards');
   private hand: CardKey[] = [];
   /** 덱을 바꿨을 때(내가 고르거나 AI 덱을 새로 뽑음). 씬이 필요한 그림을 받는다. */
@@ -111,10 +116,19 @@ export class Hud {
     this.passBtn.addEventListener('click', () => { this.startPass(); this.passBtn.blur(); });
     this.cardBar.appendChild(this.passBtn);
     this.dealHand();
-    // 단축키: 1~4 = 카드 선택, 5 = 패스, Esc = 선택·조준 취소
+    for (const b of this.scrumBtns) {
+      const dir = Number(b.dataset.scrum) < 0 ? -1 : 1;
+      b.title = `스크럼 밀기 (단축키 ${dir < 0 ? '←' : '→'})`;
+      b.querySelector('b')!.textContent = String(data.scrum.cost);
+      b.addEventListener('click', () => { this.pushScrum(dir); b.blur(); });
+    }
+    if (data.scrum.widthPx <= 0) for (const b of this.scrumBtns) b.hidden = true;
+    // 단축키: 1~4 = 카드 선택, 5 = 패스, ←/→ = 스크럼, Esc = 선택·조준 취소
     window.addEventListener('keydown', e => {
       if (this.c.paused || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { this.selected = null; this.aim = null; this.passMode = false; return; }
+      const dir = SCRUM_KEYS[e.key];
+      if (dir) { e.preventDefault(); this.pushScrum(dir); return; }
       if (e.key === PASS_KEY) { this.startPass(); return; }
       const i = Number(e.key) - 1;
       const k = this.hand[i];
@@ -192,6 +206,12 @@ export class Hud {
     this.selected = k;
     this.aim = null;
     this.passMode = false;
+  }
+
+  /** 스크럼 밀기. 할 수 없으면 이유를 알려 준다. 고른 카드나 조준은 그대로 둔다. */
+  private pushScrum(dir: -1 | 1): void {
+    if (this.c.paused || this.c.data.scrum.widthPx <= 0) return;
+    this.c.queue({ type: 'scrum', side: 0, dir });
   }
 
   /** 패스 모드 켜기. 다시 눌러도 켜진 채로 둔다. 던질 수 없으면 켜지 않고 이유를 알려 준다. */
@@ -309,6 +329,11 @@ export class Hud {
       if (box.textContent !== cnt) box.textContent = cnt;
       b.classList.toggle('sel', this.selected === k);
     }
+    const wait = s.scrums[0].cdTicks / (data.scrum.coolSec * hz);
+    for (const b of this.scrumBtns) {
+      b.disabled = scrumBlock(s, data, 0, Number(b.dataset.scrum) < 0 ? -1 : 1) !== null;
+      (b.querySelector('i') as HTMLElement).style.width = wait > 0 ? `${(1 - wait) * 100}%` : '0';
+    }
     const block = passBlock(s, data);
     if (block !== null && this.passMode) { this.passMode = false; this.aim = null; } // 창이 닫히거나 엘릭서가 모자라면 해제
     this.passBtn.disabled = block !== null;
@@ -358,6 +383,7 @@ function menuHtml(data: GameData): string {
   <button data-level="expert" class="expert">${LEVEL_NAME.expert}</button>
   </div>
   <p class="tip">매우 어려움: 수비를 피해 달리고 내 패스를 가로챕니다</p>
+  <p class="tip">◀ ▶ 로 스크럼을 밀어 상대가 지나올 틈을 바꾸세요</p>
   <div class="load"><i></i><span></span></div>
   <p class="ver">${BUILD}</p>
 </div>`;

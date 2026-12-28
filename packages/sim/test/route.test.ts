@@ -5,7 +5,7 @@ import { cleanRoute, spawnUnit } from '../src/match.ts';
 import { qbPos } from '../src/geom.ts';
 import { resolveLanding } from '../src/pass.ts';
 import type { Ball, Input, SimEvent, Unit } from '../src/types.ts';
-import { newMatch, stepN } from './helpers.ts';
+import { gameData, newMatch, stepN } from './helpers.ts';
 
 const route: Input = { type: 'deploy', side: 0, card: 'receiver', x: 100, y: 600, path: [{ x: 100, y: 500 }, { x: 300, y: 500 }] };
 

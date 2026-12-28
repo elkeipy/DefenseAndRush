@@ -27,6 +27,7 @@ const aiLevel: Schema = {
   routeEndY: 'nonneg', minThrowYd: 'nonneg', lastCallSec: 'nonneg', predictMove: 'bool',
   routeAvoid: 'nonneg', interceptChance: 'unit', interceptReactSec: 'nonneg',
   pushEverySec: 'range', pushElixir: 'nonneg', pushFollow: 'cardList', pushLagSec: 'nonneg',
+  scrumChance: 'unit', scrumSeePx: 'nonneg', scrumElixir: 'nonneg',
 };
 
 const schema: Schema = {
@@ -51,6 +52,7 @@ const schema: Schema = {
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
   match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' } },
+  scrum: { men: 'pos', widthPx: 'nonneg', depthPx: 'pos', clearPx: 'nonneg', y: 'pos', stepPx: 'pos', speed: 'pos', cost: 'nonneg', coolSec: 'pos' },
   ai: { normal: aiLevel, hard: aiLevel, expert: aiLevel },
 };
 
@@ -130,6 +132,11 @@ export function validateGameData(d: unknown): asserts d is GameData {
   lt('scoring.comebackCheckSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
 
   for (const k of ['normal', 'hard', 'expert']) lt(`ai.${k}.pushElixir`, 'match.elixir.max', 'match.elixir.max 이하여야 함', false); // 더 크면 영영 모으기만 한다
+
+  for (const k of ['normal', 'hard', 'expert']) lt(`ai.${k}.scrumElixir`, 'match.elixir.max', 'match.elixir.max 이하여야 함', false);
+
+  const wall = num('scrum.widthPx'), clear = num('scrum.clearPx'), fieldW = num('field.width');
+  if (wall !== undefined && clear !== undefined && fieldW !== undefined && wall > 0 && !(wall + clear * 4 < fieldW)) errs.push('scrum.widthPx: 어디에 있어도 지나갈 틈이 남아야 함 (폭 + clearPx × 4 < field.width)');
 
   const b = isObj(d.pass) && isObj(d.pass.bounces) ? d.pass.bounces : undefined;
   if (b && Array.isArray(b.distPx) && Array.isArray(b.timeSec) && Array.isArray(b.arcPx)

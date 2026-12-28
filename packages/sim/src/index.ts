@@ -7,8 +7,9 @@ export { baseDeck, cardsOf, deckWith, randomDeck, deckCard } from './deck.ts';
 export { turretCell, cellBlocked } from './grid.ts';
 export { finalMult, addScore, checkEnd } from './scoring.ts';
 export { mid, worldY, forward, pastMidYd, qbPos, dist, clamp, inField, ticksOf } from './geom.ts';
+export { around, blockFor, scrumBlock } from './scrum.ts';
 export type {
-  Side, Input, ScoreSource, Unit, Building, Ball, PassState, ScoreEntry, MatchState, DenyReason, SimEvent,
+  Side, Input, ScoreSource, Unit, Building, Ball, PassState, Scrum, ScoreEntry, MatchState, DenyReason, SimEvent,
 } from './types.ts';
 export { createAi, aiInputs } from './ai.ts';
 export type { AiState } from './ai.ts';

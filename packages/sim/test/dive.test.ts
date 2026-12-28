@@ -1,10 +1,9 @@
 // 다이빙 캐치: 리시버가 잡는 범위 바로 밖이면 착지 직전에 몸을 날려 잡는다.
 import { describe, expect, test } from 'vitest';
-import { gameData } from '@dr/data';
 import { qbPos, ticksOf } from '../src/geom.ts';
 import { spawnUnit } from '../src/match.ts';
 import type { Ball, MatchState, Side, SimEvent, Unit } from '../src/types.ts';
-import { newMatch, stepN } from './helpers.ts';
+import { gameData, newMatch, stepN } from './helpers.ts';
 
 const LAND = { x: 200, y: 400 }, card = gameData.cards.receiver;
 const REACH = gameData.pass.fallPx + card.catchPx, T = ticksOf(gameData, gameData.pass.diveSec);

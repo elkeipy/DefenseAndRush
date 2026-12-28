@@ -79,6 +79,20 @@ export interface MatchData {
   limits: { units: number; turrets: number };
 }
 
+/** 스크럼: 자기 진영에 서서 상대 선수만 막는 벽. 엘릭서를 내고 좌우로 한 칸씩 민다 */
+export interface ScrumData {
+  men: number;
+  /** 벽의 좌우 폭 (0 = 스크럼 없음) */
+  widthPx: number;
+  depthPx: number;
+  /** 선수가 벽에서 이만큼 떨어져 지나간다 */
+  clearPx: number;
+  /** 벽의 가운데 y(사이드 0 기준) */
+  y: number;
+  /** 한 번에 미는 거리, 미끄러지는 속도(px/초), 비용, 민 순간부터 다시 밀 수 있을 때까지의 시간 */
+  stepPx: number; speed: number; cost: number; coolSec: number;
+}
+
 export interface AiData {
   thinkSec: number; deployChance: number; switchChance: number; switchMinDefenders: number;
   threatPx: number; threatMinAttackers: number;
@@ -117,11 +131,17 @@ export interface AiData {
   pushFollow: CardKey[];
   /** 뒤따르는 선수가 앞장선 선수보다 이만큼 늦게 건물에 닿게 맞춘다 */
   pushLagSec: number;
+  /** 막을 수 있는 위협이 다가올 때, 생각할 때마다 스크럼을 밀 확률 */
+  scrumChance: number;
+  /** 스크럼까지 돌아갈 거리가 이보다 가까운 위협만 본다 */
+  scrumSeePx: number;
+  /** 엘릭서가 이만큼은 있어야 민다. 공을 든 상대를 막을 때는 보지 않는다 */
+  scrumElixir: number;
 }
 export type AiLevel = 'normal' | 'hard' | 'expert';
 
 export interface GameData {
   meta: Meta; field: Field;
   cards: Record<UnitKey, UnitCard> & { turret: BuildingCard };
-  pass: PassData; scoring: Scoring; match: MatchData; ai: Record<AiLevel, AiData>;
+  pass: PassData; scoring: Scoring; match: MatchData; scrum: ScrumData; ai: Record<AiLevel, AiData>;
 }

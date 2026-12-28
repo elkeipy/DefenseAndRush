@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { gameData } from '@dr/data';
 import { qbPos } from '../src/geom.ts';
 import { resolveLanding } from '../src/pass.ts';
 import { spawnUnit } from '../src/match.ts';
 import type { Ball, MatchState, Side, SimEvent, Unit } from '../src/types.ts';
-import { newMatch, stepN } from './helpers.ts';
+import { gameData, newMatch, stepN } from './helpers.ts';
 
 function landAt(s: MatchState, side: Side, x: number, y: number, bounce = 0): SimEvent[] {
   const q = qbPos(gameData, side);

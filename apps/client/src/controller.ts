@@ -25,6 +25,8 @@ export class MatchController {
   paused = false;
   /** 직전 틱 직전의 유닛 위치 (보간용) */
   prev = new Map<number, Pt>();
+  /** 직전 틱 직전의 스크럼 가운데 x (보간용) */
+  private prevScrum: [number, number] | null = null;
   private allEvents: SimEvent[] = [];
   private inputs: Input[] = [];
   private acc = 0;
@@ -53,6 +55,7 @@ export class MatchController {
     while (this.acc >= step && !this.state.over) {
       this.acc -= step;
       this.prev.clear();
+      this.prevScrum = [this.state.scrums[0].x, this.state.scrums[1].x];
       for (const u of this.state.units) this.prev.set(u.id, { x: u.x, y: u.y });
       const inputs = [...this.inputs, ...aiInputs(this.ai, this.state, this.data)];
       this.inputs = [];
@@ -79,12 +82,18 @@ export class MatchController {
     return { x: p.x + (x - p.x) * this.alpha, y: p.y + (y - p.y) * this.alpha };
   }
 
+  /** 스크럼 가운데의 보간 x */
+  scrumX(side: 0 | 1): number {
+    const x = this.state.scrums[side].x, p = this.prevScrum?.[side] ?? x;
+    return p + (x - p) * this.alpha;
+  }
+
   /** 새 경기. 지금 고른 덱으로 시작하고, level을 주지 않으면 지금 난이도를 유지한다. */
   restart(seed: number, level: AiLevel = this.ai.level): void {
     this.state = createMatch(this.data, { seed, decks: this.decks });
     this.ai = createAi(1, seed ^ 0x9e3779b9, level); // 수치 아님: AI 시드 분리 상수
     this.events = []; this.allEvents = []; this.inputs = [];
-    this.prev.clear(); this.acc = 0; this.alpha = 0; this.slowLeft = 0;
+    this.prev.clear(); this.prevScrum = null; this.acc = 0; this.alpha = 0; this.slowLeft = 0;
   }
 
   summary(): MatchSummary | null {

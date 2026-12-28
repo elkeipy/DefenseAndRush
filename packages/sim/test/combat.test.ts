@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { dist } from '../src/geom.ts';
 import { spawnUnit } from '../src/match.ts';
 import type { Building, Unit } from '../src/types.ts';
-import { king, newMatch, stepN } from './helpers.ts';
+import { gameData, king, newMatch, stepN } from './helpers.ts';
 
 const hz = data.match.hz;
 const unit = (u: Unit | Building): Unit => u as Unit;

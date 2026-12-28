@@ -43,7 +43,17 @@ body {
 #game { flex: 1; min-height: 0; position: relative; container-type: size; } /* 안쪽 글자 크기(cq 단위)의 기준 */
 #game canvas { display: block; touch-action: none; }
 #bottom { padding: 6px 10px calc(12px + env(safe-area-inset-bottom)); }
-#elixir { position: relative; height: 20px; background: var(--deep); border: 2.5px solid var(--ink); border-radius: 10px; overflow: hidden; }
+/* 스크럼 버튼: 엘릭서 막대 양옆. 다시 밀 수 있을 때까지 왼쪽에서 차오른다 */
+#scrumline { display: flex; align-items: center; gap: 8px; }
+#scrumline button {
+  appearance: none; position: relative; overflow: hidden; flex: none; width: 74px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 var(--ink); background: var(--blue); color: #fff; font: inherit; font-size: 18px; font-weight: 900; line-height: 1; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+#scrumline button i { position: absolute; inset: 0 auto 0 0; width: 0; background: #ffffff55; }
+#scrumline button b { font-size: 14px; color: #f3c9ff; }
+#scrumline button:disabled { background: #46557f; color: #ffffff80; }
+#scrumline button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+#elixir { flex: 1; position: relative; height: 20px; background: var(--deep); border: 2.5px solid var(--ink); border-radius: 10px; overflow: hidden; }
 #elixir i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(#e08bff 45%, #b43df0 45%); }
 #elixir span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
 #cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }

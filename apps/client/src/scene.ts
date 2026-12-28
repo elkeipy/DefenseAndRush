@@ -336,6 +336,21 @@ export class FieldScene extends Phaser.Scene {
     ug.strokePoints(pts, true);
   }
 
+  /** 스크럼 벽: 선수 발밑의 편 색 막대. 미끄러지는 동안에는 멈출 자리를 테두리로 미리 보여 준다. */
+  private drawScrum(side: Side): void {
+    const { data, state: s } = this.controller, w = data.scrum, ug = this.under;
+    if (w.widthPx <= 0) return;
+    const m = s.scrums[side], y = worldY(data, side, w.y), x = this.controller.scrumX(side), col = side === 0 ? COLORS.me : COLORS.foe;
+    const rect = (cx: number): [number, number, number, number, number] => [cx - w.widthPx / 2, y - w.depthPx / 2, w.widthPx, w.depthPx, 8]; // 수치 아님: 모서리 둥글기
+    if (m.x !== m.toX) {
+      this.g.lineStyle(2, COLORS.carrier, 0.9).strokeRoundedRect(...rect(m.toX));
+      const dir = Math.sign(m.toX - m.x), tip = m.toX + dir * (w.widthPx / 2 - 8); // 수치 아님: 화살표 위치와 크기
+      this.g.fillStyle(COLORS.carrier, 1).fillTriangle(tip, y, tip - dir * 12, y - 8, tip - dir * 12, y + 8);
+    }
+    ug.fillStyle(col, 0.75).fillRoundedRect(...rect(x));
+    ug.lineStyle(3, 0x120d0b, 1).strokeRoundedRect(...rect(x));
+  }
+
   private label(text: string, x: number, y: number, px: number, color = '#fff'): void {
     let t = this.pool[this.used];
     if (!t) {
@@ -373,6 +388,7 @@ export class FieldScene extends Phaser.Scene {
     this.used = 0;
     if (s !== this.lastState) { this.sprites.clear(); this.fx.clear(); this.dropSheets(); this.lastState = s; } // 다시 하기: state 객체가 바뀜
     this.fx.onSync(this.sprites.sync(c, this.time.now));
+    this.sprites.syncScrums(c, this.time.now);
 
     // QB 표식: 내 QB는 충전되는 만큼 도는 고리, 패스 창이 열려 있으면 노란 원 강조 (헬멧 그림 아래)
     for (const side of [0, 1] as Side[]) {
@@ -395,6 +411,8 @@ export class FieldScene extends Phaser.Scene {
         g.lineStyle(1, 0xffffff, pulse).strokeCircle(q.x, y, r + 3); // 수치 아님: 바깥 흰 테
       }
     }
+
+    for (const side of [0, 1] as Side[]) this.drawScrum(side);
 
     // 건물: 그림(받침+머리) 또는 사각형 대체, 체력 바는 위
     for (const b of s.buildings) {

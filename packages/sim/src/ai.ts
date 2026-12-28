@@ -4,6 +4,7 @@ import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './
 import { deckCard } from './deck.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { deployFull } from './limit.ts';
+import { advance, around, blockFor, scrumBlock, walk } from './scrum.ts';
 import { safeRoute } from './route.ts';
 import { random, randomInt } from './rng.ts';
 import type { RngHolder } from './rng.ts';
@@ -23,6 +24,7 @@ export function createAi(side: Side, seed: number, level: AiLevel = 'normal'): A
   return { rng: seed, side, level, thinkTicks: 0, throwAtTicks: null, watch: null, pushTicks: null, push: null, toSwitch: null };
 }
 
+type Pt = { x: number; y: number };
 const randomIn = (ai: AiState, r: Range): number => r[0] + random(ai) * (r[1] - r[0]);
 const cfgOf = (ai: AiState, data: GameData): AiData => data.ai[ai.level];
 const signed = (ai: AiState): number => random(ai) * 2 - 1;
@@ -48,6 +50,33 @@ function leadThreat(ai: AiState, s: MatchState): MatchState['units'][number] | n
   return best;
 }
 
+/** 공격해 오는 유닛이 내 스크럼을 지나는 지점. 막히지 않으면 지금 위치. */
+function comingAt(s: MatchState, data: GameData, u: MatchState['units'][number]): Pt {
+  const { gap, pts } = around(blockFor(s, data, u.side), u, { x: u.x, y: u.y + forward(u.side) * data.field.height });
+  return gap === 0 ? u : pts[0];
+}
+
+/** 다가오는 상대가 쓰려는 틈 쪽으로 스크럼을 민다. 다 밀기 전에 틈에 닿을 상대는 막을 수 없으니 세지 않는다. */
+function scrumInput(ai: AiState, s: MatchState, data: GameData, elixir: number): Input | null {
+  const cfg = cfgOf(ai, data), c = data.scrum, side = ai.side;
+  if (elixir < c.cost) return null;
+  let lean = 0, carrier = false;
+  for (const u of s.units) {
+    if (u.side === side || u.mode !== 'atk' || u.hp <= 0) continue;
+    const wall = blockFor(s, data, u.side);
+    if (!wall) return null;
+    const { gap, pts } = around(wall, u, { x: u.x, y: worldY(data, side, data.field.height) });
+    const y = worldY(data, side, c.y), before = (y - u.y) * forward(u.side) > c.depthPx / 2 + c.clearPx;
+    if (!before) continue;
+    const via = gap !== 0 ? gap : u.x < s.scrums[side].x ? -1 : 1; // 이미 틈과 같은 줄이면 그 틈으로 온다
+    const d = gap !== 0 ? dist(u, pts[0]) : Math.abs(y - u.y);
+    if (d <= cfg.scrumSeePx && d / (data.cards[u.card] as UnitCard).speed > c.stepPx / c.speed) { lean += via; carrier ||= u.carrier; }
+  }
+  if (lean === 0 || (!carrier && elixir < cfg.scrumElixir)) return null;
+  const dir = lean < 0 ? -1 : 1;
+  return scrumBlock(s, data, side, dir) === null && random(ai) < cfg.scrumChance ? { type: 'scrum', side, dir } : null;
+}
+
 /** 상대 패스가 내 진영에 떨어지면 반응 시간 뒤 그 자리에 리시버를 놓는다. 사람도 볼 수 있는 낙하 표시만 쓴다. */
 function interceptInput(ai: AiState, s: MatchState, data: GameData, elixir: number): Input | null {
   const cfg = cfgOf(ai, data);
@@ -68,11 +97,14 @@ function interceptInput(ai: AiState, s: MatchState, data: GameData, elixir: numb
 /** 배치할 x: 후보 laneSamples개를 뽑아 수비 카드는 가장 앞선 위협에 가까운 곳, 공격 카드는 상대 수비가 적은 줄을 고른다. */
 function pickX(ai: AiState, s: MatchState, data: GameData, atk: boolean): number {
   const cfg = cfgOf(ai, data);
-  const threat = atk ? null : leadThreat(ai, s);
+  const lead = atk ? null : leadThreat(ai, s), foe: Side = ai.side === 0 ? 1 : 0;
+  const threat = lead && cfg.laneSamples > 1 ? comingAt(s, data, lead) : lead; // 여러 자리를 재는 난이도는 상대가 지나올 틈 앞을 지킨다
+  const wall = blockFor(s, data, ai.side), from = worldY(data, ai.side, cfg.attackDeployY[0]), end = worldY(data, foe, data.field.height);
   const cost = (x: number): number => {
     if (!atk) return threat ? Math.abs(threat.x - x) : 0;
     const inLane = (o: { side: Side; x: number; hp: number }): boolean => o.side !== ai.side && o.hp > 0 && Math.abs(o.x - x) <= cfg.lanePx;
-    return s.units.filter(u => u.mode === 'def' && inLane(u)).length + s.buildings.filter(b => b.kind !== 'king' && inLane(b)).length;
+    const extra = around(wall, { x, y: from }, { x, y: end }).len - Math.abs(end - from); // 스크럼을 돌아가는 거리
+    return extra / cfg.lanePx + s.units.filter(u => u.mode === 'def' && inLane(u)).length + s.buildings.filter(b => b.kind !== 'king' && inLane(b)).length;
   };
   let best = 0, bestCost = Infinity;
   for (let i = 0; i < cfg.laneSamples; i++) {
@@ -129,20 +161,19 @@ function pushStep(ai: AiState, s: MatchState, data: GameData, elixir: number, so
   return place(card, ai.push.x);
 }
 
-type Pt = { x: number; y: number };
 /** sec초 뒤 받을 선수의 위치. 곧장 달리는 선수는 그 방향으로, 경로가 있으면 따라가고, 적이 추적 거리 안에 있으면 제자리로 본다. */
 function predict(ai: AiState, s: MatchState, data: GameData, u: MatchState['units'][number], sec: number): Pt {
   const cfg = cfgOf(ai, data), c = data.cards[u.card] as UnitCard;
   let left = c.speed * sec * cfg.leadFrac;
-  const straight = (p: Pt): Pt => ({ x: p.x, y: p.y + forward(ai.side) * left });
+  const wall = blockFor(s, data, ai.side);
+  const straight = (p: Pt): Pt => { const at = { x: p.x, y: p.y }; advance(wall, data, ai.side, at, left); return at; };
   if (u.run) return { x: clamp(u.x + Math.cos(u.run.dir) * left, 0, data.field.width), y: clamp(u.y + Math.sin(u.run.dir) * left, 0, data.field.height) }; // 곧장 달리는 선수
   if (!cfg.predictMove) return straight(u);
   let at: Pt = { x: u.x, y: u.y };
   for (const p of u.route) {
-    const d = dist(at, p);
-    if (d > left) return { x: at.x + (p.x - at.x) * left / d, y: at.y + (p.y - at.y) * left / d };
-    left -= d;
-    at = p;
+    at = { x: at.x, y: at.y };
+    left = walk(wall, at, p, left);
+    if (left <= 0) return at;
   }
   return s.units.some(e => e.side !== ai.side && e.hp > 0 && dist(e, at) <= c.aggroPx) ? at : straight(at);
 }
@@ -192,6 +223,8 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
   ai.thinkTicks--;
   if (ai.thinkTicks <= 0 && !steal) { // 가로채러 나선 틱에는 한도를 넘지 않게 다른 배치를 하지 않는다
     ai.thinkTicks = ticksOf(data, cfg.thinkSec);
+    const slide = scrumInput(ai, s, data, elixir);
+    if (slide) { out.push(slide); elixir -= data.scrum.cost; }
     const soon = passSoon(ai, s, data);
     const threatened = threatCount(ai, s, data) >= cfg.threatMinAttackers;
     const push = threatened ? null : pushStep(ai, s, data, elixir, soon); // 위협받으면 막는 것이 먼저다

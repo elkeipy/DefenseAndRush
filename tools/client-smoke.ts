@@ -94,8 +94,8 @@ type DeckWin = { __dr: Dr & { decks: Record<string, string>[]; state: { decks: R
 const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d, 'qb'].map(c => `ch_${c}_${side}`)).sort().join();
 const plain = new URL(url).origin + new URL(url).pathname;
 
-// 13~19는 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
-const side = [slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle];
+// 13~20은 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
+const side = [slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide];
 const others = Promise.all([0, 1, 2].map(async () => { for (let f = side.shift(); f; f = side.shift()) await f(); })).then(() => null, (e: Error) => e);
 
 await page.goto(url, { timeout: HANG_MS });
@@ -486,7 +486,7 @@ async function matchPage(deck: string) {
   const p = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
   p.on('pageerror', e => errors.push(`pageerror(${deck}): ${e.message}`));
   p.on('console', m => { if (m.type() === 'error') errors.push(`console(${deck}): ${m.text()}`); });
-  await p.goto(`${new URL(url).origin}${new URL(url).pathname}?deck=${deck}&foe=guard`, { timeout: HANG_MS });
+  await p.goto(`${new URL(url).origin}${new URL(url).pathname}?deck=${deck}&foe=guard&balance=${encodeURIComponent('{"scrum":{"widthPx":0}}')}`, { timeout: HANG_MS }); // 한 선수의 동작만 보는 장면이라 스크럼은 끈다(20번이 본다)
   await p.click('button[data-level=normal]');
   await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: LOAD_MS });
   await p.evaluate(() => { const s = (globalThis as unknown as { __dr: Dr }).__dr.state; s.elixir[0] = 10; s.elixir[1] = 0; });
@@ -610,3 +610,28 @@ if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${
 else console.log('ok no console/page errors');
 await browser.close();
 process.exit(failed ? 1 : 0);
+
+/** 20. 스크럼: ▶ 버튼과 ← 키로 밀리고, 미는 동안과 재사용 대기 중에는 버튼이 꺼진다. 휴대폰 폭에서도 버튼이 화면 안에 있다. */
+async function scrumSlide(): Promise<void> {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  p.on('pageerror', e => errors.push(`scrum pageerror: ${e.message}`));
+  await p.goto(`${plain}?speed=1&deck=guard&foe=guard`, { timeout: HANG_MS });
+  await p.waitForFunction(() => !!(globalThis as unknown as { __dr?: Dr }).__dr);
+  await p.click('button[data-level=normal]');
+  type S = { __dr: { state: { tick: number; elixir: number[]; scrums: { x: number; toX: number; cdTicks: number }[] } } };
+  const now = () => p.evaluate(() => { const s = (globalThis as unknown as S).__dr.state; return { ...s.scrums[0], tick: s.tick, elixir: s.elixir[0] }; });
+  await waitFor(async () => (await now()).tick > 5, LOAD_MS, 50, p);
+  const right = p.locator('#scrumline button[data-scrum="1"]'), from = (await now()).x, box = (await right.boundingBox())!;
+  check('scrum buttons fit on a phone', box.width >= 44 && box.height >= 38 && box.x + box.width <= 390, JSON.stringify(box));
+  await right.click();
+  check('scrum button slides the wall', !!(await waitFor(async () => { const n = await now(); return n.toX > from && n.x > from && n.x < n.toX; }, 2000, 20, p)));
+  check('scrum buttons wait while it recharges', await right.isDisabled());
+  await p.screenshot({ path: join(out, '20-scrum-slide.png') });
+  check('scrum arrives', !!(await waitFor(async () => { const n = await now(); return n.x === n.toX; }, 5000, 50, p)));
+  await waitFor(async () => (await now()).cdTicks === 0, 8000, 50, p);
+  const at = (await now()).x;
+  await p.keyboard.press('ArrowLeft');
+  check('arrow key slides it back', !!(await waitFor(async () => (await now()).toX < at, 2000, 20, p)));
+  await p.screenshot({ path: join(out, '20-scrum-back.png') });
+  await p.close();
+}

@@ -1,6 +1,7 @@
 import type { GameData, UnitCard } from '@dr/data';
-import { clamp, dist, ticksOf } from './geom.ts';
+import { dist, ticksOf } from './geom.ts';
 import { addScore } from './scoring.ts';
+import { blockFor, inside, walk, type Block } from './scrum.ts';
 import { runStep } from './steer.ts';
 import type { Building, MatchState, SimEvent, Unit } from './types.ts';
 
@@ -32,22 +33,13 @@ function nearest<T extends Target>(from: { x: number; y: number }, list: T[], ok
 /** 지금 모드에서 달리는 속도(px/초). */
 export const unitSpeed = (c: UnitCard, u: Unit): number => (u.mode === 'def' && c.defSpeed > 0 ? c.defSpeed : c.speed);
 
-function moveToward(u: Unit, to: { x: number; y: number }, maxStep: number): void {
-  const d = dist(u, to);
-  if (d <= 0) return;
-  const k = clamp(maxStep, 0, d) / d;
-  u.x += (to.x - u.x) * k;
-  u.y += (to.y - u.y) * k;
-}
-
-/** 경로를 따라 step만큼 달린다. 점에 닿으면 남은 거리로 다음 점까지 이어 달려 점마다 느려지지 않는다. 경로가 끝나고 남은 거리를 돌려준다. */
-export function followRoute(u: Unit, step: number): number {
+/** 경로를 따라 step만큼 달린다. 점에 닿으면 남은 거리로 다음 점까지 이어 달려 점마다 느려지지 않는다. 벽(k) 속의 점은 건너뛰고 벽은 돌아간다. 경로가 끝나고 남은 거리를 돌려준다. */
+export function followRoute(u: Unit, step: number, k: Block | null): number {
   let left = step;
   while (left > 0 && u.route.length > 0) {
-    const p = u.route[0], d = dist(u, p);
-    if (d > left) { moveToward(u, p, left); return 0; }
-    u.x = p.x; u.y = p.y; u.route.shift();
-    left -= d;
+    if (k && inside(k, u.route[0])) { u.route.shift(); continue; }
+    left = walk(k, u, u.route[0], left);
+    if (left > 0 || dist(u, u.route[0]) <= 0) u.route.shift();
   }
   return left;
 }
@@ -65,25 +57,22 @@ function goal(s: MatchState, data: GameData, u: Unit, c: UnitCard, from: { x: nu
 /** 지금처럼 움직이면 ticks 뒤에 있을 위치. 상대가 그동안 움직이는 것은 보지 않는다. */
 export function predictPos(s: MatchState, data: GameData, u: Unit, ticks: number): { x: number; y: number } {
   const c = data.cards[u.card] as UnitCard; // 유닛은 항상 유닛 카드
+  const k = blockFor(s, data, u.side); // 벽이 그동안 움직이는 것도 보지 않는다
   let at = { x: u.x, y: u.y }, first = 0;
   for (let run = u.run ?? null; run && first < ticks; first++) ({ at, run } = runStep(s, data, u.side, c, at, run, first));
   let left = unitSpeed(c, u) / data.match.hz * (ticks - first);
-  const go = (to: { x: number; y: number }, stop: number): void => {
-    const d = dist(at, to), k = d > 0 ? clamp(d - stop, 0, left) / d : 0;
-    at.x += (to.x - at.x) * k; at.y += (to.y - at.y) * k;
-    left -= d * k;
-  };
-  if (u.mode === 'atk') for (const p of u.route) go(p, 0);
+  if (u.mode === 'atk') for (const p of u.route) if (!k || !inside(k, p)) left = walk(k, at, p, left);
   const g = left > 0 ? goal(s, data, u, c, at) : null;
-  if (g) go(g.to, g.reach);
+  if (g) walk(k, at, g.to, left, g.reach);
   return at;
 }
 
 export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): void {
+  const walls = [blockFor(s, data, 0), blockFor(s, data, 1)];
   for (const u of s.units) {
     if (u.carrier || u.hp <= 0) continue; // 공을 든 유닛은 Task 7이 움직인다
     u.cdTicks = Math.max(0, u.cdTicks - 1);
-    const c = data.cards[u.card];
+    const c = data.cards[u.card], k = walls[u.side];
     if (c.kind !== 'unit') continue;
     if (u.dive) { // 몸을 날리는 동안에는 다른 행동을 하지 않는다
       if (u.dive.left > 0) { u.x += u.dive.dx; u.y += u.dive.dy; u.dive.left--; continue; }
@@ -101,16 +90,16 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     }
     let step = unitSpeed(c, u) / data.match.hz;
     if (u.mode === 'atk' && u.route.length > 0) { // 경로 우선: 다 뛸 때까지 적을 무시한다
-      step = followRoute(u, step);
+      step = followRoute(u, step, k);
       if (step <= 0) continue;
     }
     const g = goal(s, data, u, c, u);
     if (!g) continue;
     const { target, reach } = g;
-    if (!target) { moveToward(u, g.to, step); continue; }
+    if (!target) { walk(k, u, g.to, step); continue; }
     const mult = isBuilding(target) ? c.buildingDmgMult : (data.cards[target.card] as UnitCard).family === c.family ? c.mirrorDmgMult : 1;
     const d = dist(u, target);
-    if (d > reach + REACH_EPS) moveToward(u, target, Math.min(step, d - reach));
+    if (d > reach + REACH_EPS) walk(k, u, target, step, reach);
     if (u.cdTicks <= 0 && dist(u, target) <= reach + REACH_EPS) { // 다가간 틱에 바로 때린다: 미루면 달아나는 상대는 다시 벗어나 영영 맞지 않는다
       hit(s, data, u, target, c.dmg * mult, events);
       u.cdTicks = ticksOf(data, c.rateSec);

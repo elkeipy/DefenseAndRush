@@ -1,6 +1,7 @@
 // AI가 리시버의 달릴 길을 고른다: 앞으로 한 칸씩 나아가며 거리 + 예상 피해가 가장 작은 길(칸 단위 최단 경로).
 import type { GameData, UnitCard } from '@dr/data';
 import { clamp, dist, worldY } from './geom.ts';
+import { around, blockFor, inside } from './scrum.ts';
 import type { MatchState, Side } from './types.ts';
 
 type Pt = { x: number; y: number };
@@ -23,8 +24,9 @@ export function safeRoute(s: MatchState, data: GameData, side: Side, card: UnitC
   const t = data.field.tilePx, startY = worldY(data, side, from.y);
   const rows = clamp(Math.ceil((startY - endY) / t), 1, card.routeMaxPts), cols = Math.floor(data.field.width / t);
   const at = (r: number, c: number): Pt => ({ x: (c + 0.5) * t, y: worldY(data, side, startY + (endY - startY) * r / rows) });
+  const wall = blockFor(s, data, side);
   const leg = (a: Pt, b: Pt): number => {
-    const d = dist(a, b), half = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const d = around(wall, a, b).len + (wall && inside(wall, b) ? data.field.width : 0), half = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     return d + avoid * (dangerAt(s, data, side, half) + dangerAt(s, data, side, b)) / 2 * d / card.speed;
   };
   /** 경로점 하나로 멀리 가는 카드(호크)는 한 칸씩 나눠 줄 전체를 본다 */

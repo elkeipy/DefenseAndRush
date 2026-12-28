@@ -8,7 +8,7 @@ import { spawnUnit, stepMatch } from '../src/match.ts';
 import { throwLanding } from '../src/pass.ts';
 import { dangerAt, safeRoute } from '../src/route.ts';
 import type { Ball, MatchState, Side, Unit } from '../src/types.ts';
-import { newMatch, stepN } from './helpers.ts';
+import { gameData, newMatch, stepN } from './helpers.ts';
 
 const hz = data.match.hz, c = data.cards.hawk, DEG = Math.PI / 180;
 type Pt = { x: number; y: number };

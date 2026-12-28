@@ -1,7 +1,7 @@
 // v2 클라이언트 스모크: 설치된 Edge/Chrome을 헤드리스로 띄워 배치·전환·패스·종료·다시하기를 실제 화면으로 조작한다.
 // 사용법: (apps/client 개발 서버 실행 중) node tools/client-smoke.ts [URL=http://localhost:5173/?speed=20&deck=guard&foe=guard] [출력 폴더=OS 임시 폴더]
 // 던지기 감지: controller.events는 프레임마다 비워지므로, 페이지 안에서 __dr.on 리스너로 thrown 이벤트를 모은다.
-import { chromium } from 'playwright-core';
+import { chromium, type Page } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,13 +54,38 @@ async function toScreen(x: number, y: number) {
   return { x: box.x + (x * box.width) / FIELD_W, y: box.y + (y * box.height) / FIELD_H };
 }
 async function clickField(x: number, y: number) {
+  await calm(); // 확대·흔들림 중이면 누른 자리가 옆으로 밀린다
   const p = await toScreen(x, y);
   await page.mouse.click(p.x, p.y);
 }
-async function waitFor<T>(fn: () => Promise<T | false | null>, ms: number, step = 100): Promise<T | null> {
-  for (let t = 0; t < ms; t += step) { const v = await fn(); if (v) return v; await page.waitForTimeout(step); }
-  return null;
+
+// 기다리는 시간은 게임 시계로 잰다: 프레임마다 경기에 실제로 넣은 시간(main.ts와 같이 100ms까지)을 더한 것.
+// 컴퓨터가 느려 게임이 느리게 돌면 그만큼 더 기다린다. 메뉴로 멈춰 있을 때도 흐른다.
+const HANG_MS = 60_000; // 게임이 아예 멈췄을 때 포기하는 실제 시간
+const LOAD_MS = 30_000; // 그림·페이지를 받는 실제 시간
+const clock = (p: Page): Promise<number> => p.evaluate(() => {
+  const w = globalThis as unknown as { __clk?: number; __game: { events: { on(e: string, fn: (t: number, d: number) => void): void } } };
+  if (w.__clk === undefined) { w.__clk = 0; w.__game.events.on('poststep', (_t, d) => { w.__clk! += Math.min(d, 100); }); }
+  return w.__clk;
+});
+/** fn이 참인 값을 줄 때까지, 길어도 게임 시간 ms까지 기다린다. */
+async function waitFor<T>(fn: () => Promise<T | false | null>, ms: number, step = 100, p = page): Promise<T | null> {
+  const end = (await clock(p)) + ms, hang = Date.now() + Math.max(HANG_MS, ms * 4);
+  for (;;) {
+    const late = (await clock(p)) >= end || Date.now() > hang; // 먼저 재고, 늦었어도 마지막으로 한 번 더 본다
+    const v = await fn();
+    if (v) return v;
+    if (late) return null;
+    await p.waitForTimeout(step);
+  }
 }
+/** 게임 시간 ms만큼 흐르게 둔다. */
+const play = (ms: number, p = page): Promise<null> => waitFor<never>(async () => null, ms, 20, p);
+/** 카메라 확대·흔들림과 터치다운 글자가 모두 끝나기를 기다린다. */
+const calm = () => waitFor(() => page.evaluate(() => {
+  const g = (globalThis as unknown as { __game: { scale: { width: number }; scene: { scenes: { cameras: { main: { zoom: number; shakeEffect: { isRunning: boolean } } } }[] } } }).__game, cam = g.scene.scenes[0].cameras.main;
+  return Math.abs(cam.zoom - g.scale.width / 440) < 0.01 && !cam.shakeEffect.isRunning && document.getElementById('td')!.hidden;
+}), 8000, 30);
 const waitElixir = (n: number) => waitFor(async () => (await st()).elixir >= n, 15000);
 
 const lastOf = (family: string): UnitKey => Object.entries(gameData.cards).filter(([, c]) => c.kind === 'unit' && c.family === family).at(-1)![0] as UnitKey;
@@ -69,20 +94,21 @@ type DeckWin = { __dr: Dr & { decks: Record<string, string>[]; state: { decks: R
 const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d, 'qb'].map(c => `ch_${c}_${side}`)).sort().join();
 const plain = new URL(url).origin + new URL(url).pathname;
 
-// 13~19는 다른 페이지를 쓰므로 함께 돌린다
-const others = Promise.all([slowLine(), phoneDeck(), hawkRun(), acroRoll(), changeWhileLoading(), brokenSheet(), tackle()]).then(() => null, (e: Error) => e);
+// 13~19는 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
+const side = [slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle];
+const others = Promise.all([0, 1, 2].map(async () => { for (let f = side.shift(); f; f = side.shift()) await f(); })).then(() => null, (e: Error) => e);
 
-await page.goto(url);
+await page.goto(url, { timeout: HANG_MS });
 await page.waitForSelector('#game canvas');
 await page.waitForFunction(() => !!(globalThis as unknown as { __dr?: Dr }).__dr);
 // 던지기 이벤트 수집기 (페이지 안)
 await page.evaluate(() => {
-  const w = globalThis as unknown as { __dr: { on(fn: (e: { type: string; side: number }) => void): void }; __thrown: { side: number }[] };
+  const w = globalThis as unknown as { __dr: { on(fn: (e: { type: string; side: number; y1: number }) => void): void }; __thrown: { side: number; y1: number }[] };
   w.__thrown = [];
-  w.__dr.on(e => { if (e.type === 'thrown') w.__thrown.push({ side: e.side }); });
+  w.__dr.on(e => { if (e.type === 'thrown') w.__thrown.push({ side: e.side, y1: e.y1 }); });
 });
 const thrownBy0 = () => page.evaluate(() => (globalThis as unknown as { __thrown: { side: number }[] }).__thrown.filter(t => t.side === 0).length);
-await page.waitForTimeout(500); // 그림 로딩·씬 생성 대기
+await play(500); // 그림 로딩·씬 생성 대기
 // 난이도 선택 화면: 고를 때까지 경기가 멈춰 있다
 const levelNow = () => page.evaluate(() => (globalThis as unknown as { __dr: { ai: { level: string } } }).__dr.ai.level);
 check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 3 && (await st()).tick === 0);
@@ -91,7 +117,7 @@ check('every player card can be picked, one per family is on', (await page.locat
 check('menu shows the running version', /버전 \d+/.test((await page.textContent('#end .ver')) ?? ''));
 await shot('0-menu');
 await page.click('button[data-level=normal]');
-await page.waitForTimeout(100);
+await play(100);
 check('pass button shows the charge countdown', Number(await page.textContent('#cards .pass .secs')) > 0 && (await page.textContent('#cards .pass .nm')) === '패스 충전');
 check('normal starts the match', !!(await waitFor(async () => (await st()).tick > 0, 3000)) && (await levelNow()) === 'normal');
 // 거의 수비하지 않고 20배속으로 돌리므로, 확인이 끝나기 전에 본진이 부서져 경기가 끝나지 않게 한다
@@ -147,7 +173,7 @@ await setSpeed(20);
 check('deploy plays a sound', (await playedCount()) > 0);
 await page.keyboard.press('m');
 const mutedAt = await playedCount();
-await page.waitForTimeout(600);
+await play(600);
 check('mute silences the game', (await playedCount()) === mutedAt && (await page.textContent('#mute')) === '🔇');
 await page.click('#mute');
 check('unmute by button', (await page.textContent('#mute')) === '🔊');
@@ -157,6 +183,7 @@ await waitElixir(3);
 await setSpeed(1); // 20배속이면 확인하기 전에 경로를 다 달릴 수 있다
 await page.keyboard.press('2');
 {
+  await calm();
   const a = await toScreen(160, 620), b = await toScreen(160, 450), c2 = await toScreen(260, 400);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
@@ -168,12 +195,12 @@ await page.keyboard.press('2');
 const recv = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'receiver') ?? null, 5000);
 check('deploy receiver with a route (hotkey 2 + drag)', !!recv && recv.route > 0, JSON.stringify(recv));
 await setSpeed(20);
-await page.waitForTimeout(300); // 배치 낙하 연출이 끝난 뒤
+await play(300); // 배치 낙하 연출이 끝난 뒤
 await shot('1c-markers'); // 역할 표식: ⬡ 수비수(공격 전환 = 노란 테두리), ▲ 리시버
 // 캐릭터 시트가 실제로 불러와졌는지(텍스처 존재)
 const sheets = await page.evaluate(() => { const g = (globalThis as unknown as { __game: { textures: { getTextureKeys(): string[] } } }).__game; return g.textures.getTextureKeys().filter(k => k.startsWith('ch_')).length; });
 check('character sheets loaded', sheets === 8, `ch_ textures ${sheets}`);
-await page.waitForTimeout(1500);
+await play(1500);
 await shot('1d-chars'); // 쿼터뷰 캐릭터: 팀 색, 방향, 앞뒤 정렬, 머리 위 체력 바
 // 쿼터뷰 건물: 몸체 3종 × 팀 2 + 무기 시트 3종 × 팀 2 = 12장
 const bldSheets = await page.evaluate(() => { const g = (globalThis as unknown as { __game: { textures: { getTextureKeys(): string[] } } }).__game; return g.textures.getTextureKeys().filter(k => k.startsWith('bd_')).length; });
@@ -197,13 +224,16 @@ const open = await page.waitForFunction(() => {
   if (win === null || win < 120 || s.elixir[0] < 3 || s.over) return false; // 남은 기회가 6초 이상일 때
   c.speed = 1;
   return true;
-}, null, { timeout: 20000 }).then(() => true, () => false);
-await page.waitForTimeout(100); // 버튼 글자 갱신
+}, null, { timeout: HANG_MS }).then(() => true, () => false);
+await play(100); // 버튼 글자 갱신
 check('pass window open', !!open);
 check('pass button says throw', (await page.textContent('#cards .pass .nm')) === '던져!');
 await shot('1f-pass-ready'); // 패스 버튼·QB 고리 강조
 await setSpeed(1);
 const before = await thrownBy0();
+await calm();
+// 여기까지 오는 동안 줄어든 기회와 엘릭서를 채워, 조준하는 사이 기회가 닫히지 않게 한다
+await page.evaluate(sec => { const s = (globalThis as unknown as { __dr: Dr }).__dr.state; s.pass[0].windowTicks = sec * 20; s.elixir[0] = 10; }, gameData.pass.windowSec);
 {
   // 5키로 패스 모드 → 필드를 눌러 위쪽으로 끌어냄: 방향만 정하고 파워는 누른 시간이 결정
   await page.keyboard.press('5'); await page.click('button[data-action=pass]'); await page.keyboard.press('5');
@@ -217,37 +247,50 @@ const before = await thrownBy0();
   await page.mouse.move(down.x, down.y);
   await page.mouse.down();
   await page.mouse.move(up.x, up.y, { steps: 8 });
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(1300); // 게이지는 실제 시간으로 찬다
   await shot('2-aiming');
   await page.mouse.up();
-  const landY = await waitFor(() => page.evaluate(() => (globalThis as unknown as { __dr: { state: { balls: { side: number; bounce: number; y1: number }[] } } }).__dr.state.balls.find(b => b.side === 0 && b.bounce === 0)?.y1 ?? null), 2000, 20);
+  const landY = await waitFor(async () => { const y = await page.evaluate(() => (globalThis as unknown as { __thrown: { side: number; y1: number }[] }).__thrown.filter(t => t.side === 0).at(-1)?.y1 ?? null); return (await thrownBy0()) > before ? { y } : null; }, 2000, 20).then(v => v?.y ?? null);
   await pingPong(true);
   check('a full gauge throws to the far end of the field', landY !== null && landY >= 0 && landY < 20, `y ${landY}`);
 }
-await page.waitForTimeout(250);
+await play(250);
 await shot('3-ball-flight'); // 비행 중 캐치 영역
 const thrown = (await thrownBy0()) > before;
 check('thrown event (side 0)', thrown);
 await setSpeed(20);
 
 // 남은 시간 알림: 30초에 안내, 10초부터 큰 숫자가 초마다 바뀐다
-const leftTo = (sec: number) => page.evaluate(n => { const s = (globalThis as unknown as { __dr: { state: { tick: number; durationTicks: number } } }).__dr.state; s.tick = s.durationTicks - n * 20; }, sec);
-const countText = (): Promise<string> => page.evaluate(() => { const e = document.getElementById('count')!; return e.hidden ? '' : e.innerText; });
+// 글자는 실제 시간으로 바뀌므로 페이지 안에서 나온 글자를 모두 적어 둔다. 터치다운이 나오면 숫자가 위로 비키므로 그동안 필드를 비운다
 await setSpeed(1);
+await calm();
+const leftTo = (sec: number) => page.evaluate(n => { const s = (globalThis as unknown as { __dr: { state: { tick: number; durationTicks: number; units: unknown[]; balls: unknown[]; elixir: number[] } } }).__dr.state; s.units = []; s.balls = []; s.elixir[1] = 0; s.tick = Math.round(s.durationTicks - n * 20); }, sec);
+const countText = (): Promise<string> => page.evaluate(() => { const e = document.getElementById('count')!; return e.hidden ? '' : e.innerText; });
+await page.evaluate(() => {
+  const w = globalThis as unknown as { __cues: string[] }, e = document.getElementById('count')!;
+  w.__cues = [];
+  new MutationObserver(() => { if (!e.hidden) w.__cues.push(e.textContent ?? ''); }).observe(e, { attributes: true, childList: true });
+});
+const cue = (re: RegExp, ms: number) => waitFor(async () => (await page.evaluate(() => (globalThis as unknown as { __cues: string[] }).__cues)).find(t => re.test(t.trim())) ?? null, ms, 20);
 await leftTo(30.3);
-const notice = await waitFor(async () => { const t = await countText(); return /30초/.test(t) && t; }, 3000, 30);
-await page.waitForTimeout(500);
+const notice = await cue(/30초/, 3000);
+await play(500);
 await shot('3b-final30');
 await leftTo(10.2);
-const ten = await waitFor(async () => (await countText()).trim() === '10', 2000, 20);
-await page.waitForTimeout(300);
+const ten = await cue(/^10$/, 2000);
+await play(300);
 await shot('3c-count10');
-const nine = await waitFor(async () => (await countText()).trim() === '9', 2500, 20);
+const nine = await cue(/^9$/, 2500);
 await leftTo(3.2);
-await waitFor(async () => (await countText()).trim() === '3', 2000, 20);
-await page.waitForTimeout(300);
+await cue(/^3$/, 2000);
+// 숫자가 튀어나오는 움직임이 끝난 뒤의 자리. 숫자가 바뀌기 전에 재도록 페이지 안에서 잰다
+const mid3 = await page.evaluate(async () => {
+  const q = (sel: string) => document.querySelector(sel)!;
+  await Promise.race([Promise.all(q('#count b').getAnimations().map(a => a.finished)).catch(() => {}), new Promise(ok => setTimeout(ok, 300))]);
+  const a = q('#count b').getBoundingClientRect(), f = q('#game canvas').getBoundingClientRect();
+  return { dx: a.x + a.width / 2 - f.x - f.width / 2, dy: a.y + a.height / 2 - f.y - f.height / 2, tall: a.height / f.height };
+});
 await shot('3d-count3');
-const mid3 = await page.evaluate(() => { const q = (sel: string) => document.querySelector(sel)!.getBoundingClientRect(), a = q('#count b'), f = q('#game canvas'); return { dx: a.x + a.width / 2 - f.x - f.width / 2, dy: a.y + a.height / 2 - f.y - f.height / 2, tall: a.height / f.height }; });
 check('countdown sits in the middle of the field and stays small', Math.abs(mid3.dx) < 4 && Math.abs(mid3.dy) < 4 && mid3.tall < 0.25, JSON.stringify(mid3));
 check('30s notice and a big 10s countdown', !!notice && /2배/.test(notice) && !!ten && !!nine, JSON.stringify({ notice, ten, nine }));
 await setSpeed(20);
@@ -256,19 +299,19 @@ await setSpeed(20);
 const endShown = await waitFor(async () => (await page.locator('#end:not([hidden])').count()) > 0, 30000, 250);
 check('end screen shown', !!endShown && (await countText()) === '');
 const objEnd = await objCount();
-await page.waitForTimeout(300);
+await play(300);
 await shot('4-end');
 const s = await st();
 check('end screen lists tower and tackle points', /타워 \d+ · 태클 \d+/.test((await page.textContent('#end')) ?? ''));
 check('balanceVersion', typeof s.ver === 'string' && s.ver.length > 0 && ((await page.textContent('#end')) ?? '').includes(s.ver), s.ver);
 
 // 7. 다시 하기
+await setSpeed(1); // 20배속에서는 정상 효과도 20배로 겹쳐 누수와 구분되지 않는다
 await page.click('button[data-action=restart]');
-await page.waitForTimeout(500);
+await play(500);
 const after = await st();
 check('restart', !after.over && after.tick < s.tick / 4, `tick ${s.tick} -> ${after.tick}`);
-await setSpeed(1); // 20배속에서는 정상 효과도 20배로 겹쳐 누수와 구분되지 않는다
-await page.waitForTimeout(1500); // 그동안 나온 효과가 끝나기를 기다린다
+await play(1500); // 그동안 나온 효과가 끝나기를 기다린다
 const objRestart = await objCount();
 check('no ghost objects after restart', objRestart > 0 && objRestart <= objStart * 3, `objects start ${objStart}, end ${objEnd}, restart+2s ${objRestart}`);
 console.log(`objects start ${objStart}, end ${objEnd}, restart+2s ${objRestart}`);
@@ -290,7 +333,7 @@ for (const [i, x] of [60, 380].entries()) {
   await waitFor(async () => (await mine()).turrets > i, 2000, 50);
 }
 await fillElixir();
-await page.waitForTimeout(150);
+await play(150);
 const full = await mine();
 const locked = await page.locator('#cards button[data-card].full:disabled').count();
 const counts = await page.locator('#cards .cnt').allTextContents();
@@ -298,7 +341,7 @@ check('deploy limit locks the cards', full.units === 5 && full.turrets === 2 && 
 await page.keyboard.press('2');
 const limitToast = (await page.textContent('#toast')) ?? '';
 await clickField(220, 560);
-await page.waitForTimeout(200);
+await play(200);
 check('limit toast on hotkey, nothing deployed', limitToast.includes('5명') && (await mine()).units === 5, limitToast);
 await shot('5-limit');
 
@@ -324,7 +367,7 @@ const punched = await page.evaluate(id => {
   for (const fn of w.__dr.listeners) fn({ type: 'caught', side: 0, unitId: id, catcherSide: 0, yards: 50, pts: 30, intercepted: false, bounces: 0, dive: false });
   return w.__game.scene.scenes[0].cameras.main.zoom;
 }, catcher?.id ?? -1);
-await page.waitForTimeout(120);
+await play(120);
 await shot('6-catch');
 check('catch zooms in and settles back', punched > baseZoom && !!(await waitFor(async () => Math.abs((await zoomNow()) - (await resNow())) < 0.01, 3000)), `zoom ${baseZoom} → ${punched}`);
 
@@ -338,28 +381,43 @@ const dive = await page.evaluate(() => new Promise<{ dived: boolean; caught: boo
   const u = s.units[0];
   Object.assign(u, { card: 'receiver', mode: 'atk', x: 200, y: 420, route: Array.from({ length: 20 }, (_, i) => ({ x: 200, y: 408 - i * 12 })), hp: 1e6, maxHp: 1e6 });
   s.balls = [{ id: s.nextId++, side: 0, x0: 220, y0: 690, x1: 205, y1: 330, t: 0, T: 16, bounce: 0, qbY: 690 }];
-  let dived = false, at = 0, y = 0, back = 0;
-  const watch = (): void => { back = Math.max(back, u.y - y); if (performance.now() - at < 600) requestAnimationFrame(watch); };
+  const clk = () => (globalThis as unknown as { __clk: number }).__clk, start = clk(); // 게임 시계
+  let dived = false, at = -1, y = 0, back = 0, dive = false;
   c.on(e => {
     if (e.type === 'dive' && e.unitId === u.id) dived = true;
-    if (e.type === 'caught' && e.unitId === u.id && !at) { at = performance.now(); y = u.y; watch(); setTimeout(() => done({ dived, caught: !!e.dive, moved: y - u.y, back, ms: performance.now() - at }), 600); }
+    if (e.type === 'caught' && e.unitId === u.id && at < 0) { at = clk(); y = u.y; dive = !!e.dive; }
   });
-  setTimeout(() => done({ dived, caught: false, moved: 0, back: 0, ms: 0 }), 4000);
+  const watch = (): void => {
+    if (at >= 0) back = Math.max(back, u.y - y);
+    if (at >= 0 && clk() - at >= 600) done({ dived, caught: dive, moved: y - u.y, back, ms: clk() - at });
+    else if (at < 0 && clk() - start >= 4000) done({ dived, caught: false, moved: 0, back: 0, ms: 0 });
+    else requestAnimationFrame(watch);
+  };
+  watch();
 }));
-const speed = dive.moved / (dive.ms / 1000); // 운반 속도 66 × 0.8 ≈ 53px/s
+const speed = dive.ms > 0 ? dive.moved / (dive.ms / 1000) : 0; // 운반 속도 66 × 0.8 ≈ 53px/s
 check('a receiver dives for a ball just out of reach and keeps running forward after the catch', dive.dived && dive.caught && speed > 35 && dive.back < 1, JSON.stringify({ ...dive, speed: Math.round(speed) }));
 
 // 12. 터치다운: 큰 글자가 2초 넘게 보이고, 입력을 막지 않으며, 화면 배율이 돌아온다
-await page.evaluate(() => { const s = (globalThis as unknown as { __dr: { state: { units: { carrier: boolean; route: unknown[]; y: number }[] } } }).__dr.state; Object.assign(s.units[0], { carrier: true, route: [], y: 28 }); });
+// 글자는 실제 시간으로 사라지므로 보인 시간을 페이지 안에서 잰다
+const tdShow = page.evaluate(() => new Promise<{ ms: number; text: string; through?: string } | null>(done => {
+  const s = (globalThis as unknown as { __dr: { state: { units: { carrier: boolean; route: unknown[]; y: number }[] } } }).__dr.state, td = document.getElementById('td')!;
+  let at = 0, text = '', through: string | undefined;
+  new MutationObserver(() => {
+    if (!td.hidden && !at) {
+      at = performance.now(); text = td.innerText;
+      requestAnimationFrame(() => { if (td.hidden) return; const r = document.querySelector('#game canvas')!.getBoundingClientRect(); through = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.tagName; });
+    } else if (td.hidden && at) done({ ms: performance.now() - at, text, through });
+  }).observe(td, { attributes: true });
+  Object.assign(s.units[0], { carrier: true, route: [], y: 28 });
+  setTimeout(() => done(null), 30_000);
+}));
 const tdUp = (): Promise<boolean> => page.evaluate(() => !document.getElementById('td')!.hidden);
-const tdShown = !!(await waitFor(tdUp, 2000, 30));
-const tdText = await page.locator('#td').innerText();
+await waitFor(tdUp, 2000, 30);
 await page.waitForTimeout(1200);
 await shot('7-touchdown');
-const through = await page.evaluate(() => { const r = document.querySelector('#game canvas')!.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.tagName; });
-await page.waitForTimeout(900);
-const tdStill = await tdUp();
-check('touchdown show stays up over two seconds, lets input through, then clears', tdShown && tdStill && through === 'CANVAS' && /\+\d+/.test(tdText) && !!(await waitFor(async () => !(await tdUp()) && Math.abs((await zoomNow()) - (await resNow())) < 0.01, 4000)), JSON.stringify({ tdShown, tdStill, through, tdText }));
+const td = await tdShow;
+check('touchdown show stays up over two seconds, lets input through, then clears', !!td && td.ms > 2000 && td.through === 'CANVAS' && /\+\d+/.test(td.text) && !!(await waitFor(async () => !(await tdUp()) && Math.abs((await zoomNow()) - (await resNow())) < 0.01, 4000)), JSON.stringify(td));
 
 console.log(`배율 처음 ${baseZoom}, 지금 ${await resNow()}, 카메라 ${await zoomNow()}`);
 
@@ -370,9 +428,9 @@ async function slowLine(): Promise<void> {
   let release = (): void => {};
   const held = new Promise<void>(r => { release = r; });
   await slow.route(/chars\/receiver_1\.webp/, async r => { await held; await r.continue(); });
-  await slow.goto(url);
+  await slow.goto(url, { timeout: HANG_MS });
   await slow.click('button[data-level=expert]');
-  await slow.waitForTimeout(1500);
+  await play(1500, slow);
   const slowState = () => slow.evaluate(() => {
     const w = globalThis as unknown as { __dr: Dr; __game: { scene: { scenes: { children: { length: number } }[] } } };
     return { tick: w.__dr.state.tick, objects: w.__game.scene.scenes[0].children.length, level: (w.__dr as unknown as { ai: { level: string } }).ai.level, menu: !document.getElementById('end')!.hidden, load: document.querySelector('#end .load')?.textContent ?? '' };
@@ -380,7 +438,7 @@ async function slowLine(): Promise<void> {
   const during = await slowState();
   await slow.screenshot({ path: join(out, '8-loading.png') });
   release();
-  const begun = await slow.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.tick > 0, null, { timeout: 8000 }).then(() => true, () => false);
+  const begun = await slow.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.tick > 0, null, { timeout: LOAD_MS }).then(() => true, () => false);
   const started = await slowState();
   check('while images load the field is up, the match waits, then starts with the picked level', during.tick === 0 && during.objects === 1 && during.menu && /곧 시작합니다 \d+%/.test(during.load) && begun && !started.menu && started.level === 'expert' && started.objects > 10, JSON.stringify({ during, begun, started }));
   await slow.close();
@@ -395,14 +453,14 @@ async function phoneDeck(): Promise<void> {
     const w = globalThis as unknown as DeckWin;
     return { tick: w.__dr.state.tick, over: !!w.__dr.state.over, next: Object.values(w.__dr.decks[0]), playing: w.__dr.state.decks.map(d => Object.values(d)), hand: [...document.querySelectorAll<HTMLElement>('#cards button[data-card]')].map(b => b.dataset.card), sheets: w.__game?.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() ?? [] };
   });
-  await phone.goto(plain);
-  await phone.waitForFunction(() => { const l = document.querySelector<HTMLElement>('#end .load'); return !!l && l.hidden; }, null, { timeout: 15000 });
+  await phone.goto(plain, { timeout: HANG_MS });
+  await phone.waitForFunction(() => { const l = document.querySelector<HTMLElement>('#end .load'); return !!l && l.hidden; }, null, { timeout: LOAD_MS });
   const menuBox = await phone.locator('#end .card').boundingBox();
   await phone.screenshot({ path: join(out, '9-deck.png') });
   check('the menu fits a 390×760 phone', !!menuBox && menuBox.y >= 0 && menuBox.y + menuBox.height + 8 <= 760 && menuBox.x >= 0 && menuBox.x + menuBox.width <= 390, JSON.stringify(menuBox));
   for (const k of wantDeck) await phone.click(`button[data-pick=${k}]`);
   await phone.click('button[data-level=normal]');
-  await phone.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: 15000 }).catch(() => {});
+  await phone.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: LOAD_MS }).catch(() => {});
   const p1 = await phoneState();
   check('a deck changed right before the level starts with that deck, its buttons and only its sheets', p1.tick > 0 && p1.playing[0].join() === wantDeck.join() && p1.hand.join() === [...wantDeck, 'turret'].join() && p1.sheets.join() === sheetsOf(p1.playing), JSON.stringify(p1));
   // 새 선수를 실제로 놓아 본다
@@ -412,7 +470,7 @@ async function phoneDeck(): Promise<void> {
     await phone.keyboard.press(String(i + 1));
     const box = (await phone.locator('#game canvas').boundingBox())!;
     await phone.mouse.click(box.x + (x * box.width) / FIELD_W, box.y + (560 * box.height) / FIELD_H);
-    await phone.waitForTimeout(250);
+    await waitFor(async () => (await phone.evaluate(() => (globalThis as unknown as DeckWin).__dr.state.units.filter(u => u.side === 0).length)) > i, 3000, 50, phone);
 }
 await phone.screenshot({ path: join(out, '10-new-units.png') });
 const placed = await phone.evaluate(() => (globalThis as unknown as DeckWin).__dr.state.units.filter(u => u.side === 0).map(u => u.card));
@@ -428,9 +486,9 @@ async function matchPage(deck: string) {
   const p = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
   p.on('pageerror', e => errors.push(`pageerror(${deck}): ${e.message}`));
   p.on('console', m => { if (m.type() === 'error') errors.push(`console(${deck}): ${m.text()}`); });
-  await p.goto(`${new URL(url).origin}${new URL(url).pathname}?deck=${deck}&foe=guard`);
+  await p.goto(`${new URL(url).origin}${new URL(url).pathname}?deck=${deck}&foe=guard`, { timeout: HANG_MS });
   await p.click('button[data-level=normal]');
-  await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: 15000 });
+  await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: LOAD_MS });
   await p.evaluate(() => { const s = (globalThis as unknown as { __dr: Dr }).__dr.state; s.elixir[0] = 10; s.elixir[1] = 0; });
   return p;
 }
@@ -443,12 +501,14 @@ async function hawkRun(): Promise<void> {
   await p.mouse.move(box.x + 120 * k, box.y + 560 * k);
   await p.mouse.down();
   await p.mouse.move(box.x + 220 * k, box.y + 460 * k, { steps: 6 });
-  await p.waitForTimeout(100);
+  await play(100, p);
   await p.screenshot({ path: join(out, '11-hawk-aim.png') });
   await p.mouse.up();
-  await p.waitForTimeout(900);
+  type W = { __dr: { state: { units: { side: number; card: string; x: number; y: number; run?: { dir: number } }[] } } };
+  const hawk = () => p.evaluate(() => (globalThis as unknown as W).__dr.state.units.find(v => v.side === 0));
+  await waitFor(async () => ((await hawk())?.x ?? 0) > 140, 3000, 50, p); // 0.5초쯤 달리면 닿는다
+  const u = await hawk();
   await p.screenshot({ path: join(out, '12-hawk-run.png') });
-  const u = await p.evaluate(() => (globalThis as unknown as { __dr: { state: { units: { side: number; card: string; x: number; y: number; run?: { dir: number } }[] } } }).__dr.state.units.find(v => v.side === 0));
   check('a hawk runs straight the way it was dragged', u?.card === 'hawk' && !!u.run && Math.abs(u.run.dir + Math.PI / 4) < 0.05 && Math.abs(u.x - 120 + (u.y - 560)) < 3 && u.x > 140, JSON.stringify(u));
   await p.close();
 }
@@ -479,10 +539,10 @@ async function acroRoll(): Promise<void> {
     watch();
   });
   type W = { __roll: { dived: boolean; caught: boolean; from: number; to: number; done: boolean } };
-  await p.waitForFunction(() => (globalThis as unknown as W).__roll.caught, null, { timeout: 5000 }).catch(() => {});
-  await p.waitForTimeout(120);
+  await waitFor(() => p.evaluate(() => (globalThis as unknown as W).__roll.caught), 5000, 30, p);
+  await play(120, p);
   await p.screenshot({ path: join(out, '13-acro-roll.png') });
-  await p.waitForFunction(() => (globalThis as unknown as W).__roll.done, null, { timeout: 5000 }).catch(() => {});
+  await waitFor(() => p.evaluate(() => (globalThis as unknown as W).__roll.done), 5000, 30, p);
   const r = await p.evaluate(() => (globalThis as unknown as W).__roll);
   check('an acro dives, catches and rolls 45px forward', r.dived && r.caught && r.done && r.from - r.to > 35 && r.from - r.to < 56, JSON.stringify(r)); // 화면 프레임마다 재므로 한두 틱 어긋난다
   await p.close();
@@ -495,12 +555,12 @@ async function changeWhileLoading(): Promise<void> {
   let go = (): void => {};
   const wait = new Promise<void>(r => { go = r; });
   await p.route(/chars\/qb_1\.webp/, async r => { await wait; await r.continue(); });
-  await p.goto(plain);
+  await p.goto(plain, { timeout: HANG_MS });
   await p.click('button[data-level=normal]');
   for (const k of wantDeck) await p.click(`button[data-pick=${k}]`);
-  await p.waitForTimeout(300);
+  await play(300, p);
   go();
-  await p.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: 15000 }).catch(() => {});
+  await p.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: LOAD_MS }).catch(() => {});
   const r = await p.evaluate(() => { const w = globalThis as unknown as DeckWin; return { tick: w.__dr.state.tick, playing: w.__dr.state.decks.map(d => Object.values(d)), sheets: w.__game.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() }; });
   check('the first match has the pictures of both decks, also when the deck changed while loading', r.tick > 0 && r.playing[0].join() === wantDeck.join() && sheetsOf(r.playing).split(',').every(k => r.sheets.includes(k)), JSON.stringify(r));
   await p.close();
@@ -510,9 +570,9 @@ async function changeWhileLoading(): Promise<void> {
 async function brokenSheet(): Promise<void> {
   const p = await browser.newPage({ viewport: { width: 390, height: 760 } });
   await p.route(/chars\/guard_0\.webp/, r => r.fulfill({ status: 200, contentType: 'image/webp', body: 'broken' }));
-  await p.goto(url);
+  await p.goto(url, { timeout: HANG_MS });
   await p.click('button[data-level=normal]');
-  const ok = await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: 10000 }).then(() => true, () => false);
+  const ok = await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: LOAD_MS }).then(() => true, () => false);
   check('a broken sheet does not keep the match from starting', ok, (await p.textContent('#end .load').catch(() => '')) ?? '');
   await p.close();
 }
@@ -535,8 +595,8 @@ async function tackle(): Promise<void> {
     w.__dr.on(e => { if (e.type === 'tackled') w.__tk = { by: e.by, pts: e.pts }; });
   });
   type W = { __tk: { by?: number; pts?: number } | null; __dr: { state: { scoreLog: { side: number; source: string; pts: number }[] } } };
-  await p.waitForFunction(() => (globalThis as unknown as W).__tk, null, { timeout: 5000 }).catch(() => {});
-  await p.waitForTimeout(150);
+  await waitFor(() => p.evaluate(() => (globalThis as unknown as W).__tk), 5000, 30, p);
+  await play(150, p);
   await p.screenshot({ path: join(out, '19-tackle.png') });
   const r = await p.evaluate(() => { const w = globalThis as unknown as W; return { tk: w.__tk, log: w.__dr.state.scoreLog.filter(e => e.source === 'tackle') }; });
   check('a guard goes for the ball carrier and the tackle pays its side', r.tk?.by === 0 && r.tk.pts === gameData.scoring.tackle && r.log.length === 1 && r.log[0].side === 0, JSON.stringify(r));

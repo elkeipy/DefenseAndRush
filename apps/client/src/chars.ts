@@ -4,8 +4,8 @@ import manifest from './chars.manifest.json' with { type: 'json' };
 import { UNIT_SIZE, variantFor } from './look.ts';
 
 export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'catch' | 'dive' | 'carry' | 'throw' | 'cheer' | 'roll';
-/** 카드 키와 같은 이름 + 쿼터백 */
-export type CharRole = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'qb';
+/** 카드 키와 같은 이름 + 쿼터백 + 스크럼 */
+export type CharRole = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'qb' | 'scrum';
 interface AnimSpan { start: number; frames: number; fps: number; loop: boolean }
 
 const anims = manifest.anims as Record<CharAnim, AnimSpan>;
@@ -26,7 +26,8 @@ export const CHAR = {
   sheets: manifest.sheets as Record<string, string[]>, // [팀 0, 팀 1]
   /** 시트 안 프레임 위치(두 팀 공통). 프레임 이름 = frameIndex 번호 */
   atlas: manifest.atlas as Record<string, string>,
-  portraits: manifest.portraits as Record<CharRole, string>,
+  /** 카드 버튼 초상화(스크럼은 카드가 아니라 없다) */
+  portraits: manifest.portraits as Record<Exclude<CharRole, 'scrum'>, string>,
 };
 
 /** 8구역 k(0 위, 시계 방향) → [시트 방향(S0 SE1 E2 NE3 N4), 좌우 뒤집기] */

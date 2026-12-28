@@ -125,7 +125,7 @@ export function dress(model: THREE.Object3D, team: 0 | 1, look: Look): void {
   };
   const jersey = mat(TEAMS[team]), skin = mat(look.skin), dark = mat('#1f2937');
   const pants = mat(role === 'lineman' ? '#e8d9a8' : '#f1f5f9'), trim = mat(role === 'lineman' || role === 'qb' ? GOLD : WHITE);
-  const glove = role === 'receiver' ? jersey : dark;
+  const glove = look.glove ? mat(look.glove) : role === 'receiver' ? jersey : dark;
   for (const [s, side] of [[1, 'left'], [-1, 'right']] as const) {
     wear(leg(s, wide, TEAMS[team], pants, dark), `leg-${side}`);
     wear(arm(s, wide, role === 'lineman' ? 1.18 : 1, jersey, trim, skin, glove), `arm-${side}`);

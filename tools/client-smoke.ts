@@ -91,7 +91,7 @@ const waitElixir = (n: number) => waitFor(async () => (await st()).elixir >= n, 
 const lastOf = (family: string): UnitKey => Object.entries(gameData.cards).filter(([, c]) => c.kind === 'unit' && c.family === family).at(-1)![0] as UnitKey;
 const wantDeck = [lastOf('guard'), lastOf('receiver'), lastOf('lineman')];
 type DeckWin = { __dr: Dr & { decks: Record<string, string>[]; state: { decks: Record<string, string>[] } }; __game: { textures: { getTextureKeys(): string[] } } };
-const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d, 'qb'].map(c => `ch_${c}_${side}`)).sort().join();
+const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d, 'qb', 'scrum'].map(c => `ch_${c}_${side}`)).sort().join();
 const plain = new URL(url).origin + new URL(url).pathname;
 
 // 13~20은 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩

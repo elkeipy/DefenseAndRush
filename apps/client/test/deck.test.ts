@@ -34,8 +34,8 @@ describe('saved deck', () => {
 });
 
 describe('sheets for a match', () => {
-  it('needs my deck in blue, the foe deck in red and both quarterbacks', () => {
+  it('needs my deck in blue, the foe deck in red, both quarterbacks and both scrums', () => {
     const keys = sheetsFor([{ ...baseDeck(), guard: rhino }, { ...baseDeck(), receiver: hawk }]).map(s => s.key);
-    expect([...keys].sort()).toEqual(['ch_guard_1', 'ch_hawk_1', 'ch_lineman_0', 'ch_lineman_1', 'ch_qb_0', 'ch_qb_1', 'ch_receiver_0', 'ch_rhino_0']);
+    expect([...keys].sort()).toEqual(['ch_guard_1', 'ch_hawk_1', 'ch_lineman_0', 'ch_lineman_1', 'ch_qb_0', 'ch_qb_1', 'ch_receiver_0', 'ch_rhino_0', 'ch_scrum_0', 'ch_scrum_1']);
   });
 });

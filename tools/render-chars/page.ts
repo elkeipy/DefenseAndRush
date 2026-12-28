@@ -15,7 +15,8 @@ export interface RenderReq {
   looks: [Look, Look];
   /** 모든 동작. draw가 false면 번호만 차지하고 그리지 않는다 */
   anims: (AnimDef & { draw: boolean })[];
-  dirs: number; framePx: number; maxSide: number; elevationDeg: number; viewH: number; lookY: number;
+  /** 방향 수와 그중 그리는 방향 */
+  dirs: number; drawDirs: number[]; framePx: number; maxSide: number; elevationDeg: number; viewH: number; lookY: number;
 }
 type Rect = { x: number; y: number; w: number; h: number };
 /** Phaser 아틀라스(JSON hash)의 프레임 */
@@ -143,7 +144,7 @@ async function renderChars(req: RenderReq): Promise<RenderRes> {
     for (let d = 0; d < req.dirs; d++) {
       root.rotation.y = (d * Math.PI) / 4;
       for (const a of req.anims) {
-        if (!a.draw) { index += a.frames; continue; }
+        if (!a.draw || !req.drawDirs.includes(d)) { index += a.frames; continue; }
         const clip = clips.get(a.name)!;
         ball.visible = !!a.ball;
         mixer.stopAllAction();

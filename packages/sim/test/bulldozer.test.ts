@@ -16,7 +16,7 @@ const setup = (x = 100, y = 260) => {
 
 describe('bulldozer', () => {
   test('is a slower lineman that ignores players, smashes buildings and catches wide', () => {
-    expect(c).toEqual({ ...data.cards.lineman, name: '불도저', icon: '🚜', hp: 750, speed: 24, catchPx: 28, aggroPx: 0, buildingDmgMult: 6 });
+    expect(c).toEqual({ ...data.cards.lineman, name: '불도저', icon: '🚜', hp: 750, speed: 24, catchPx: 34, aggroPx: 0, buildingDmgMult: 6 });
   });
 
   test('aggroPx may be 0 but not negative', () => {

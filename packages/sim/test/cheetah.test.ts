@@ -16,7 +16,7 @@ const cheetah = (x: number, y: number) => {
 
 describe('cheetah', () => {
   test('is a guard with a weaker punch that is fast while guarding', () => {
-    expect(c).toEqual({ ...data.cards.guard, name: '치타', icon: '🐆', dmg: 31, defSpeed: 66 });
+    expect(c).toEqual({ ...data.cards.guard, name: '치타', icon: '🐆', dmg: 33, defSpeed: 66 });
   });
 
   test('runs at defSpeed toward an enemy while guarding', () => {

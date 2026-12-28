@@ -1,10 +1,11 @@
 /// <reference lib="dom" />
 // 캐릭터마다 다른 장식(뿔·가시·귀·고글·볏). 게임 크기에서도 실루엣으로 구분되게 한다. 숫자는 전부 생김새다.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Look } from './config.ts';
 import { mat } from './toon.ts';
 
-const BONE = '#fff3c4', STEEL = '#e5e7eb', SPOT = '#fbbf24', INK_BLUE = '#1f2937', ORANGE = '#ff8a00';
+const BONE = '#fff3c4', STEEL = '#e5e7eb', SPOT = '#fbbf24', INK_BLUE = '#1f2937', ORANGE = '#ff8a00', IRON = '#64748b', GOLD = '#ffc220';
 /** 점박이 자리: [가로각, 세로각] */
 const SPOTS: [number, number][] = [[0.55, 0.75], [-0.6, 0.9], [1.4, 0.55], [-1.35, 0.45], [2.1, 0.9], [-2.2, 0.7], [3.14, 0.4], [2.6, 0.2], [-2.7, 0.15], [0, 1.25], [1.75, 0.05], [-1.8, 0], [3, 1]];
 
@@ -45,12 +46,38 @@ const HEADGEAR: Record<NonNullable<Look['extra']>, (g: THREE.Group, r: number) =
   horns(g, r) {
     for (const s of [-1, 1]) { const h = at(cone(0.06, 0.2, BONE), [s * r * 0.98, r * 0.62, 0.02]); h.rotation.z = -s * 0.95; g.add(h); }
   },
+  wall(g, r) { // 이마 위의 두꺼운 쇠테와 리벳
+    const band = at(new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, 0.03, 10, 40), mat(IRON, { shiny: true })), [0, r * 0.3, 0]);
+    band.rotation.x = Math.PI / 2;
+    band.scale.y = 1.06;
+    g.add(band);
+    for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), mat(GOLD, { shiny: true })), [Math.sin(a) * r * 1.12, r * 0.3, Math.cos(a) * r * 1.18])); }
+  },
 };
 
 /** 어깨 패드 위의 쇠가시. */
 function spikes({ x, y, h }: Look['pads']): THREE.Group {
   const g = new THREE.Group();
   for (const s of [-1, 1]) for (const z of [-0.08, 0.05]) { const c = at(cone(0.036, 0.13, STEEL), [s * (x + 0.04), y + h / 2 + 0.04, z]); c.rotation.z = -s * 0.55; g.add(c); }
+  return g;
+}
+
+/** 가슴과 등의 강철 판: 편 색 갈매기 무늬와 리벳. 뒤에서도 앞에서도 스크럼임이 보인다. */
+function plates(color: string): THREE.Group {
+  const g = new THREE.Group();
+  for (const turn of [0, Math.PI]) {
+    const k = new THREE.Group();
+    k.rotation.y = turn;
+    k.add(at(new THREE.Mesh(new RoundedBoxGeometry(0.27, 0.2, 0.05, 3, 0.022), mat(STEEL, { shiny: true })), [0, 0.25, 0.165]));
+    for (const s of [-1, 1]) {
+      const v = at(new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.04, 0.02), mat(color)), [s * 0.043, 0.25, 0.196]);
+      v.rotation.z = -s * 0.6;
+      k.add(v);
+      for (const y of [0.17, 0.32]) k.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), mat(GOLD, { shiny: true })), [s * 0.112, y, 0.192]));
+    }
+    g.add(k);
+  }
+  g.position.z = -0.02;
   return g;
 }
 
@@ -61,5 +88,6 @@ export function extras(look: Look, head: { at: readonly [number, number, number]
   HEADGEAR[look.extra](g, look.helmet.r);
   g.scale.setScalar(head.size);
   wear(g, 'head');
+  if (look.extra === 'wall') wear(plates(look.pads.color), 'torso');
   if (look.extra === 'rhino') wear(spikes(look.pads), 'torso');
 }

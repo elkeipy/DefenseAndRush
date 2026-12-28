@@ -102,6 +102,9 @@
     ],
     "qb": [
       "qb"
+    ],
+    "scrum": [
+      "scrum"
     ]
   },
   "sheets": {
@@ -140,6 +143,10 @@
     "qb": [
       "chars/qb_0.webp",
       "chars/qb_1.webp"
+    ],
+    "scrum": [
+      "chars/scrum_0.webp",
+      "chars/scrum_1.webp"
     ]
   },
   "atlas": {
@@ -151,7 +158,8 @@
     "acro": "chars/acro.json",
     "lineman": "chars/lineman.json",
     "bulldozer": "chars/bulldozer.json",
-    "qb": "chars/qb.json"
+    "qb": "chars/qb.json",
+    "scrum": "chars/scrum.json"
   },
   "portraits": {
     "guard": "chars/portrait_guard.png",

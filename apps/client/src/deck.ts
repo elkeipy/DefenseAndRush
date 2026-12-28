@@ -40,8 +40,8 @@ export function saveDeck(store: Store, deck: Deck): void {
   try { store.setItem(DECK_KEY, JSON.stringify(deck)); } catch { /* 기억하지 못해도 이번 경기에는 쓴다 */ }
 }
 
-/** 이 덱끼리의 경기에 나오는 캐릭터 시트: 내 덱은 팀 0, 상대 덱은 팀 1, 쿼터백은 둘 다. */
+/** 이 덱끼리의 경기에 나오는 캐릭터 시트: 내 덱은 팀 0, 상대 덱은 팀 1, 쿼터백과 스크럼은 둘 다. */
 export function sheetsFor(decks: readonly [Deck, Deck]): { key: string; ch: string; side: Side }[] {
   return ([0, 1] as Side[]).flatMap(side =>
-    [...Object.values(decks[side]), 'qb' as const].flatMap(role => CHAR.roles[role]).map(ch => ({ key: charKey(ch, side), ch, side })));
+    [...Object.values(decks[side]), 'qb' as const, 'scrum' as const].flatMap(role => CHAR.roles[role]).map(ch => ({ key: charKey(ch, side), ch, side })));
 }

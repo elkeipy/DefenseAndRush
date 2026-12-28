@@ -1,8 +1,8 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(파일 8MB, GPU 80MB): 한 경기에 받는 시트(쿼터백 2장 + 팀마다 계열별 1장) 기준. 캐릭터 9 × 팀 2 = 시트 18장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
+// 용량 상한(파일 8MB, GPU 80MB): 한 경기에 받는 시트(쿼터백·스크럼 2장씩 + 팀마다 계열별 1장) 기준. 캐릭터 10 × 팀 2 = 시트 20장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
 
-/** 카드 키와 같은 이름 + 쿼터백 */
-export type Role = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'qb';
+/** 카드 키와 같은 이름 + 쿼터백 + 스크럼(배치 카드가 아닌 수비벽 선수) */
+export type Role = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'qb' | 'scrum';
 export type Family = 'guard' | 'receiver' | 'lineman' | 'qb';
 
 /** 뼈대와 동작을 가져오는 모델(원본 파일 character-<이름>.glb). 몸은 body.ts가 새로 만든다. */
@@ -13,7 +13,7 @@ export interface Helmet { r: number; shell: string; stripe: string; stripes: 1 |
 /** 어깨 패드: 중심까지 거리 x, 크기 w·h·d, 높이 y. */
 export interface Pads { x: number; w: number; h: number; d: number; y: number; color: string; trim: string }
 /** beard가 null이면 수염이 없다. scale은 체형만(화면 크기는 게임의 CHAR_SCALE). */
-export interface Look { family: Family; /** 등번호 */ num: string; /** 장식(extras.ts) */ extra?: 'rhino' | 'cheetah' | 'visor' | 'mohawk' | 'horns'; scale: [number, number, number]; skin: string; beard: string | null; helmet: Helmet; pads: Pads }
+export interface Look { family: Family; /** 등번호 */ num: string; /** 장식(extras.ts) */ extra?: 'rhino' | 'cheetah' | 'visor' | 'mohawk' | 'horns' | 'wall'; scale: [number, number, number]; skin: string; beard: string | null; /** 장갑 색(없으면 계열 기본) */ glove?: string; helmet: Helmet; pads: Pads }
 
 export const TEAMS: Record<0 | 1, string> = { 0: '#1f6fe5', 1: '#e3262e' };
 const DARK = ['#16327f', '#8f1420'];
@@ -55,6 +55,9 @@ export function look(role: Role, team: 0 | 1): Look {
     case 'acro': return dressed('receiver', team, { num: '7', extra: 'mohawk', scale: [0.9, 1.06, 0.92] },
       { shell: c, stripe: LIME, stripeW: 1, mask: PINK }, { x: 0.132, w: 0.14, h: 0.085, trim: PINK });
     case 'bulldozer': return dressed('lineman', team, { num: '66', extra: 'horns', beard: '#3b2a20' }, { shell: '#4b5563', stripe: c, stripeW: 3 }, { trim: BLACK });
+    // 스크럼: 강철 판을 앞뒤로 두르고 볏을 단 투구. 다섯 명이 같은 그림이라 번호는 판으로 가린다
+    case 'scrum': return dressed('lineman', team, { num: '', extra: 'wall', scale: [1.14, 0.98, 1.12], beard: '#3b2a20', glove: GOLD },
+      { shell: '#cbd5e1', stripe: c, stripes: 1, stripeW: 2.6, bars: 2, mask: STEEL }, { x: 0.235, w: 0.31, h: 0.2, d: 0.34, color: c, trim: '#cbd5e1' });
     case 'qb': return {
       family: 'qb', num: '12',
       scale: [1, 1, 1], skin: '#f0b48a', beard: null,
@@ -63,10 +66,12 @@ export function look(role: Role, team: 0 | 1): Look {
     };
   }
 }
-export const ROLES: Role[] = ['guard', 'rhino', 'cheetah', 'receiver', 'hawk', 'acro', 'lineman', 'bulldozer', 'qb'];
+export const ROLES: Role[] = ['guard', 'rhino', 'cheetah', 'receiver', 'hawk', 'acro', 'lineman', 'bulldozer', 'qb', 'scrum'];
+/** 그리는 방향(DIRS 번호). 스크럼은 늘 상대 쪽만 본다: 우리 편 뒷모습, 상대 앞모습 */
+export const dirsOf = (role: Role): number[] => (role === 'scrum' ? [0, 4] : [0, 1, 2, 3, 4]);
 /** 역할이 게임에서 쓰는 동작인지. 쓰지 않는 동작은 그리지 않는다. */
 export const plays = (role: Role, anim: AnimDef['name']): boolean =>
-  (role === 'qb' ? ['idle', 'throw', 'cheer'].includes(anim) : anim === 'dive' ? look(role, 0).family === 'receiver' : anim === 'roll' ? role === 'acro' : anim !== 'throw');
+  (role === 'scrum' ? ['idle', 'run'].includes(anim) : role === 'qb' ? ['idle', 'throw', 'cheer'].includes(anim) : anim === 'dive' ? look(role, 0).family === 'receiver' : anim === 'roll' ? role === 'acro' : anim !== 'throw');
 
 /** 자세 키: [진행도 0~1, x, y, z(도)]. 오른팔은 z가 작을수록(왼팔은 클수록) 위로, y가 클수록(왼팔은 작을수록) 앞으로. */
 export type PoseKey = [number, number, number, number];
@@ -128,6 +133,18 @@ export const ANIMS: AnimDef[] = [
     'arm-right': [[0, 0, 70, 20], [1, 0, 70, 20]], 'arm-left': [[0, 0, -70, -20], [1, 0, -70, -20]],
   } },
 ];
+
+/** 스크럼의 두 동작: idle 자리에 옆 사람과 팔을 걸고 버티기, run 자리에 옆걸음. 프레임 수와 길이는 원래 동작과 같다. */
+const LINK: Record<string, PoseKey[]> = { 'arm-right': [[0, 0, 12, 4], [0.5, 0, 12, 9], [1, 0, 12, 4]], 'arm-left': [[0, 0, -12, -4], [0.5, 0, -12, -9], [1, 0, -12, -4]] };
+const SCRUM_ANIMS: Partial<Record<AnimDef['name'], Partial<AnimDef>>> = {
+  idle: { reach: [1.45, 1.2], move: [[0, 0, 0], [0.5, -0.012, 0], [1, 0, 0]], pose: { ...LINK,
+    torso: [[0, 3, 0, 0], [0.5, 7, 0, 0], [1, 3, 0, 0]], head: [[0, -9, 0, 0], [0.5, -11, 0, 0], [1, -9, 0, 0]],
+    'leg-right': [[0, 0, 0, -16], [1, 0, 0, -16]], 'leg-left': [[0, 0, 0, 16], [1, 0, 0, 16]] } },
+  run: { reach: [1.45, 1.2], move: [[0, 0, 0], [0.25, 0.035, 0], [0.5, 0, 0], [0.75, 0.035, 0], [1, 0, 0]], pose: { ...LINK,
+    torso: [[0, 4, 0, -4], [0.5, 4, 0, 4], [1, 4, 0, -4]], head: [[0, -9, 0, 4], [0.5, -9, 0, -4], [1, -9, 0, 4]],
+    'leg-right': [[0, 0, 0, -26], [0.5, 0, 0, 2], [1, 0, 0, -26]], 'leg-left': [[0, 0, 0, -2], [0.5, 0, 0, 26], [1, 0, 0, -2]] } },
+};
+export const animsOf = (role: Role): AnimDef[] => ANIMS.map(a => (role === 'scrum' ? { ...a, ...SCRUM_ANIMS[a.name] } : a));
 
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N'] as const;

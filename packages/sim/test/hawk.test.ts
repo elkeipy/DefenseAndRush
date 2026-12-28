@@ -23,7 +23,7 @@ const ball = (s: MatchState, x1: number, y1: number, T = 26, side: Side = 0, bou
 
 describe('hawk', () => {
   test('is a receiver with one straight line and a steering limit', () => {
-    expect(c).toEqual({ ...data.cards.receiver, name: '호크', icon: '🦅', routeMaxPts: 1, steerDegPerSec: 35, steerMaxDeg: 45 });
+    expect(c).toEqual({ ...data.cards.receiver, name: '호크', icon: '🦅', hp: 195, routeMaxPts: 1, steerDegPerSec: 35, steerMaxDeg: 45 });
     for (const [k, card] of Object.entries(data.cards)) if (card.kind === 'unit' && k !== 'hawk') expect(card.steerDegPerSec).toBe(0);
   });
 

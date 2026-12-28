@@ -44,7 +44,7 @@ const QB_CHAR_SCALE = 1.0 * CHAR.scale; // 수치 아님: QB 캐릭터 배율
 const DEPTH_SPREAD = 0.05; // 수치 아님: 화면 아래일수록 앞에 그리는 깊이 폭(unit~shapes 사이)
 const CHEST = 0.372 / CHAR.viewH; // 수치 아님: 공 든 높이(세계 높이) → 프레임 높이에 대한 비율(발 위)
 const WEAPON_ABOVE = 0.0001; // 수치 아님: 무기를 자기 몸체 바로 위 층에
-const SCRUM_SCALE = 1.05 * CHAR.scale; // 수치 아님: 스크럼 선수 배율(라인맨 카드보다 조금 작게)
+const SCRUM_SCALE = 1.05 * CHAR.scale; // 수치 아님: 스크럼 선수 배율(옆 사람과 손이 맞닿는 크기)
 const HEAD = 0.794 / CHAR.viewH; // 수치 아님: 머리 꼭대기 높이(세계 높이) → 프레임 높이에 대한 비율(발 위)
 
 /** 움직임 연출 시간(ms). 테스트와 Fx가 함께 쓴다. */
@@ -324,11 +324,11 @@ export class SpriteLayer {
     return out;
   }
 
-  /** 스크럼 선수들: 그 편 라인 선수의 그림으로 줄지어 선다(새 그림을 받지 않는다). 벽 막대는 씬이 그린다. */
+  /** 스크럼 선수들: 서로 팔을 걸고 줄지어 선다. 시트에는 상대 쪽을 보는 방향만 있고, idle은 버티기, run은 옆걸음이다. 벽 막대는 씬이 그린다. */
   syncScrums(c: MatchController, nowMs: number): void {
     const { state: s, data } = c;
     for (const side of [0, 1] as Side[]) {
-      const w = data.scrum, ck = charKey(charFor(s.decks[side].lineman, 0), side);
+      const w = data.scrum, ck = charKey(charFor('scrum', 0), side);
       if (w.widthPx <= 0 || this.missing(ck)) continue;
       const list = this.scrum[side] ??= Array.from({ length: w.men }, () => this.image(ck, DEPTH.unit)!.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx).setScale(SCRUM_SCALE));
       const m = s.scrums[side], y = worldY(data, side, w.y), gap = w.widthPx / w.men, x0 = c.scrumX(side) - w.widthPx / 2 + gap / 2;

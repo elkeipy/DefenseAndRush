@@ -36,6 +36,8 @@ export interface Ball {
 export interface PassState { chargeTicks: number; needTicks: number; windowTicks: number | null }
 export interface ScoreEntry { tick: number; side: Side; pts: number; source: ScoreSource }
 
+/** 손패: slots = 지금 낼 수 있는 카드(자리 순서), next = 다음에 들어올 차례대로 */
+export interface Hand { slots: CardKey[]; next: CardKey[] }
 /** 스크럼의 가운데 x, 미끄러져 갈 x, 다시 밀 수 있을 때까지 남은 틱 */
 export interface Scrum { x: number; toX: number; cdTicks: number }
 
@@ -46,11 +48,12 @@ export interface MatchState extends RngHolder {
   scoreLog: ScoreEntry[];
   over: { winner: Side | null; reason: 'time' | 'king' } | null;
   nextId: number; balanceVersion: string;
-  /** 편마다 고른 덱(계열마다 한 명) */
+  /** 편마다 고른 덱 */
   decks: [Deck, Deck];
+  hands: [Hand, Hand];
 }
 
-export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit' | 'deck' | 'scrum-wait' | 'scrum-edge';
+export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit' | 'hand' | 'scrum-wait' | 'scrum-edge';
 export type SimEvent =
   | { type: 'denied'; input: Input; reason: DenyReason }
   | { type: 'deployed'; side: Side; card: CardKey; id: number }

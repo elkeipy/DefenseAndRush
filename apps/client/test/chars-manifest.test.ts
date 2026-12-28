@@ -7,7 +7,7 @@ import { CHAR, oneShotMs } from '../src/chars.ts';
 import { MAX_RES } from '../src/view.ts';
 
 const PUB = join(import.meta.dirname, '..', 'public', 'assets');
-const MAX_SIDE = 2048, MAX_FILE_BYTES = 8 * 1024 * 1024, MAX_GPU_BYTES = 80 * 1024 * 1024;
+const MAX_SIDE = 2048, MAX_FILE_BYTES = 12 * 1024 * 1024, MAX_GPU_BYTES = 160 * 1024 * 1024; // 덱이 8장이라 한 경기에 거의 모든 시트를 받는다
 
 /** 방향 하나의 프레임 수 = 동작 프레임 합 */
 const perDir = (m: { anims: Record<string, { frames: number }> }): number => Object.values(m.anims).reduce((s, a) => s + a.frames, 0);
@@ -87,9 +87,8 @@ describe('chars manifest', () => {
   });
 
   it('the heaviest decks of one match stay within the size budget', () => {
-    // 한 경기에 받는 것: 쿼터백과 스크럼 두 장씩 + 팀마다 계열별 한 장
-    const heaviest = (size: (file: string) => number): number => [0, 1].reduce((sum, team) =>
-      sum + size(m.sheets.qb[team]) + size(m.sheets.scrum[team]) + Object.values(FAMILY).reduce((s, cards) => s + Math.max(...cards.map(c => size(m.sheets[c][team]))), 0), 0);
+    // 한 경기에 받는 것: 쿼터백과 스크럼 두 장씩 + 팀마다 덱의 선수(가장 무거운 덱은 선수 8명 모두)
+    const heaviest = (size: (file: string) => number): number => [0, 1].reduce((sum, team) => sum + ROLES.reduce((s, r) => s + size(m.sheets[r][team]), 0), 0);
     expect(heaviest(f => statSync(join(PUB, f)).size)).toBeLessThanOrEqual(MAX_FILE_BYTES);
     expect(heaviest(f => { const { w, h } = webpSize(join(PUB, f)); return w * h * 4; })).toBeLessThanOrEqual(MAX_GPU_BYTES);
   });

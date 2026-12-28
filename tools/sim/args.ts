@@ -1,7 +1,7 @@
 // 명령줄 인자 읽기(match-sim, balance 공용). 잘못된 인자는 사용법과 함께 끝낸다.
 import { existsSync, readFileSync } from 'node:fs';
-import { applyOverride, gameData, type AiLevel, type Deck, type GameData } from '@dr/data';
-import { deckWith } from '@dr/sim';
+import { applyOverride, gameData, type AiLevel, type CardKey, type Deck, type GameData } from '@dr/data';
+import { deckWithout } from '@dr/sim';
 
 export class Args {
   private readonly map = new Map<string, string>();
@@ -28,9 +28,10 @@ export class Args {
     const v = this.get(name) ?? 'normal';
     return v === 'normal' || v === 'hard' || v === 'expert' ? v : this.fail(`--${name}: normal, hard, expert 중 하나여야 함`);
   }
-  deck(name: string, data: GameData): Deck {
-    try { return deckWith(data, (this.get(name) ?? '').split(',').filter(Boolean)); }
-    catch (e) { return this.fail(`--${name}: ${(e as Error).message}`); }
+  /** 이 카드를 뺀 덱(적지 않으면 방어탑을 뺀 기본 덱) */
+  deckOut(name: string, data: GameData): Deck {
+    const k = this.get(name) ?? 'turret';
+    return Object.hasOwn(data.cards, k) ? deckWithout(data, [k as CardKey]) : this.fail(`--${name}: 없는 카드 ${k}`);
   }
   /** --balance: 파일 경로 또는 인라인 JSON으로 수치를 일부 덮어쓴다. */
   data(): GameData {

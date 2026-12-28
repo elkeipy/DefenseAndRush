@@ -1,5 +1,5 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(파일 8MB, GPU 80MB): 한 경기에 받는 시트(쿼터백·스크럼 2장씩 + 팀마다 계열별 1장) 기준. 캐릭터 10 × 팀 2 = 시트 20장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
+// 용량 상한(chars-manifest.test.ts): 한 경기에 양 팀 덱의 선수 8명씩과 쿼터백·스크럼을 모두 받는다. 캐릭터 10 × 팀 2 = 시트 20장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
 
 /** 카드 키와 같은 이름 + 쿼터백 + 스크럼(배치 카드가 아닌 수비벽 선수) */
 export type Role = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'qb' | 'scrum';
@@ -148,10 +148,10 @@ export const animsOf = (role: Role): AnimDef[] => ANIMS.map(a => (role === 'scru
 
 /** 방향 순서. 모델을 돌리는 각: S 0, SE π/4, E π/2, NE 3π/4, N π (모델 정면 +Z = 화면 아래). */
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N'] as const;
-/** VIEW_H와 같은 비율로 바꾼다: 세계 높이 1이 약 102px, 화면에 그리는 크기의 2배 남짓. 빈 가장자리는 잘라 저장하므로 틀이 커도 시트는 커지지 않는다 */
-export const FRAME_PX = 252;
+/** VIEW_H와 같은 비율로 바꾼다: 세계 높이 1이 약 95px, 화면에 그리는 크기의 2배. 빈 가장자리는 잘라 저장하므로 틀이 커도 시트는 커지지 않는다 */
+export const FRAME_PX = 236;
 /** 초상화로 잘라 쓰는 칸: 크기와 그 안의 발 위치 */
-export const PORTRAIT = { px: 126, foot: { x: 63, y: 96 } };
+export const PORTRAIT = { px: 118, foot: { x: 59, y: 90 } };
 export const ELEVATION_DEG = 36; // 낮을수록 얼굴과 몸통이 보인다
 /** 프레임 한 칸에 담는 세계 높이(뿔·볏을 단 키 + 구르기 + 먹선 여유). 게임은 이 값만큼 키워 그려 화면 크기가 같다. */
 export const VIEW_H = 2.48;

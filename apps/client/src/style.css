@@ -46,7 +46,7 @@ body {
 /* 스크럼 버튼: 엘릭서 막대 양옆. 다시 밀 수 있을 때까지 왼쪽에서 차오른다 */
 #scrumline { display: flex; align-items: center; gap: 8px; }
 #scrumline button {
-  appearance: none; position: relative; overflow: hidden; flex: none; width: 74px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  appearance: none; position: relative; overflow: hidden; flex: none; width: 66px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px;
   border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 var(--ink); background: var(--blue); color: #fff; font: inherit; font-size: 18px; font-weight: 900; line-height: 1; touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 #scrumline button i { position: absolute; inset: 0 auto 0 0; width: 0; background: #ffffff55; }
@@ -86,6 +86,13 @@ body {
 #cards .pass.short .fill { background: #cf8ff0; }
 #cards button.ready { animation: pass-ready 0.9s ease-in-out infinite alternate; }
 @keyframes pass-ready { from { box-shadow: 0 4px 0 var(--ink), 0 0 0 0 #ffc22000; } to { box-shadow: 0 4px 0 var(--ink), 0 0 0 4px var(--gold); } }
+/* 새로 들어온 카드 */
+#cards button.in { animation: card-in 0.25s ease-out; }
+@keyframes card-in { from { transform: translateY(14px) scale(0.85); opacity: 0.3; } }
+#next { flex: none; position: relative; width: 38px; height: 40px; border: 2.5px solid var(--ink); border-radius: 9px; background: #d9c79a; color: var(--ink); overflow: hidden; }
+#next small { position: absolute; z-index: 1; inset: auto 0 0; background: #120d0bcc; color: #fff; font-size: 9px; line-height: 12px; text-align: center; }
+#next .ic { display: flex; justify-content: center; font-size: 20px; }
+#next .ic img { height: 34px; margin-top: -3px; }
 #cards button.sel { transform: translateY(-3px); box-shadow: 0 7px 0 var(--ink), 0 0 0 4px var(--gold); }
 #cards button:disabled { cursor: default; }
 #app { position: relative; }
@@ -110,12 +117,16 @@ body {
 /* 선수·난이도 고르기: 휴대폰 세로 화면에 한 번에 들어가게 촘촘히 */
 #end .menu { width: min(94%, 400px); padding: 14px 14px 16px; }
 #end .menu h2 { font-size: 23px; }
-#end .deck { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
-#end .deck > b { font-size: 12px; }
-#end .deck > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-#end .deck button { margin: 0; padding: 3px 2px 5px; background: #fffaf0; color: var(--ink); font-size: 13px; line-height: 1.2; }
-#end .deck .ic { display: flex; align-items: center; justify-content: center; height: 44px; font-size: 28px; }
-#end .deck .ic img { height: 68px; width: auto; pointer-events: none; }
+#end .deck { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 6px; margin-top: 8px; }
+#end .deck button { position: relative; min-width: 0; margin: 0; padding: 3px 0 5px; background: #fffaf0; color: var(--ink); font-size: 12px; line-height: 1.2; white-space: nowrap; }
+#end .deck button i { position: absolute; top: 2px; left: 5px; font-style: normal; font-size: 12px; color: #8a1fd0; }
+#end .deck .ic { display: flex; align-items: center; justify-content: center; height: 46px; font-size: 28px; }
+#end .deck .ic img { height: 62px; width: auto; max-width: none; pointer-events: none; }
+#end .deck button[data-pick=turret] .ic img { height: 46px; }
+#end .deck button.picked { outline: none; transform: none; box-shadow: 0 4px 0 var(--ink), inset 0 0 0 3px var(--gold); }
+#end .deck button:not(.picked) { background: #cbb98c; border-style: dashed; box-shadow: none; }
+#end .deck button:not(.picked) .ic { opacity: 0.35; }
+#end .deck button:not(.picked)::after { content: '빠짐'; position: absolute; inset: 14px 0 auto; font-size: 14px; color: var(--red); }
 #end .about { min-height: 1.4em; margin: 10px 0 12px; font-size: 13px; }
 #end .menu .why { font-size: 12px; }
 #end .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

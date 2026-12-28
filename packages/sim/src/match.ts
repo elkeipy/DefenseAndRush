@@ -3,7 +3,7 @@ import { clamp, ticksOf, worldY } from './geom.ts';
 import { canThrow, stepBalls, stepDives, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
-import { baseDeck, inDeck } from './deck.ts';
+import { baseDeck, cycle, dealHand } from './deck.ts';
 import { deployFull } from './limit.ts';
 import { checkEnd } from './scoring.ts';
 import { moveScrum, newScrum, scrumBlock, stepScrums } from './scrum.ts';
@@ -12,8 +12,10 @@ import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } fr
 
 const SIDES: Side[] = [0, 1];
 
-export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck, Deck] }): MatchState {
+export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck, Deck]; /** 손패를 섞지 않고 덱에 적힌 순서대로 낸다(편마다) */ ordered?: [boolean, boolean] }): MatchState {
   const durationTicks = ticksOf(data, data.match.durationSec);
+  const decks = opts.decks ?? [baseDeck(data), baseDeck(data)];
+  const deal = { rng: Math.imul(opts.seed, 0x9e3779b1) >>> 0 }; // 수치 아님: 손패 섞기를 경기 난수와 분리하는 섞기 상수
   const s: MatchState = {
     rng: opts.seed >>> 0,
     tick: 0,
@@ -27,7 +29,8 @@ export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck,
     over: null,
     nextId: 1,
     balanceVersion: data.meta.balanceVersion,
-    decks: opts.decks ?? [baseDeck(), baseDeck()],
+    decks,
+    hands: [dealHand(data, decks[0], opts.ordered?.[0] ? null : deal), dealHand(data, decks[1], opts.ordered?.[1] ? null : deal)],
   };
   const f = data.field;
   for (const side of SIDES) {
@@ -86,7 +89,7 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
   if (s.over) return deny('over');
   const f = data.field;
   if (input.type === 'deploy') {
-    if (!inDeck(data, s.decks[input.side], input.card)) return deny('deck');
+    if (!s.hands[input.side].slots.includes(input.card)) return deny('hand');
     const sideY = worldY(data, input.side, input.y); // 사이드 0 기준으로 환산
     const inZone = (x: number, sy: number): boolean => x >= 0 && x <= f.width && sy >= f.height / 2 + f.deploy.midMarginPx && sy <= f.height;
     if (!inZone(input.x, sideY)) return deny('zone');
@@ -102,6 +105,7 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     }
     if (s.elixir[input.side] < card.cost) return deny('elixir');
     s.elixir[input.side] -= card.cost;
+    cycle(s.hands[input.side], input.card);
     const made = spawnUnit(s, data, input.side, input.card, x, y, cleanRoute(data, input.card, input.path), input);
     ev.push({ type: 'deployed', side: input.side, card: input.card, id: made.id });
   } else if (input.type === 'switch') {

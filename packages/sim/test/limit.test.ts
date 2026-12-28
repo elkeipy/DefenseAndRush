@@ -4,8 +4,9 @@ import { aiInputs, createAi } from '../src/ai.ts';
 import { deployCount, deployFull } from '../src/limit.ts';
 import { createMatch, spawnUnit, stepMatch } from '../src/match.ts';
 import type { Input, Side } from '../src/types.ts';
+import { openHand } from './helpers.ts';
 
-const fresh = () => { const s = createMatch(data, { seed: 1 }); s.elixir = [10, 10]; return s; };
+const fresh = () => { const s = openHand(createMatch(data, { seed: 1 })); s.elixir = [10, 10]; return s; };
 const deploy = (card: 'guard' | 'receiver' | 'lineman' | 'turret', x: number, side: Side = 0): Input =>
   ({ type: 'deploy', side, card, x, y: side === 0 ? 500 : 220 });
 const fillUnits = (s: ReturnType<typeof fresh>, side: Side = 0) => {

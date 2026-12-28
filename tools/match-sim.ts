@@ -1,19 +1,19 @@
 // 봇 대 봇 측정 도구. 판을 여러 스레드에 나눠 돌리며, 나눠도 결과는 같다(시드 규칙은 sim/play.ts).
-// 사용법은 아래 USAGE. --deck0/--deck1에는 기본 덱에서 바꿀 카드만 쉼표로 적는다(예: rhino,hawk).
+// 사용법은 아래 USAGE. --out0/--out1에는 덱에서 뺄 카드를 적는다(기본 turret).
 import { scoreSources } from '@dr/sim';
 import type { ComebackClass, ScoreSource } from '@dr/sim';
 import { Args } from './sim/args.ts';
 import { decksOf, pct, type PlayCfg } from './sim/play.ts';
 import { playAll } from './sim/pool.ts';
 
-const args: Args = new Args(['games', 'seed', 'balance', 'ai0', 'ai1', 'deck0', 'deck1'],
-  '사용법: node tools/match-sim.ts [--games N] [--seed S] [--balance <파일 | JSON>] [--ai0 normal|hard|expert] [--ai1 normal|hard|expert] [--deck0 카드,카드] [--deck1 카드,카드] [--random-decks]', ['random-decks']);
+const args: Args = new Args(['games', 'seed', 'balance', 'ai0', 'ai1', 'out0', 'out1'],
+  '사용법: node tools/match-sim.ts [--games N] [--seed S] [--balance <파일 | JSON>] [--ai0 normal|hard|expert] [--ai1 normal|hard|expert] [--out0 카드] [--out1 카드] [--random-decks]', ['random-decks']);
 const games = args.int('games', 200), seed = args.int('seed', 1);
 const levels = [args.level('ai0'), args.level('ai1')] as const;
 const data = args.data();
-const decks = [args.deck('deck0', data), args.deck('deck1', data)] as const;
+const decks = [args.deckOut('out0', data), args.deckOut('out1', data)] as const;
 const random = args.get('random-decks') !== undefined;
-if (random && (args.get('deck0') ?? args.get('deck1'))) args.fail('--random-decks는 --deck0, --deck1과 함께 쓸 수 없음');
+if (random && (args.get('out0') ?? args.get('out1'))) args.fail('--random-decks는 --out0, --out1과 함께 쓸 수 없음');
 const cfg: PlayCfg = { data, games, seed, levels: [...levels], decks: random ? 'random' : [...decks] };
 const [sums] = await playAll([cfg]);
 
@@ -21,7 +21,7 @@ const wins = [0, 1].map(side => sums.filter(m => m.winner === side).length);
 const draws = sums.filter(m => m.winner === null).length;
 console.log(`balanceVersion: ${data.meta.balanceVersion}`);
 console.log(`games: ${games}, seed: ${seed}, AI: ${levels[0]} vs ${levels[1]}`);
-if (args.get('deck0') ?? args.get('deck1')) console.log(`덱: ${Object.values(decks[0]).join('·')} vs ${Object.values(decks[1]).join('·')}`);
+if (args.get('out0') ?? args.get('out1')) console.log(`덱: ${decks[0].join('·')} vs ${decks[1].join('·')}`);
 console.log(`승률: 사이드0 ${pct(wins[0], games)}, 사이드1 ${pct(wins[1], games)}, 무승부 ${pct(draws, games)}`);
 const kingEnds = sums.filter(m => m.reason === 'king').length;
 console.log(`종료 사유: time ${pct(games - kingEnds, games)}, king ${pct(kingEnds, games)}`);
@@ -44,7 +44,7 @@ console.log(`comeback 비율: ${pct(cnt.comeback, denom)} (${cnt.comeback}/${den
 if (random) { // 카드마다: 그 카드를 넣은 편의 승률(무승부는 반). 양쪽이 같은 카드를 쓴 판은 뺀다
   const by = new Map<string, { n: number; win: number }>();
   sums.forEach((m, i) => {
-    const [a, b] = decksOf(cfg, i).map(d => Object.values(d));
+    const [a, b] = decksOf(cfg, i);
     for (const [side, mine, foe] of [[0, a, b], [1, b, a]] as const) for (const k of mine) {
       if (foe.includes(k)) continue;
       const e = by.get(k) ?? { n: 0, win: 0 };

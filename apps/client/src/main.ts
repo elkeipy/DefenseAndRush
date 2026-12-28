@@ -11,7 +11,7 @@ declare global { interface Window { __dr: MatchController; __game: Phaser.Game }
 
 let data: GameData = gameData;
 let speed = 1;
-/** 주소로 고정한 덱 [나, 상대]. 개발 전용 */
+/** 주소로 고정한 덱 [나, 상대]. 적은 카드가 앞에 오고, 섞지 않고 그 순서대로 손에 든다. 개발 전용 */
 const pinned: [Deck | null, Deck | null] = [null, null];
 
 if (import.meta.env.DEV) {
@@ -48,7 +48,7 @@ if (import.meta.env.DEV) {
 
 let store: Pick<Storage, 'getItem' | 'setItem'> = { getItem: () => null, setItem: () => {} };
 try { store = window.localStorage; } catch { /* 저장소가 막힌 브라우저: 음소거와 덱을 기억하지 않는다 */ }
-const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) || 1, speed, decks: [pinned[0] ?? loadDeck(store, data), pinned[1] ?? baseDeck()] });
+const controller = new MatchController(data, { seed: (Date.now() & 0x7fffffff) || 1, speed, decks: [pinned[0] ?? loadDeck(store, data), pinned[1] ?? baseDeck(data)], ordered: [!!pinned[0], !!pinned[1]] });
 window.__dr = controller;
 const sfx = new Sfx(store);
 const hud = new Hud(controller, sfx, { store, remember: !pinned[0], foe: pinned[1] });

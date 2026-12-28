@@ -1,8 +1,9 @@
 export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'turret';
 export type UnitKey = Exclude<CardKey, 'turret'>;
-/** 선수 계열. 덱은 계열마다 한 명을 고른다 */
+/** 선수 계열 */
 export type Family = 'guard' | 'receiver' | 'lineman';
-export type Deck = Record<Family, UnitKey>;
+/** 경기에 가져가는 카드(match.json의 deck.size장, 서로 다름) */
+export type Deck = CardKey[];
 export type StartMode = 'def' | 'atk';
 export type Range = [number, number];
 
@@ -77,6 +78,8 @@ export interface MatchData {
   elixir: { start: number; regenSec: number; max: number };
   /** 한 편이 동시에 둘 수 있는 수: 선수 합계, 방어탑 */
   limits: { units: number; turrets: number };
+  /** 덱 장수와 손에 드는 장수. 낸 카드는 맨 뒤로 가고 다음 카드가 그 자리에 들어온다 */
+  deck: { size: number; hand: number };
 }
 
 /** 스크럼: 자기 진영에 서서 상대 선수만 막는 벽. 엘릭서를 내고 좌우로 한 칸씩 민다 */

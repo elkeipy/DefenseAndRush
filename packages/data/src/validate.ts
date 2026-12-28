@@ -51,7 +51,7 @@ const schema: Schema = {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', tackle: 'nonneg', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
-  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' } },
+  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' }, deck: { size: 'pos', hand: 'pos' } },
   scrum: { men: 'pos', widthPx: 'nonneg', depthPx: 'pos', clearPx: 'nonneg', y: 'pos', stepPx: 'pos', speed: 'pos', cost: 'nonneg', coolSec: 'pos' },
   ai: { normal: aiLevel, hard: aiLevel, expert: aiLevel },
 };
@@ -128,6 +128,8 @@ export function validateGameData(d: unknown): asserts d is GameData {
   };
   lt('pass.minThrowPx', 'pass.maxThrowPx', 'pass.maxThrowPx보다 작아야 함', true);
   lt('match.elixir.start', 'match.elixir.max', 'match.elixir.max 이하여야 함', false);
+  lt('match.deck.hand', 'match.deck.size', 'match.deck.size보다 작아야 함', true);
+  if (isObj(d.cards) && (num('match.deck.size') ?? 0) > Object.keys(d.cards).length) errs.push('match.deck.size: 카드 종류보다 많을 수 없음');
   lt('scoring.finalSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
   lt('scoring.comebackCheckSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
 

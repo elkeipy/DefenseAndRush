@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "framePx": 252,
+  "framePx": 236,
   "viewH": 2.48,
   "foot": {
-    "x": 126,
-    "y": 159
+    "x": 118,
+    "y": 149
   },
   "dirs": [
     "S",

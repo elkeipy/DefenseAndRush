@@ -1,41 +1,51 @@
 // 덱 저장·복원과 경기에 필요한 캐릭터 시트 목록.
 import { describe, expect, it } from 'vitest';
-import { gameData, type Deck, type GameData, type UnitKey } from '@dr/data';
-import { baseDeck } from '@dr/sim';
-import { loadDeck, saveDeck, sheetsFor } from '../src/deck.ts';
+import { gameData, type CardKey } from '@dr/data';
+import { baseDeck, deckWithout, isDeck } from '@dr/sim';
+import { loadDeck, saveDeck, sheetsFor, toggleCard } from '../src/deck.ts';
 
-const rhino = 'rhino' as UnitKey, hawk = 'hawk' as UnitKey;
-/** 새 카드가 하나씩 있는 시험용 데이터 */
-const data = { ...gameData, cards: { ...gameData.cards, rhino: gameData.cards.guard, hawk: gameData.cards.receiver } } as GameData;
+const data = gameData, base = baseDeck(data);
 const memory = (init: string | null = null) => { let v = init; return { getItem: () => v, setItem: (_k: string, s: string) => { v = s; } }; };
 
 describe('saved deck', () => {
   it('comes back as it was saved', () => {
-    const store = memory(), deck: Deck = { ...baseDeck(), guard: rhino, receiver: hawk };
+    const store = memory(), deck = deckWithout(data, ['hawk']);
     saveDeck(store, deck);
     expect(loadDeck(store, data)).toEqual(deck);
   });
 
-  it.each(['깨진 값', 'null', '[]', '"guard"', '{"guard":"nope"}', '{"guard":"receiver"}', '{"guard":"receiver","receiver":"guard","lineman":"lineman"}', '{"guard":"turret","receiver":"receiver","lineman":"lineman"}'])('falls back to the base deck for %s', raw => {
-    expect(loadDeck(memory(raw), data)).toEqual(baseDeck());
+  it.each(['깨진 값', 'null', '[]', '"guard"', '{"guard":"rhino","receiver":"receiver","lineman":"lineman"}', '["guard","guard","guard","guard","guard","guard","guard","guard"]'])('falls back to the base deck for %s', raw => {
+    expect(loadDeck(memory(raw), data)).toEqual(base); // 넷째는 예전 방식(계열마다 한 명)
   });
 
   it('falls back to the base deck when a saved card no longer exists', () => {
-    const store = memory();
-    saveDeck(store, { ...baseDeck(), guard: rhino });
-    expect(loadDeck(store, gameData.cards[rhino] ? { ...gameData, cards: { ...gameData.cards, [rhino]: undefined } } as unknown as GameData : gameData)).toEqual(baseDeck());
+    expect(loadDeck(memory(JSON.stringify(['dragon', ...base.slice(1)])), data)).toEqual(base);
   });
 
   it('works without a usable store', () => {
     const broken = { getItem: () => { throw new Error('막힘'); }, setItem: () => { throw new Error('막힘'); } };
-    expect(loadDeck(broken, data)).toEqual(baseDeck());
-    expect(() => saveDeck(broken, baseDeck())).not.toThrow();
+    expect(loadDeck(broken, data)).toEqual(base);
+    expect(() => saveDeck(broken, base)).not.toThrow();
+  });
+});
+
+describe('picking the deck', () => {
+  it('a tapped card leaves and the one left out comes in; the deck stays valid', () => {
+    let deck = base;
+    for (const k of ['hawk', 'guard', 'guard', 'turret', 'turret', 'acro'] as CardKey[]) {
+      const had = deck.includes(k);
+      deck = toggleCard(data, deck, k);
+      expect(isDeck(data, deck)).toBe(true);
+      expect(deck.includes(k)).toBe(!had);
+    }
   });
 });
 
 describe('sheets for a match', () => {
-  it('needs my deck in blue, the foe deck in red, both quarterbacks and both scrums', () => {
-    const keys = sheetsFor([{ ...baseDeck(), guard: rhino }, { ...baseDeck(), receiver: hawk }]).map(s => s.key);
-    expect([...keys].sort()).toEqual(['ch_guard_1', 'ch_hawk_1', 'ch_lineman_0', 'ch_lineman_1', 'ch_qb_0', 'ch_qb_1', 'ch_receiver_0', 'ch_rhino_0', 'ch_scrum_0', 'ch_scrum_1']);
+  it('needs my deck in blue, the foe deck in red, both quarterbacks and both scrums; the turret has no sheet', () => {
+    const keys = sheetsFor([deckWithout(data, ['hawk']), base]).map(s => s.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toHaveLength(7 + 8 + 4);
+    expect(keys).toContain('ch_hawk_1'); expect(keys).not.toContain('ch_hawk_0');
   });
 });

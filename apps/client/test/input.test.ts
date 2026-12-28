@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest';
 import { gameData as data } from '@dr/data';
-import { createMatch, qbPos, stepMatch, throwLanding, type MatchState } from '@dr/sim';
+import { baseDeck, createMatch, deckWith, qbPos, stepMatch, throwLanding, type MatchState } from '@dr/sim';
 import { aimInput, aimPreview, classifyTap, releaseInput, routeDeploy, straightEnd, thinRoute } from '../src/input.ts';
 
 const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: number, y: number): number => {
@@ -8,7 +8,7 @@ const deploy = (s: MatchState, side: 0 | 1, card: 'guard' | 'receiver', x: numbe
   expect(evs.some(e => e.type === 'deployed')).toBe(true);
   return s.units[s.units.length - 1].id;
 };
-const fresh = (): MatchState => { const s = createMatch(data, { seed: 3 }); s.elixir[0] = 10; return s; };
+const fresh = (): MatchState => { const s = createMatch(data, { seed: 3 }); s.elixir[0] = 10; s.hands[0] = { slots: baseDeck(data), next: [] }; return s; }; // 모든 카드를 손에
 const open = (s: MatchState): void => { s.pass[0].windowTicks = 100; };
 const tapPx = data.field.switchTapPx;
 const qb = qbPos(data, 0);
@@ -150,7 +150,7 @@ describe('straight runner (hawk)', () => {
   ] as const)('runs exactly along the preview after %s', (_n, x, y, pts, rx, ry) => {
     const inp = routeDeploy(data, { x, y, card: 'hawk', pts: pts.map(([a, b]) => ({ x: a, y: b })) }, { x: rx, y: ry }, 'hawk', 12);
     if (inp?.type !== 'deploy') throw new Error('배치 입력이 아님');
-    const s = createMatch(data, { seed: 1, decks: [{ guard: 'guard', receiver: 'hawk', lineman: 'lineman' }, { guard: 'guard', receiver: 'receiver', lineman: 'lineman' }] });
+    const s = createMatch(data, { seed: 1, decks: [deckWith(data, ['hawk']), baseDeck(data)], ordered: [true, true] });
     s.elixir[0] = 10;
     stepMatch(s, data, [inp]);
     const end = straightEnd(data, { x, y }, { x: rx, y: ry }, 12);

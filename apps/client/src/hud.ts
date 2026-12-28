@@ -1,13 +1,13 @@
 // DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
-import type { AiLevel, CardKey, Deck, GameData, UnitKey } from '@dr/data';
-import { cardsOf, deployCount, deployFull, deployLimit, randomDeck, scrumBlock, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
+import type { AiLevel, CardKey, Deck, GameData } from '@dr/data';
+import { allCards, deployCount, deployFull, deployLimit, randomDeck, scrumBlock, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { ScoreGain, passMeter } from './meter.ts';
 import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
 import { markerSvg } from './look.ts';
 import { CHAR } from './chars.ts';
-import { CARD_DESC, FAMILY_NAME, saveDeck } from './deck.ts';
+import { CARD_DESC, saveDeck, toggleCard } from './deck.ts';
 import { BLD } from './bldgs.ts';
 import type { Sfx } from './sound.ts';
 import { ClockCue, ClockShow } from './clock.ts';
@@ -27,7 +27,7 @@ export const DENY_TEXT: Record<DenyReason, string> = {
   'ball-in-flight': '공이 이미 날아가는 중입니다',
   occupied: '이미 건물이 있습니다',
   limit: '더 배치할 수 없습니다',
-  deck: '덱에 없는 카드입니다',
+  hand: '지금 손에 없는 카드입니다',
   'scrum-wait': '스크럼이 아직 준비되지 않았습니다',
   'scrum-edge': '스크럼을 그쪽으로 더 밀 수 없습니다',
 };
@@ -41,8 +41,6 @@ const BUILD: string = import.meta.env.VITE_BUILD;
 
 const LEVEL_NAME: Record<AiLevel, string> = { normal: '보통', hard: '어려움', expert: '매우 어려움' };
 
-/** 손패(단축키 1~4 순서): 덱의 수비·리시버·라인, 방어탑 */
-const handOf = (deck: Deck): CardKey[] => [deck.guard, deck.receiver, deck.lineman, 'turret'];
 const PASS_KEY = '5';
 /** 스크럼 단축키 */
 const SCRUM_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
@@ -82,6 +80,7 @@ export class Hud {
   private readonly scrumBtns = [...document.querySelectorAll<HTMLButtonElement>('#scrumline button')];
   private readonly cardBar = el('cards');
   private hand: CardKey[] = [];
+  private nextCard: CardKey | null = null;
   /** 덱을 바꿨을 때(내가 고르거나 AI 덱을 새로 뽑음). 씬이 필요한 그림을 받는다. */
   onDecks: () => void = () => {};
   private readonly opts: HudOpts;
@@ -149,54 +148,57 @@ export class Hud {
     el('end').addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (b?.dataset.level) { this.gate.pick(b.dataset.level as AiLevel); this.showLoad(); }
-      else if (b?.dataset.pick) { this.pickCard(b.dataset.pick as UnitKey); b.blur(); }
+      else if (b?.dataset.pick) { this.pickCard(b.dataset.pick as CardKey); b.blur(); }
       else if (b?.dataset.action === 'restart') this.restart();
       else if (b?.dataset.action === 'menu') this.showMenu();
     });
   }
 
-  /** 이번 경기 덱으로 카드 버튼을 만든다(패스 버튼 앞에). 덱이 그대로면 두고 쓴다. */
+  /** 손패대로 카드 버튼을 맞춘다. 바뀐 자리만 새로 만들고, 다음에 들어올 카드를 보여 준다. */
   private dealHand(): void {
-    const data = this.c.data, hand = handOf(this.c.state.decks[0]);
-    if (hand.join() === this.hand.join()) return;
-    this.hand = hand;
-    for (const b of this.cardBar.querySelectorAll('button[data-card]')) b.remove();
-    hand.forEach((k, i) => {
-      const card = data.cards[k];
-      const b = document.createElement('button');
+    const data = this.c.data, { slots, next } = this.c.state.hands[0];
+    slots.forEach((k, i) => {
+      if (this.hand[i] === k) return;
+      const card = data.cards[k], b = document.createElement('button');
       b.dataset.card = k;
       b.title = `${card.name} (단축키 ${i + 1})`;
       b.innerHTML = `<span class="key">${i + 1}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span><span class="cnt"></span>`;
       const ic = b.insertBefore(iconSpan(cardIcon(k), card.icon), b.querySelector('.nm'));
       if (card.kind === 'unit') ic.insertAdjacentHTML('beforeend', `<span class="mk">${markerSvg(card.family, MARK_PX, '#60a5fa')}</span>`); // 필드 발밑 표식과 같은 모양
       b.addEventListener('click', () => { this.select(k); b.blur(); }); // 포커스를 남기지 않아 키 입력이 버튼으로 가지 않게
-      this.cardBar.insertBefore(b, this.passBtn);
+      const old = this.cardBar.querySelectorAll('button[data-card]')[i];
+      if (old) { b.classList.add('in'); old.replaceWith(b); } else this.cardBar.insertBefore(b, this.passBtn);
     });
+    this.hand = [...slots];
+    if (this.nextCard === next[0]) return;
+    this.nextCard = next[0];
+    const box = el('next'), card = data.cards[next[0]];
+    box.replaceChildren(iconSpan(cardIcon(next[0]), card.icon));
+    box.insertAdjacentHTML('afterbegin', '<small>다음</small>');
+    box.title = `다음 카드: ${card.name}`;
+    box.dataset.next = next[0];
   }
 
-  /** 메뉴에서 선수를 고른다. 다음 경기부터 쓰고 브라우저에 기억한다. */
-  private pickCard(k: UnitKey): void {
-    const card = this.c.data.cards[k], [mine, foe] = this.c.decks;
-    if (mine[card.family] !== k) {
-      const deck: Deck = { ...mine, [card.family]: k };
-      this.c.decks = [deck, foe];
-      if (this.opts.remember) saveDeck(this.opts.store, deck);
-      this.onDecks();
-    }
+  /** 메뉴에서 뺄 카드를 바꾼다. 다음 경기부터 쓰고 브라우저에 기억한다. */
+  private pickCard(k: CardKey): void {
+    const [mine, foe] = this.c.decks, deck = toggleCard(this.c.data, mine, k);
+    this.c.decks = [deck, foe];
+    if (this.opts.remember) saveDeck(this.opts.store, deck);
+    this.onDecks();
     this.sfx.play('tap');
     this.showDeck(k);
   }
 
-  /** 메뉴의 고른 선수 표시. about = 설명을 보여 줄 카드 */
-  private showDeck(about: UnitKey): void {
-    const deck = Object.values(this.c.decks[0]);
+  /** 메뉴의 덱 표시. about = 설명을 보여 줄 카드 */
+  private showDeck(about?: CardKey): void {
+    const deck = this.c.decks[0], { cards } = this.c.data;
     for (const b of document.querySelectorAll<HTMLElement>('#end button[data-pick]')) {
-      const on = deck.includes(b.dataset.pick as UnitKey);
+      const on = deck.includes(b.dataset.pick as CardKey);
       b.classList.toggle('picked', on);
       b.setAttribute('aria-pressed', String(on));
     }
     const box = document.querySelector('#end .about');
-    if (box) box.textContent = `${this.c.data.cards[about].name}: ${CARD_DESC[about]}`;
+    if (box) box.textContent = about ? `${cards[about].name}: ${CARD_DESC[about]}` : '카드를 누르면 덱에서 빠지고, 빠져 있던 카드가 들어옵니다';
   }
 
   /** 카드 선택 (버튼 클릭·단축키 공용). 급하게 여러 번 눌러도 풀리지 않는다: 필드에 놓거나 다른 카드·패스를 고르거나 Esc를 눌러야 바뀐다. */
@@ -239,7 +241,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => { t.hidden = true; }, TOAST_MS);
   }
 
-  /** 선수·난이도 선택 화면. 고를 때까지 경기를 멈춰 둔다. AI의 덱은 열 때마다 새로 뽑는다. */
+  /** 덱·난이도 선택 화면. 고를 때까지 경기를 멈춰 둔다. AI의 덱은 열 때마다 새로 뽑는다. */
   showMenu(): void {
     this.c.paused = true;
     const { data } = this.c;
@@ -250,11 +252,11 @@ export class Hud {
     const end = el('end');
     end.innerHTML = menuHtml(data);
     for (const b of end.querySelectorAll<HTMLElement>('button[data-pick]')) {
-      const k = b.dataset.pick as UnitKey;
+      const k = b.dataset.pick as CardKey;
       b.prepend(iconSpan(cardIcon(k), data.cards[k].icon));
     }
     end.hidden = false;
-    this.showDeck(this.c.decks[0].guard);
+    this.showDeck();
     this.showLoad();
   }
 
@@ -314,6 +316,8 @@ export class Hud {
     el('final').hidden = !(left <= data.scoring.finalSec && !s.over);
     this.foeBand();
     this.passButton();
+    this.dealHand();
+    if (this.selected && !this.hand.includes(this.selected)) this.selected = null; // 낸 카드는 손에서 빠졌다
     const e = s.elixir[0];
     (el('elixir').firstElementChild as HTMLElement).style.width = `${(e / data.match.elixir.max) * 100}%`;
     el('elixir-n').textContent = e.toFixed(1);
@@ -370,10 +374,11 @@ export class Hud {
 }
 
 function menuHtml(data: GameData): string {
-  const rows = FAMILY_NAME.map(([f, name]) => `<b>${name}</b><div>${cardsOf(data, f).map(k => `<button data-pick="${k}">${data.cards[k].name}</button>`).join('')}</div>`);
+  const cards = allCards(data).map(k => `<button data-pick="${k}">${data.cards[k].name}<i>${data.cards[k].cost}</i></button>`);
   return `<div class="card menu">
-  <h2>선수 고르기</h2>
-  <div class="deck">${rows.join('')}</div>
+  <h2>덱 고르기</h2>
+  <p class="why">${data.match.deck.size}장이 ${data.match.deck.hand}장씩 돌아가며 나옵니다</p>
+  <div class="deck">${cards.join('')}</div>
   <p class="about"></p>
   <h2>난이도 선택</h2>
   <p class="why">난이도가 높아도 엘릭서와 규칙은 나와 같습니다</p>
@@ -400,6 +405,6 @@ function endHtml(sum: MatchSummary, balanceVersion: string, level: AiLevel): str
   <p class="src">패스 ${src.pass} · 전진 ${src.run} · 터치다운 ${src.td} · 타워 ${src.tower} · 태클 ${src.tackle}</p>
   <p class="ver">${BUILD} · 밸런스 ${balanceVersion}</p>
   <button data-action="restart">다시 하기</button>
-  <button data-action="menu" class="sub">선수·난이도 바꾸기</button>
+  <button data-action="menu" class="sub">덱·난이도 바꾸기</button>
 </div>`;
 }

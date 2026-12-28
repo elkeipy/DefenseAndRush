@@ -1,22 +1,42 @@
 // v2 클라이언트 스모크: 설치된 Edge/Chrome을 헤드리스로 띄워 배치·전환·패스·종료·다시하기를 실제 화면으로 조작한다.
-// 사용법: (apps/client 개발 서버 실행 중) node tools/client-smoke.ts [URL=http://localhost:5173/?speed=20&deck=guard&foe=guard] [출력 폴더=OS 임시 폴더]
+// 사용법: node tools/client-smoke.ts [출력 폴더=OS 임시 폴더] [개발 서버 URL]
+// URL이 없으면 서버를 띄우지 않는다: 개발용 인자(?deck= 등)가 살아 있는 빌드를 임시 폴더에 만들어, 브라우저가 가짜 주소로 청한 파일을 그대로 건네준다.
 // 던지기 감지: controller.events는 프레임마다 비워지므로, 페이지 안에서 __dr.on 리스너로 thrown 이벤트를 모은다.
 import { chromium, type Page } from 'playwright-core';
-import { mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gameData, type UnitKey } from '@dr/data';
+import { gameData, type CardKey } from '@dr/data';
+import { allCards } from '@dr/sim';
 import { SOUND_FILES } from '../apps/client/src/sound.ts';
 
-const url = process.argv[2] ?? 'http://localhost:5173/?speed=20&deck=guard&foe=guard'; // 양쪽 덱을 기본으로 고정
-const out = process.argv[3] ?? join(tmpdir(), 'dr-smoke');
+const out = process.argv[2] ?? join(tmpdir(), 'dr-smoke');
 mkdirSync(out, { recursive: true });
+const served = process.argv[3]; // 이미 떠 있는 개발 서버
+const FAKE = 'http://game.test/';
+const url = `${served ?? FAKE}?speed=20&deck=guard,receiver,lineman,turret&foe=guard`; // 고정한 덱은 적은 순서대로 손에 든다: 1 수비수, 2 리시버, 3 라인맨, 4 방어탑
+const dist = served ? null : mkdtempSync(join(tmpdir(), 'dr-smoke-build-'));
+if (dist) {
+  const client = join(import.meta.dirname, '..', 'apps', 'client');
+  execFileSync(process.execPath, [join(import.meta.dirname, '..', 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--mode', 'development', '--outDir', dist, '--emptyOutDir', '--logLevel', 'warn'], { cwd: client, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'development' } });
+}
+const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
 
 const FIELD_W = 440; // 논리 필드 크기 (Phaser Scale.FIT)
 const FIELD_H = 720;
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ channel: 'chrome', headless: true }));
-const page = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
+/** 새 페이지. 서버가 없으면 빌드한 파일을 건네준다. */
+async function newPage(opts: Parameters<typeof browser.newPage>[0]): Promise<Page> {
+  const p = await browser.newPage(opts);
+  if (dist) await p.route(`${FAKE}**`, r => {
+    const path = decodeURIComponent(new URL(r.request().url()).pathname), file = join(dist, path === '/' ? 'index.html' : path);
+    return existsSync(file) ? r.fulfill({ path: file, contentType: TYPES[file.split('.').at(-1)!] ?? 'application/octet-stream' }) : r.fulfill({ status: 404, body: '' });
+  });
+  return p;
+}
+const page = await newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
 const errors: string[] = [];
 page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
 page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
@@ -88,10 +108,15 @@ const calm = () => waitFor(() => page.evaluate(() => {
 }), 8000, 30);
 const waitElixir = (n: number) => waitFor(async () => (await st()).elixir >= n, 15000);
 
-const lastOf = (family: string): UnitKey => Object.entries(gameData.cards).filter(([, c]) => c.kind === 'unit' && c.family === family).at(-1)![0] as UnitKey;
-const wantDeck = [lastOf('guard'), lastOf('receiver'), lastOf('lineman')];
-type DeckWin = { __dr: Dr & { decks: Record<string, string>[]; state: { decks: Record<string, string>[] } }; __game: { textures: { getTextureKeys(): string[] } } };
-const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d, 'qb', 'scrum'].map(c => `ch_${c}_${side}`)).sort().join();
+/** 메뉴에서 뺄 카드: 뺀 자리에 기본 덱에 없던 방어탑이 들어온다 */
+const OUT: CardKey = 'hawk', wantDeck = allCards(gameData).filter(k => k !== OUT).sort().join();
+/** 내 손패를 이 넷으로 바꾼다(남은 덱 카드는 뒤에). 손패 순서와 상관없는 장면에서 쓴다. */
+const setHand = async (slots: CardKey[], p = page): Promise<void> => {
+  await p.evaluate(want => { const s = (globalThis as unknown as DeckWin).__dr.state, h = s.hands[0]; const rest = [...h.slots, ...h.next].filter(k => !want.includes(k)); s.hands[0] = { slots: want, next: rest }; }, slots as string[]);
+  await play(60, p); // 버튼이 바뀔 때까지
+};
+type DeckWin = { __dr: Dr & { decks: string[][]; state: { decks: string[][]; hands: { slots: string[]; next: string[] }[] } }; __game: { textures: { getTextureKeys(): string[] } } };
+const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d.filter(k => k !== 'turret'), 'qb', 'scrum'].map(c => `ch_${c}_${side}`)).sort().join();
 const plain = new URL(url).origin + new URL(url).pathname;
 
 // 13~20은 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
@@ -112,8 +137,7 @@ await play(500); // 그림 로딩·씬 생성 대기
 // 난이도 선택 화면: 고를 때까지 경기가 멈춰 있다
 const levelNow = () => page.evaluate(() => (globalThis as unknown as { __dr: { ai: { level: string } } }).__dr.ai.level);
 check('difficulty menu pauses the match', (await page.locator('#end button[data-level]').count()) === 3 && (await st()).tick === 0);
-const unitCards = Object.values(gameData.cards).filter(c => c.kind === 'unit').length;
-check('every player card can be picked, one per family is on', (await page.locator('#end button[data-pick]').count()) === unitCards && (await page.locator('#end button[data-pick].picked').count()) === 3);
+check('every card is on the menu, eight are in the deck', (await page.locator('#end button[data-pick]').count()) === allCards(gameData).length && (await page.locator('#end button[data-pick].picked').count()) === 8);
 check('menu shows the running version', /버전 \d+/.test((await page.textContent('#end .ver')) ?? ''));
 await shot('0-menu');
 await page.click('button[data-level=normal]');
@@ -152,12 +176,17 @@ const selNone = await selNow();
 check('pressing a card again keeps it selected; another card moves the selection', sel2 === 'guard' && sel4 === 'guard' && selMoved === 'receiver' && selNone === '', JSON.stringify({ sel2, sel4, selMoved, selNone }));
 await setSpeed(20);
 
-// 2. guard 배치
+// 2. guard 배치. 낸 카드는 손에서 빠지고 '다음'에 있던 카드가 그 자리에 온다
 await waitElixir(3);
+const handNow = () => page.evaluate(() => ({ hand: [...document.querySelectorAll<HTMLElement>('#cards button[data-card]')].map(b => b.dataset.card).join(), next: document.getElementById('next')!.dataset.next }));
+const hand0 = await handNow();
 await page.click('button[data-card=guard]');
 await clickField(220, 560);
 const guard = await waitFor(async () => (await st()).units.find(u => u.side === 0 && u.card === 'guard') ?? null, 5000);
 check('deploy guard', !!guard, JSON.stringify((await st()).units.filter(u => u.side === 0)));
+await play(60);
+const hand1 = await handNow();
+check('the played card leaves the hand and the next card takes its place', hand0.hand === 'guard,receiver,lineman,turret' && hand0.next === 'rhino' && hand1.hand === 'rhino,receiver,lineman,turret' && hand1.next === 'cheetah' && (await selNow()) === '', JSON.stringify({ hand0, hand1 }));
 
 await setSpeed(1); // 20배속이면 확인하는 사이 수비수가 쓰러질 수 있다
 // 3. 탭 → 공격 모드로 전환 (대기 중 위치는 상태 좌표 그대로)
@@ -197,9 +226,9 @@ check('deploy receiver with a route (hotkey 2 + drag)', !!recv && recv.route > 0
 await setSpeed(20);
 await play(300); // 배치 낙하 연출이 끝난 뒤
 await shot('1c-markers'); // 역할 표식: ⬡ 수비수(공격 전환 = 노란 테두리), ▲ 리시버
-// 캐릭터 시트가 실제로 불러와졌는지(텍스처 존재)
-const sheets = await page.evaluate(() => { const g = (globalThis as unknown as { __game: { textures: { getTextureKeys(): string[] } } }).__game; return g.textures.getTextureKeys().filter(k => k.startsWith('ch_')).length; });
-check('character sheets loaded', sheets === 8, `ch_ textures ${sheets}`);
+// 캐릭터 시트가 실제로 불러와졌는지(텍스처 존재): 팀마다 덱의 선수 + 쿼터백 + 스크럼
+const sheets = await page.evaluate(() => { const w = globalThis as unknown as DeckWin; return { got: w.__game.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort().join(), decks: w.__dr.state.decks }; });
+check('character sheets loaded', sheets.got === sheetsOf(sheets.decks), sheets.got);
 await play(1500);
 await shot('1d-chars'); // 쿼터뷰 캐릭터: 팀 색, 방향, 앞뒤 정렬, 머리 위 체력 바
 // 쿼터뷰 건물: 몸체 3종 × 팀 2 + 무기 시트 3종 × 팀 2 = 12장
@@ -320,19 +349,23 @@ console.log(`objects start ${objStart}, end ${objEnd}, restart+2s ${objRestart}`
 await setSpeed(1);
 const fillElixir = () => page.evaluate(() => { (globalThis as unknown as { __dr: Dr }).__dr.state.elixir[0] = 10; });
 const mine = async () => { const v = await st(); return { units: v.units.filter(u => u.side === 0).length, turrets: v.turrets.length }; };
+const BASIC: CardKey[] = ['guard', 'receiver', 'lineman', 'turret'];
 for (let i = (await mine()).units; i < 5; i++) {
   await fillElixir();
+  await setHand(BASIC);
   await page.keyboard.press('1');
   await clickField(70 + i * 70, 660);
   await waitFor(async () => (await mine()).units > i, 2000, 50);
 }
 for (const [i, x] of [60, 380].entries()) {
   await fillElixir();
+  await setHand(BASIC);
   await page.keyboard.press('4');
   await clickField(x, 500);
   await waitFor(async () => (await mine()).turrets > i, 2000, 50);
 }
 await fillElixir();
+await setHand(BASIC);
 await play(150);
 const full = await mine();
 const locked = await page.locator('#cards button[data-card].full:disabled').count();
@@ -356,6 +389,7 @@ check('change difficulty to hard', !!(await waitFor(async () => { const v = awai
 await setSpeed(1);
 const zoomNow = () => page.evaluate(() => (globalThis as unknown as { __game: { scene: { scenes: { cameras: { main: { zoom: number } } }[] } } }).__game.scene.scenes[0].cameras.main.zoom);
 await fillElixir();
+await setHand(BASIC);
 await page.keyboard.press('1');
 await clickField(220, 500);
 const catcher = await waitFor(async () => (await st()).units.find(u => u.side === 0) ?? null, 3000, 50);
@@ -423,11 +457,11 @@ console.log(`배율 처음 ${baseZoom}, 지금 ${await resNow()}, 카메라 ${aw
 
 // 13. 느린 회선(휴대폰): 그림을 받는 동안 경기장이 보이고, 난이도를 미리 골라도 다 받은 뒤에 시작한다
 async function slowLine(): Promise<void> {
-  const slow = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
+  const slow = await newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
   slow.on('pageerror', e => errors.push(`pageerror(slow): ${e.message}`));
   let release = (): void => {};
   const held = new Promise<void>(r => { release = r; });
-  await slow.route(/chars\/receiver_1\.webp/, async r => { await held; await r.continue(); });
+  await slow.route(/chars\/receiver_1\.webp/, async r => { await held; await r.fallback(); });
   await slow.goto(url, { timeout: HANG_MS });
   await slow.click('button[data-level=expert]');
   await play(1500, slow);
@@ -444,26 +478,31 @@ async function slowLine(): Promise<void> {
   await slow.close();
 }
 
-// 14. 덱 고르기(휴대폰 화면, 주소 인자 없음): 줄마다 마지막 카드를 고르고 바로 난이도를 눌러도 그 덱으로 시작한다. 새로고침해도 남는다
+// 14. 덱 고르기(휴대폰 화면, 주소 인자 없음): 카드 하나를 빼고 바로 난이도를 눌러도 그 덱으로 시작한다. 새로고침해도 남는다
 async function phoneDeck(): Promise<void> {
-  const phone = await browser.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
+  const phone = await newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
   phone.on('pageerror', e => errors.push(`pageerror(phone): ${e.message}`));
   phone.on('console', m => { if (m.type() === 'error') errors.push(`console(phone): ${m.text()}`); });
   const phoneState = () => phone.evaluate(() => {
     const w = globalThis as unknown as DeckWin;
-    return { tick: w.__dr.state.tick, over: !!w.__dr.state.over, next: Object.values(w.__dr.decks[0]), playing: w.__dr.state.decks.map(d => Object.values(d)), hand: [...document.querySelectorAll<HTMLElement>('#cards button[data-card]')].map(b => b.dataset.card), sheets: w.__game?.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() ?? [] };
+    return { tick: w.__dr.state.tick, over: !!w.__dr.state.over, next: w.__dr.decks[0], playing: w.__dr.state.decks, slots: w.__dr.state.hands[0].slots, hand: [...document.querySelectorAll<HTMLElement>('#cards button[data-card]')].map(b => b.dataset.card), sheets: w.__game?.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() ?? [] };
   });
   await phone.goto(plain, { timeout: HANG_MS });
   await phone.waitForFunction(() => { const l = document.querySelector<HTMLElement>('#end .load'); return !!l && l.hidden; }, null, { timeout: LOAD_MS });
   const menuBox = await phone.locator('#end .card').boundingBox();
   await phone.screenshot({ path: join(out, '9-deck.png') });
   check('the menu fits a 390×760 phone', !!menuBox && menuBox.y >= 0 && menuBox.y + menuBox.height + 8 <= 760 && menuBox.x >= 0 && menuBox.x + menuBox.width <= 390, JSON.stringify(menuBox));
-  for (const k of wantDeck) await phone.click(`button[data-pick=${k}]`);
+  const outside = await phone.evaluate(() => { const c = document.querySelector('#end .card')!.getBoundingClientRect(); return [...document.querySelectorAll('#end .card button')].filter(b => { const r = b.getBoundingClientRect(); return r.left < c.left + 6 || r.right > c.right - 6 || r.bottom > c.bottom - 6; }).map(b => b.textContent); });
+  check('every menu button stays inside the menu', outside.length === 0, outside.join());
+  await phone.click(`button[data-pick=${OUT}]`);
+  await phone.screenshot({ path: join(out, '9b-deck-out.png') });
   await phone.click('button[data-level=normal]');
   await phone.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: LOAD_MS }).catch(() => {});
   const p1 = await phoneState();
-  check('a deck changed right before the level starts with that deck, its buttons and only its sheets', p1.tick > 0 && p1.playing[0].join() === wantDeck.join() && p1.hand.join() === [...wantDeck, 'turret'].join() && p1.sheets.join() === sheetsOf(p1.playing), JSON.stringify(p1));
+  check('a deck changed right before the level starts with that deck, its buttons and only its sheets', p1.tick > 0 && [...p1.playing[0]].sort().join() === wantDeck && p1.hand.length === 4 && p1.hand.join() === p1.slots.join() && p1.sheets.join() === sheetsOf(p1.playing), JSON.stringify(p1));
   // 새 선수를 실제로 놓아 본다
+  const NEW: CardKey[] = ['rhino', 'acro', 'bulldozer'];
+  await setHand([...NEW, 'turret'], phone);
   await phone.evaluate(() => { (globalThis as unknown as DeckWin).__dr.state.elixir[0] = 10; });
   for (const [i, x] of [100, 220, 340].entries()) {
     await phone.evaluate(() => { (globalThis as unknown as DeckWin).__dr.state.elixir[0] = 10; });
@@ -474,16 +513,16 @@ async function phoneDeck(): Promise<void> {
 }
 await phone.screenshot({ path: join(out, '10-new-units.png') });
 const placed = await phone.evaluate(() => (globalThis as unknown as DeckWin).__dr.state.units.filter(u => u.side === 0).map(u => u.card));
-check('the picked players can be deployed', wantDeck.every(k => placed.includes(k)), placed.join());
+check('the new players can be deployed', NEW.every(k => placed.includes(k)), placed.join());
 await phone.reload();
 await phone.waitForSelector('#end button[data-pick]');
-check('the picked deck survives a reload', (await phoneState()).next.join() === wantDeck.join() && (await phone.locator('#end button[data-pick].picked').count()) === 3);
+check('the picked deck survives a reload', [...(await phoneState()).next].sort().join() === wantDeck && (await phone.locator('#end button[data-pick]:not(.picked)').getAttribute('data-pick')) === OUT);
 await phone.close();
 }
 
 /** 이 덱으로 1배속 경기를 시작한 새 페이지 */
 async function matchPage(deck: string) {
-  const p = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
+  const p = await newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
   p.on('pageerror', e => errors.push(`pageerror(${deck}): ${e.message}`));
   p.on('console', m => { if (m.type() === 'error') errors.push(`console(${deck}): ${m.text()}`); });
   await p.goto(`${new URL(url).origin}${new URL(url).pathname}?deck=${deck}&foe=guard&balance=${encodeURIComponent('{"scrum":{"widthPx":0}}')}`, { timeout: HANG_MS }); // 한 선수의 동작만 보는 장면이라 스크럼은 끈다(20번이 본다)
@@ -497,7 +536,7 @@ async function matchPage(deck: string) {
 async function hawkRun(): Promise<void> {
   const p = await matchPage('hawk');
   const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
-  await p.keyboard.press('2');
+  await p.keyboard.press('1');
   await p.mouse.move(box.x + 120 * k, box.y + 560 * k);
   await p.mouse.down();
   await p.mouse.move(box.x + 220 * k, box.y + 460 * k, { steps: 6 });
@@ -516,7 +555,7 @@ async function hawkRun(): Promise<void> {
 // 16. 아크로: 달려서 받을 수 있는 공에도 몸을 날려 받고, 받은 뒤 0.4초 동안 앞으로 45px 구른다
 async function acroRoll(): Promise<void> {
   const p = await matchPage('acro');
-  await p.keyboard.press('2');
+  await p.keyboard.press('1');
   const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
   await p.mouse.click(box.x + 200 * k, box.y + 500 * k);
   await p.waitForFunction(() => (globalThis as unknown as { __dr: Dr }).__dr.state.units.some(u => u.side === 0));
@@ -550,25 +589,25 @@ async function acroRoll(): Promise<void> {
 
 // 17. 그림을 받는 중에 난이도를 고르고 덱을 바꿔도, 첫 경기부터 양쪽 선수의 그림이 모두 있다(주소 인자 없음)
 async function changeWhileLoading(): Promise<void> {
-  const p = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  const p = await newPage({ viewport: { width: 390, height: 760 } });
   p.on('pageerror', e => errors.push(`pageerror(loading): ${e.message}`));
   let go = (): void => {};
   const wait = new Promise<void>(r => { go = r; });
-  await p.route(/chars\/qb_1\.webp/, async r => { await wait; await r.continue(); });
+  await p.route(/chars\/qb_1\.webp/, async r => { await wait; await r.fallback(); });
   await p.goto(plain, { timeout: HANG_MS });
   await p.click('button[data-level=normal]');
-  for (const k of wantDeck) await p.click(`button[data-pick=${k}]`);
+  await p.click(`button[data-pick=${OUT}]`);
   await play(300, p);
   go();
   await p.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: LOAD_MS }).catch(() => {});
-  const r = await p.evaluate(() => { const w = globalThis as unknown as DeckWin; return { tick: w.__dr.state.tick, playing: w.__dr.state.decks.map(d => Object.values(d)), sheets: w.__game.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() }; });
-  check('the first match has the pictures of both decks, also when the deck changed while loading', r.tick > 0 && r.playing[0].join() === wantDeck.join() && sheetsOf(r.playing).split(',').every(k => r.sheets.includes(k)), JSON.stringify(r));
+  const r = await p.evaluate(() => { const w = globalThis as unknown as DeckWin; return { tick: w.__dr.state.tick, playing: w.__dr.state.decks, sheets: w.__game.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort() }; });
+  check('the first match has the pictures of both decks, also when the deck changed while loading', r.tick > 0 && [...r.playing[0]].sort().join() === wantDeck && sheetsOf(r.playing).split(',').every(k => r.sheets.includes(k)), JSON.stringify(r));
   await p.close();
 }
 
 // 18. 시트 하나가 깨진 채로 와도(200이지만 그림이 아님) 경기는 시작한다
 async function brokenSheet(): Promise<void> {
-  const p = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  const p = await newPage({ viewport: { width: 390, height: 760 } });
   await p.route(/chars\/guard_0\.webp/, r => r.fulfill({ status: 200, contentType: 'image/webp', body: 'broken' }));
   await p.goto(url, { timeout: HANG_MS });
   await p.click('button[data-level=normal]');
@@ -609,11 +648,12 @@ check('the side pages finished', broke === null, String(broke));
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }
 else console.log('ok no console/page errors');
 await browser.close();
+if (dist) rmSync(dist, { recursive: true, force: true }); // 위에서 만든 임시 빌드
 process.exit(failed ? 1 : 0);
 
 /** 20. 스크럼: ▶ 버튼과 ← 키로 밀리고, 미는 동안과 재사용 대기 중에는 버튼이 꺼진다. 휴대폰 폭에서도 버튼이 화면 안에 있다. */
 async function scrumSlide(): Promise<void> {
-  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   p.on('pageerror', e => errors.push(`scrum pageerror: ${e.message}`));
   await p.goto(`${plain}?speed=1&deck=guard&foe=guard`, { timeout: HANG_MS });
   await p.waitForFunction(() => !!(globalThis as unknown as { __dr?: Dr }).__dr);

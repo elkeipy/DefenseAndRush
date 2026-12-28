@@ -1,42 +1,60 @@
-// 덱: 계열(수비·리시버·라인)마다 한 명. 방어탑은 덱과 상관없이 늘 쓴다.
+// 덱과 손패: 서로 다른 카드 deck.size장 중 deck.hand장을 손에 들고, 낸 카드는 맨 뒤로 보내며 순환한다.
 import type { CardKey, Deck, Family, GameData, UnitKey } from '@dr/data';
-import { randomInt, type RngHolder } from './rng.ts';
+import { randomInt, shuffle, type RngHolder } from './rng.ts';
+import type { Hand, MatchState, Side } from './types.ts';
 
-const FAMILIES: Family[] = ['guard', 'receiver', 'lineman'];
-
-export function baseDeck(): Deck { return { guard: 'guard', receiver: 'receiver', lineman: 'lineman' }; }
+/** 덱에 넣을 수 있는 모든 카드(cards.json 순서: 선수, 방어탑). */
+export const allCards = (data: GameData): CardKey[] => Object.keys(data.cards) as CardKey[];
 
 /** 이 계열의 선수 카드(cards.json 순서). */
 export function cardsOf(data: GameData, family: Family): UnitKey[] {
   return Object.entries(data.cards).flatMap(([k, c]) => (c.kind === 'unit' && c.family === family ? [k as UnitKey] : []));
 }
 
-/** 기본 덱에서 cards의 계열 자리만 바꾼 덱. 없는 카드, 방어탑, 같은 계열 둘이면 오류. */
+/** cards를 앞에 두고, 남는 자리는 cards.json 순서로 채운 덱. 없는 카드, 같은 카드 둘, 너무 많은 카드면 오류. */
 export function deckWith(data: GameData, cards: readonly string[]): Deck {
-  const deck = baseDeck(), used = new Set<Family>();
-  for (const k of cards) {
-    const c = Object.hasOwn(data.cards, k) ? data.cards[k as CardKey] : undefined;
-    if (c?.kind !== 'unit') throw new Error(`덱에 넣을 수 없는 카드: ${k}`);
-    if (used.has(c.family)) throw new Error(`같은 계열이 이미 있음: ${k}`);
-    used.add(c.family);
-    deck[c.family] = k as UnitKey;
-  }
-  return deck;
+  cards.forEach((k, i) => {
+    if (!Object.hasOwn(data.cards, k)) throw new Error(`덱에 넣을 수 없는 카드: ${k}`);
+    if (cards.indexOf(k) !== i) throw new Error(`같은 카드가 이미 있음: ${k}`);
+  });
+  if (cards.length > data.match.deck.size) throw new Error(`덱은 ${data.match.deck.size}장까지: ${cards.join()}`);
+  return [...cards as CardKey[], ...allCards(data).filter(k => !cards.includes(k))].slice(0, data.match.deck.size);
+}
+
+/** 기본 덱: 선수 모두. */
+export const baseDeck = (data: GameData): Deck => deckWith(data, []);
+
+/** 이 카드들을 뺀 덱. */
+export const deckWithout = (data: GameData, out: readonly CardKey[]): Deck => deckWith(data, allCards(data).filter(k => !out.includes(k)).slice(0, data.match.deck.size));
+
+/** 카드 종류, 장수, 중복까지 맞는 덱인지. */
+export function isDeck(data: GameData, v: unknown): v is Deck {
+  return Array.isArray(v) && v.length === data.match.deck.size && new Set(v).size === v.length && v.every(k => typeof k === 'string' && Object.hasOwn(data.cards, k));
 }
 
 export function randomDeck(data: GameData, rng: RngHolder): Deck {
-  const deck = baseDeck();
-  for (const f of FAMILIES) { const list = cardsOf(data, f); deck[f] = list[randomInt(rng, list.length)]; }
-  return deck;
+  const list = allCards(data);
+  while (list.length > data.match.deck.size) list.splice(randomInt(rng, list.length), 1);
+  return list;
 }
 
-/** 계열 자리(그 계열의 아무 카드) → 덱에 든 카드. 방어탑은 그대로. */
-export function deckCard(data: GameData, deck: Deck, slot: CardKey): CardKey {
-  const c = data.cards[slot];
-  return c.kind === 'unit' ? deck[c.family] : slot;
+/** 경기 시작 때의 손패. rng가 null이면 섞지 않는다. */
+export function dealHand(data: GameData, deck: Deck, rng: RngHolder | null): Hand {
+  const all = [...deck];
+  if (rng) shuffle(rng, all);
+  return { slots: all.slice(0, data.match.deck.hand), next: all.slice(data.match.deck.hand) };
 }
 
-/** 이 덱으로 낼 수 있는 카드인지. */
-export function inDeck(data: GameData, deck: Deck, card: CardKey): boolean {
-  return Object.hasOwn(data.cards, card) && deckCard(data, deck, card) === card;
+/** 낸 카드를 맨 뒤로 보내고 그 자리에 다음 카드를 채운다. */
+export function cycle(hand: Hand, card: CardKey): void {
+  const i = hand.slots.indexOf(card);
+  if (i < 0) return;
+  hand.next.push(card);
+  hand.slots[i] = hand.next.shift()!;
+}
+
+/** 손에 든 카드 중 이 자리(그 계열의 아무 카드, 또는 방어탑)에 맞는 것. */
+export function handFor(s: MatchState, data: GameData, side: Side, slot: CardKey): CardKey[] {
+  const want = data.cards[slot];
+  return s.hands[side].slots.filter(k => { const c = data.cards[k]; return c.kind === 'unit' && want.kind === 'unit' ? c.family === want.family : k === slot; });
 }

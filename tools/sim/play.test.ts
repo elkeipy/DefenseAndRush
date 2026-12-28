@@ -4,7 +4,7 @@ import { baseDeck } from '@dr/sim';
 import { decksOf, playGames, type PlayCfg } from './play.ts';
 import { split } from './pool.ts';
 
-const cfg: PlayCfg = { data: gameData, games: 6, seed: 1, levels: ['normal', 'normal'], decks: [baseDeck(), baseDeck()] };
+const cfg: PlayCfg = { data: gameData, games: 6, seed: 1, levels: ['normal', 'normal'], decks: [baseDeck(gameData), baseDeck(gameData)] };
 
 test('splitting the games into parts gives the same results', () => {
   const parts = split(cfg, 4);
@@ -12,11 +12,10 @@ test('splitting the games into parts gives the same results', () => {
   expect(parts.flatMap(playGames)).toEqual(playGames(cfg));
 });
 
-test('random decks: the same games in any split, and every player shows up', () => {
+test('random decks: the same games in any split, and every card shows up', () => {
   const any: PlayCfg = { ...cfg, decks: 'random' };
   expect(split(any, 4).flatMap(playGames)).toEqual(playGames(any));
   const all = Array.from({ length: 200 }, (_, i) => decksOf(any, i)).flat();
-  const units = Object.entries(gameData.cards).flatMap(([k, c]) => (c.kind === 'unit' ? [k] : []));
-  expect(new Set(all.flatMap(d => Object.values(d)))).toEqual(new Set(units));
-  expect(all.some(d => d.guard !== all[0].guard)).toBe(true);
+  expect(new Set(all.flat())).toEqual(new Set(Object.keys(gameData.cards)));
+  expect(all.some(d => d.join() !== all[0].join())).toBe(true);
 });

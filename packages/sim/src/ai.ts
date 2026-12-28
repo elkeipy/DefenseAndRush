@@ -1,7 +1,7 @@
 import type { AiData, AiLevel, CardKey, GameData, Range, UnitCard } from '@dr/data';
 import { canThrow } from './pass.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
-import { deckCard } from './deck.ts';
+import { handFor } from './deck.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { deployFull } from './limit.ts';
 import { advance, around, blockFor, scrumBlock, walk } from './scrum.ts';
@@ -78,14 +78,15 @@ function scrumInput(ai: AiState, s: MatchState, data: GameData, elixir: number):
 }
 
 /** 상대 패스가 내 진영에 떨어지면 반응 시간 뒤 그 자리에 리시버를 놓는다. 사람도 볼 수 있는 낙하 표시만 쓴다. */
-function interceptInput(ai: AiState, s: MatchState, data: GameData, elixir: number): Input | null {
+function interceptInput(ai: AiState, s: MatchState, data: GameData, elixir: number): Extract<Input, { type: 'deploy' }> | null {
   const cfg = cfgOf(ai, data);
   if (cfg.interceptChance <= 0) return null;
   const ball = s.balls.find(b => b.side !== ai.side && b.bounce === 0);
   if (!ball) { ai.watch = null; return null; }
   if (ai.watch?.ballId !== ball.id) ai.watch = { ballId: ball.id, go: random(ai) < cfg.interceptChance, wait: Math.round(cfg.interceptReactSec * data.match.hz) };
   if (!ai.watch.go || ai.watch.wait-- > 0) return null;
-  const card = s.decks[ai.side].receiver, c = data.cards[card], f = data.field;
+  const card = handFor(s, data, ai.side, 'receiver')[0], c = card && data.cards[card], f = data.field;
+  if (!card || c?.kind !== 'unit') return null; // 손에 리시버 계열이 없다
   const y = worldY(data, ai.side, clamp(worldY(data, ai.side, ball.y1), f.height / 2 + f.deploy.midMarginPx, f.height - f.deploy.backPx));
   const at = { x: clamp(ball.x1, 0, f.width), y };
   if (dist(at, { x: ball.x1, y: ball.y1 }) > data.pass.fallPx + c.catchPx) return null; // 내 진영 밖
@@ -138,7 +139,9 @@ function pushStep(ai: AiState, s: MatchState, data: GameData, elixir: number, so
     const lead = s.units.find(u => u.id === ai.push!.leadId && u.hp > 0);
     const slot = cfg.pushFollow[ai.push.next];
     if (!lead || slot === undefined) { ai.push = null; return null; }
-    const card = deckCard(data, s.decks[side], slot), c = data.cards[card];
+    const card = handFor(s, data, side, slot)[0];
+    if (!card) return null; // 손에 없으면 평소대로 내며 차례를 돌린다
+    const c = data.cards[card];
     const goals = s.buildings.filter(b => b.side !== side && b.hp > 0).map(b => dist(lead, b));
     const eta = (Math.min(...goals)) / (data.cards[lead.card] as UnitCard).speed + cfg.pushLagSec;
     const at = place(card, ai.push.x);
@@ -153,8 +156,8 @@ function pushStep(ai: AiState, s: MatchState, data: GameData, elixir: number, so
   ai.pushTicks ??= Math.round(randomIn(ai, cfg.pushEverySec) * data.match.hz);
   ai.pushTicks -= ticksOf(data, cfg.thinkSec);
   if (ai.pushTicks > 0 || soon) return null;
-  const card = s.decks[side].lineman;
-  if (deployFull(s, data, side, card)) return null;
+  const card = handFor(s, data, side, 'lineman')[0];
+  if (!card || deployFull(s, data, side, card)) return null;
   if (budget < Math.max(cfg.pushElixir, data.cards[card].cost)) return 'hold';
   ai.pushTicks = null;
   ai.push = { x: pickX(ai, s, data, true), card, leadId: null, next: 0 };
@@ -211,7 +214,7 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
   if (s.over) return out;
 
   const steal = interceptInput(ai, s, data, elixir);
-  if (steal) { out.push(steal); elixir -= data.cards[s.decks[side].receiver].cost; }
+  if (steal) { out.push(steal); elixir -= data.cards[steal.card].cost; }
 
   if (ai.push && ai.push.leadId === null) ai.push.leadId = newest(ai, s, ai.push.card)?.id ?? null; // 지난 틱에 놓은 앞장
   if (ai.toSwitch) {
@@ -228,10 +231,13 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
     const soon = passSoon(ai, s, data);
     const threatened = threatCount(ai, s, data) >= cfg.threatMinAttackers;
     const push = threatened ? null : pushStep(ai, s, data, elixir, soon); // 위협받으면 막는 것이 먼저다
-    const all = threatened ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal; // 계열 자리 목록
+    const held = (slots: CardKey[]): CardKey[] => slots.filter(k => handFor(s, data, side, k).length > 0); // 손에 있는 계열 자리만
+    let all = held(threatened ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal);
+    if (all.length === 0) all = [...s.hands[side].slots]; // 맞는 카드가 없으면 아무거나 내서 차례를 돌린다
     const free = cfg.skipFull ? all.filter(k => !deployFull(s, data, side, k)) : all;
     const pool = free.length > 0 ? free : all;
-    const card = deckCard(data, s.decks[side], pool[randomInt(ai, pool.length)]);
+    const fits = handFor(s, data, side, pool[randomInt(ai, pool.length)]);
+    const card = fits[randomInt(ai, fits.length)];
     const def = data.cards[card];
     if (push) {
       if (push !== 'hold') { out.push(push); elixir -= data.cards[push.card].cost; }

@@ -3,7 +3,7 @@ import { gameData, validateGameData, applyOverride } from '../src/index.ts';
 
 test('default data passes and carries the version', () => {
   expect(() => validateGameData(structuredClone(gameData))).not.toThrow();
-  expect(gameData.meta.balanceVersion).toBe('2026.12.29-a');
+  expect(gameData.meta.balanceVersion).toBe('2026.12.29-b');
 });
 test('values match the spec tables', () => {
   expect(gameData.cards.receiver).toMatchObject({ cost: 3, hp: 170, speed: 66, catchPx: 24, catchRank: 2, divePx: 12, carrySpeedMult: 0.8, startMode: 'atk' });
@@ -16,7 +16,7 @@ test('values match the spec tables', () => {
   expect(gameData.cards.receiver).toMatchObject({ defDecayPerSec: 0, routeMaxPts: 24 });
   expect(gameData.cards.lineman).toMatchObject({ defDecayPerSec: 0, routeMaxPts: 0 });
   expect(gameData.field.tilePx).toBe(40);
-  expect(gameData.match).toEqual({ durationSec: 180, hz: 20, elixir: { start: 5, regenSec: 1.4, max: 10 }, limits: { units: 5, turrets: 2 } });
+  expect(gameData.match).toEqual({ durationSec: 180, hz: 20, elixir: { start: 5, regenSec: 1.4, max: 10 }, limits: { units: 5, turrets: 2 }, deck: { size: 8, hand: 4 } });
 });
 test.each([
   [(d: any) => { d.cards.guard.hp = 0; }, /cards\.guard\.hp/],
@@ -26,6 +26,8 @@ test.each([
   [(d: any) => { delete d.field.qb; }, /field\.qb/],
   [(d: any) => { d.ai.normal.pools.normal.push('dragon'); }, /ai\.normal\.pools\.normal/],
   [(d: any) => { d.match.limits.units = 0; }, /match\.limits\.units/],
+  [(d: any) => { d.match.deck.size = 10; }, /match\.deck\.size/], // 카드 종류보다 큰 덱
+  [(d: any) => { d.match.deck.hand = 8; }, /match\.deck\.hand/],
   [(d: any) => { d.ai.hard.pushElixir = 11; }, /ai\.hard\.pushElixir/],
   [(d: any) => { d.ai.hard.pushFollow = []; }, /ai\.hard\.pushFollow/],
   [(d: any) => { d.scoring.tackle = -1; }, /scoring\.tackle/],
@@ -42,9 +44,9 @@ test('applyOverride merges partially, validates, marks version once', () => {
   const o = applyOverride(gameData, { pass: { cost: 4 } });
   expect(o.pass.cost).toBe(4);
   expect(o.pass.chargeSec).toBe(20);
-  expect(o.meta.balanceVersion).toBe('2026.12.29-a+override');
+  expect(o.meta.balanceVersion).toBe('2026.12.29-b+override');
   expect(gameData.pass.cost).toBe(3);
-  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.29-a+override');
+  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.29-b+override');
   expect(applyOverride(gameData, { pass: { bounces: { distPx: [10, 10, 10] } } }).pass.bounces.distPx).toEqual([10, 10, 10]);
 });
 test('applyOverride rejects unknown keys and bad values', () => {

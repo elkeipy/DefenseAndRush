@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { gameData, type Deck, type GameData, type UnitKey } from '@dr/data';
-import { baseDeck } from '@dr/sim';
+import { gameData, type Deck } from '@dr/data';
+import { baseDeck, deckWith } from '@dr/sim';
 import { MatchController } from '../src/controller.ts';
 
-const mk = (speed?: number): MatchController => new MatchController(gameData, { seed: 7, speed });
+const mk = (speed?: number): MatchController => new MatchController(gameData, { seed: 7, speed, ordered: [true, true] }); // 손패를 덱 순서대로(수비수, 리시버, 라인맨, 라이노)
 
 describe('MatchController', () => {
   it('advance(50) → 1 tick', () => {
@@ -87,20 +87,22 @@ describe('level and pause', () => {
 });
 
 describe('decks', () => {
-  const rhino = 'rhino' as UnitKey;
-  const data = { ...gameData, cards: { ...gameData.cards, rhino: gameData.cards.guard } } as GameData;
   it('the next match uses the decks picked now; the running one keeps its own', () => {
-    const c = new MatchController(data, { seed: 7 });
-    const picked: [Deck, Deck] = [{ ...baseDeck(), guard: rhino }, baseDeck()];
+    const c = mk(), base = baseDeck(gameData), picked: [Deck, Deck] = [deckWith(gameData, ['turret']), base];
     c.decks = picked;
-    expect(c.state.decks[0].guard).toBe('guard');
+    expect(c.state.decks).toEqual([base, base]);
     c.restart(3);
     expect(c.state.decks).toEqual(picked);
     c.restart(4, 'hard');
     expect(c.state.decks).toEqual(picked);
-    c.queue({ type: 'deploy', side: 0, card: rhino, x: 200, y: 500 });
+    c.queue({ type: 'deploy', side: 0, card: 'turret', x: 200, y: 500 });
     c.advance(50);
-    expect(c.state.units[0].card).toBe('rhino');
+    expect(c.state.buildings.some(b => b.kind === 'card' && b.side === 0)).toBe(true);
+  });
+  it('hands are shuffled unless asked to keep the order', () => {
+    const order = (c: MatchController): string[] => [...c.state.hands[0].slots, ...c.state.hands[0].next];
+    expect(order(mk())).toEqual(baseDeck(gameData));
+    expect(order(new MatchController(gameData, { seed: 7 }))).not.toEqual(baseDeck(gameData));
   });
 });
 

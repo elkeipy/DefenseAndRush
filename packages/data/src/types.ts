@@ -97,11 +97,15 @@ export interface Scoring {
   /** 공을 든 상대를 쓰러뜨린 편이 받는 점수 */
   tackle: number;
   longPassYards: number; longPassMult: number; finalSec: number; finalMult: number; comebackCheckSec: number;
+  /** 이만큼 남았을 때 지던 편이 이긴 판을 센다(측정용) */
+  upsetCheckSec: number;
   /** 점수 대신 본진 건물 셋(킹·옆 타워 둘)의 HP로 겨룬다. on이 false면 예전 점수제 */
   hp: {
     on: boolean;
     /** 패스를 받으면 받은 자리에서 가장 가까운 상대 본진 건물이 던진 야드마다 잃는 HP(장거리·막판 배율이 붙는다) */
     catchPerYard: number;
+    /** 그 건물이 킹 타워면 패스 피해에 곱하는 배율 */
+    catchKingMult: number;
     /** 공을 들고 가운데선을 넘어 달린 야드마다 가장 가까운 건물이 잃는 HP (0 = 전진 피해 없음) */
     runPerYard: number;
     /** 터치다운하면 킹 타워와 옆 타워들이 각각 잃는 HP */

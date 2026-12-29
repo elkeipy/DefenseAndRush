@@ -51,8 +51,8 @@ const schema: Schema = {
   },
   scoring: {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', tackle: 'nonneg', longPassYards: 'pos',
-    longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
-    hp: { on: 'bool', catchPerYard: 'nonneg', runPerYard: 'nonneg', tdKing: 'nonneg', tdTower: 'nonneg' },
+    longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos', upsetCheckSec: 'pos',
+    hp: { on: 'bool', catchPerYard: 'nonneg', catchKingMult: 'nonneg', runPerYard: 'nonneg', tdKing: 'nonneg', tdTower: 'nonneg' },
   },
   match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos', boosts: 'boostList', boostPass: 'bool' }, limits: { units: 'pos', turrets: 'pos', traps: 'pos' }, deck: { size: 'pos', hand: 'pos', base: 'cardList' } },
   scrum: { men: 'pos', widthPx: 'nonneg', depthPx: 'pos', clearPx: 'nonneg', y: 'pos', stepPx: 'pos', speed: 'pos', cost: 'nonneg', coolSec: 'pos' },
@@ -147,6 +147,7 @@ export function validateGameData(d: unknown): asserts d is GameData {
   for (const k of ['turret', 'mortar', 'frost']) lt(`cards.${k}.minRangePx`, `cards.${k}.rangePx`, 'rangePx보다 작아야 함', true);
   lt('scoring.finalSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
   lt('scoring.comebackCheckSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
+  lt('scoring.upsetCheckSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
 
   for (const k of ['normal', 'hard', 'expert']) lt(`ai.${k}.pushElixir`, 'match.elixir.max', 'match.elixir.max 이하여야 함', false); // 더 크면 영영 모으기만 한다
 

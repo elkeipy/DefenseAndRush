@@ -10,6 +10,8 @@ export interface MatchSummary {
   pass: [PassStats, PassStats]; comeback: ComebackClass;
   /** 편마다 부순 옆 타워 수, 먼저 부순 편(없거나 같은 틱이면 null), 끝난 틱 */
   towersDown: [number, number]; firstTower: Side | null; endTick: number;
+  /** scoring.upsetCheckSec 남았을 때 지던 편이 이겼는지(킹 파괴로 끝난 판 포함). 그 전에 끝났거나 그때 비겼거나 무승부면 null */
+  upset: boolean | null;
 }
 
 const sources: ScoreSource[] = ['pass', 'run', 'td', 'tower', 'tackle'];
@@ -39,28 +41,36 @@ export function analyzeMatch(s: MatchState, events: SimEvent[], data: GameData):
 
   return {
     winner: s.over?.winner ?? null, reason: s.over?.reason ?? null,
-    score: [s.score[0], s.score[1]], bySource, pass, comeback: classify(s, data), towersDown, firstTower, endTick: s.tick,
+    score: [s.score[0], s.score[1]], bySource, pass, comeback: classify(s, data), towersDown, firstTower, endTick: s.tick, upset: upset(s, data),
   };
+}
+
+/** tick 전까지 앞선 편: HP 규칙은 부순 옆 타워가 먼저, 다음이 점수(깎은 HP) */
+function leaderAt(s: MatchState, tick: number): Side | null {
+  const lead = (list: { tick: number; side: Side; pts?: number }[]): number => list.reduce((a, e) => a + (e.tick < tick ? (e.pts ?? 1) * (e.side === 0 ? 1 : -1) : 0), 0);
+  const d = lead(s.falls ?? []) || lead(s.scoreLog);
+  return d === 0 ? null : d > 0 ? 0 : 1;
+}
+
+function upset(s: MatchState, data: GameData): boolean | null {
+  const at = s.durationTicks - ticksOf(data, data.scoring.upsetCheckSec), lead = leaderAt(s, at);
+  return !s.over || s.over.winner === null || s.tick < at || lead === null ? null : lead !== s.over.winner;
 }
 
 function classify(s: MatchState, data: GameData): ComebackClass {
   if (!s.over || s.over.reason !== 'time' || s.over.winner === null) return 'excluded';
   const winner = s.over.winner;
   const checkTick = s.durationTicks - ticksOf(data, data.scoring.comebackCheckSec);
-  const before: [number, number] = [0, 0];
   const swing = [0, 0]; // [winner, loser] check 이후 전체 득점
   const passSwing = [0, 0]; // 같은 계산을 pass/run/td만으로
   for (const e of s.scoreLog) {
-    if (e.tick < checkTick) { before[e.side] += e.pts; continue; }
+    if (e.tick < checkTick) continue;
     const i = e.side === winner ? 0 : 1;
     swing[i] += e.pts;
     if (e.source !== 'tower' && e.source !== 'tackle') passSwing[i] += e.pts;
   }
-  const falls = [0, 0]; // HP 규칙: 그때까지 부순 옆 타워가 먼저다
-  for (const f of s.falls ?? []) if (f.tick < checkTick) falls[f.side]++;
-  const lead = falls[0] - falls[1] || before[0] - before[1];
-  if (lead === 0) return 'tied-at-check';
-  const leader: Side = lead > 0 ? 0 : 1;
+  const leader = leaderAt(s, checkTick);
+  if (leader === null) return 'tied-at-check';
   if (leader === winner) return 'held';
   return (passSwing[0] - passSwing[1]) >= (swing[0] - swing[1]) / 2 ? 'comeback' : 'other-reversal';
 }

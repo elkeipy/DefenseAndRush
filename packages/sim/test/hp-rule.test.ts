@@ -8,7 +8,7 @@ import { analyzeMatch } from '../src/stats.ts';
 import type { Ball, Building, MatchState, SimEvent, Side, Unit } from '../src/types.ts';
 import { gameData } from './helpers.ts';
 
-const H = { on: true, catchPerYard: 4, runPerYard: 0, tdKing: 600, tdTower: 300 };
+const H = { on: true, catchPerYard: 7, catchKingMult: 0.25, runPerYard: 0, tdKing: 600, tdTower: 300 };
 const rule = (more: object = {}): GameData => applyOverride(gameData, { scoring: { hp: { ...H, ...more } } });
 const at = (s: MatchState, side: Side, x: number): Building => s.buildings.find(b => b.side === side && b.kind !== 'card' && b.x === x)!;
 const lost = (b: Building): number => b.maxHp - b.hp;
@@ -30,9 +30,9 @@ describe('tower HP rule', () => {
     expect(real.scoring.finalMult).toBe(1);
   });
 
-  test.each([['left', 90, 300, 90], ['right', 350, 300, 350], ['deep middle', 220, 60, 220]])('a catch on the %s blasts the nearest of the three', (_n, x, y, hit) => {
+  test.each([['left', 90, 300, 90, 1], ['right', 350, 300, 350, 1], ['deep middle', 220, 60, 220, H.catchKingMult]])('a catch on the %s blasts the nearest of the three, the king for less', (_n, x, y, hit, mult) => {
     const d = rule(), { s, ev } = caught(d, x, y);
-    const dmg = yards(y) * H.catchPerYard * d.scoring.longPassMult;
+    const dmg = yards(y) * H.catchPerYard * d.scoring.longPassMult * mult;
     for (const bx of [90, 220, 350]) expect(lost(at(s, 1, bx))).toBeCloseTo(bx === hit ? dmg : 0, 6);
     expect(ev).toContainEqual(expect.objectContaining({ type: 'blast', side: 0, toId: at(s, 1, hit).id, x, y, source: 'pass' }));
     for (const bx of [90, 220, 350]) expect(lost(at(s, 0, bx))).toBe(0);

@@ -35,6 +35,15 @@ describe('analyzeMatch', () => {
     const s = fake([early(), late(1, 5, 'pass')], 0);
     expect(analyzeMatch(s, [], gameData).comeback).toBe('held');
   });
+  it('upset: the side behind with a minute left wins, king ends included', () => {
+    const at = (sec: number): number => createMatch(gameData, { seed: 1 }).durationTicks - sec * gameData.match.hz;
+    const run = (winner: Side | null, end: number, log = [early()]) => { const s = fake(log, winner, 'king'); s.tick = end; return analyzeMatch(s, [], gameData).upset; };
+    expect(run(1, at(20))).toBe(true);
+    expect(run(0, at(20))).toBe(false);
+    expect(run(1, at(61))).toBeNull(); // 1분 남기 전에 끝남
+    expect(run(null, at(0))).toBeNull();
+    expect(run(1, at(20), [])).toBeNull();
+  });
   it('tied-at-check', () => {
     const s = fake([{ tick: 10, side: 0, pts: 5, source: 'tower' }, { tick: 11, side: 1, pts: 5, source: 'tower' }, late(1, 5, 'pass')], 1);
     expect(analyzeMatch(s, [], gameData).comeback).toBe('tied-at-check');

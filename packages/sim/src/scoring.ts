@@ -50,7 +50,8 @@ export function blast(s: MatchState, data: GameData, side: Side, at: { x: number
 export function blastNearest(s: MatchState, data: GameData, side: Side, at: { x: number; y: number }, base: number, source: 'pass' | 'run', events: SimEvent[]): number {
   let best: Building | null = null;
   for (const b of s.buildings) if (b.side !== side && b.kind !== 'card' && b.hp > 0 && (!best || dist(at, b) < dist(at, best))) best = b;
-  return best ? blast(s, data, side, at, best, base, source, events) : 0;
+  const mult = best?.kind === 'king' && source === 'pass' ? data.scoring.hp.catchKingMult : 1;
+  return best ? blast(s, data, side, at, best, base * mult, source, events) : 0;
 }
 
 /** HP 규칙에서 앞선 편: 옆 타워를 더 많이 부순 쪽, 같으면 상대 HP를 더 많이 깎은 쪽. */

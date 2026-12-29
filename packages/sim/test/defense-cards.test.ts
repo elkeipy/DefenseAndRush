@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { applyOverride, gameData, type UnitCard } from '@dr/data';
 import { createMatch, spawnUnit, stepMatch } from '../src/match.ts';
 import { handFor } from '../src/deck.ts';
-import { deployFull } from '../src/limit.ts';
+import { towerToSwap } from '../src/limit.ts';
 import type { MatchState, SimEvent, Unit } from '../src/types.ts';
 
 const data = applyOverride(gameData, { scrum: { widthPx: 0 } }), { cards } = data;
@@ -128,7 +128,7 @@ describe('any tower fits the tower slot', () => {
     const s = createMatch(data, { seed: 1 });
     s.hands[0].slots = ['guard', 'mortar', 'frost', 'receiver'];
     expect(handFor(s, data, 0, 'turret')).toEqual(['mortar', 'frost']);
-    spawnUnit(s, data, 0, 'mortar', 60, 500); spawnUnit(s, data, 0, 'frost', 140, 500);
-    expect(deployFull(s, data, 0, 'turret')).toBe(true);
+    const first = spawnUnit(s, data, 0, 'mortar', 60, 500); spawnUnit(s, data, 0, 'frost', 140, 500);
+    expect(towerToSwap(s, data, 0, 'turret')).toBe(first);
   });
 });

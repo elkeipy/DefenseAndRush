@@ -1,6 +1,6 @@
 // DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
 import type { AiLevel, CardKey, Deck, GameData } from '@dr/data';
-import { allCards, deployCount, deployFull, deployLimit, isDeck, randomDeck, scrumBlock, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
+import { allCards, deployCount, deployFull, deployLimit, isDeck, randomDeck, scrumBlock, towerToSwap, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { ScoreGain, passMeter } from './meter.ts';
@@ -32,9 +32,8 @@ export const DENY_TEXT: Record<DenyReason, string> = {
   'scrum-edge': '스크럼을 그쪽으로 더 밀 수 없습니다',
 };
 
-/** 한도 안내: 선수는 역할을 합쳐서 센다. */
-const limitText = (data: GameData, k: CardKey): string =>
-  data.cards[k].kind === 'building' ? `탑은 합쳐서 동시에 ${deployLimit(data, k)}개까지입니다` : `선수는 합쳐서 동시에 ${deployLimit(data, k)}명까지입니다`;
+/** 한도 안내: 선수는 역할을 합쳐서 센다. 탑은 한도가 차면 교체되어 막히지 않는다. */
+const limitText = (data: GameData, k: CardKey): string => `선수는 합쳐서 동시에 ${deployLimit(data, k)}명까지입니다`;
 
 /** 지금 실행 중인 버전(vite.config.ts가 채운다). 깃 페이지에 새 버전이 올라갔는지 눈으로 확인하는 용도. */
 const BUILD: string = import.meta.env.VITE_BUILD;
@@ -338,7 +337,9 @@ export class Hud {
       b.disabled = poor || full || !!s.over;
       b.classList.toggle('poor', poor || full);
       b.classList.toggle('full', full);
-      const cnt = `${deployCount(s, data, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
+      const swap = towerToSwap(s, data, 0, k) !== null; // 놓으면 가장 오래된 탑이 사라진다
+      b.classList.toggle('swap', swap);
+      const cnt = swap ? '교체' : `${deployCount(s, data, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
       if (box.textContent !== cnt) box.textContent = cnt;
       b.classList.toggle('sel', this.selected === k);
     }

@@ -2,7 +2,7 @@ export { random, randomInt, shuffle } from './rng.ts';
 export type { RngHolder } from './rng.ts';
 export { hashState } from './hash.ts';
 export { createMatch, stepMatch, spawnUnit, cleanRoute } from './match.ts';
-export { deployCount, deployFull, deployLimit } from './limit.ts';
+export { deployCount, deployFull, deployLimit, towerToSwap } from './limit.ts';
 export { allCards, baseDeck, cardsOf, deckWith, deckWithout, handFor, isDeck, randomDeck } from './deck.ts';
 export { turretCell, cellBlocked } from './grid.ts';
 export { finalMult, addScore, checkEnd } from './scoring.ts';

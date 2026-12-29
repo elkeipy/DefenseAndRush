@@ -2,7 +2,7 @@
 // 그림이 없는(로딩 실패) 대상은 예전 도형으로 대신 그린다.
 import Phaser from 'phaser';
 import type { BuildingCard, UnitCard } from '@dr/data';
-import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Side } from '@dr/sim';
+import { canThrow, cellBlocked, mid, qbPos, towerToSwap, turretCell, worldY, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, straightEnd, type RouteDraw } from './input.ts';
@@ -311,11 +311,17 @@ export class FieldScene extends Phaser.Scene {
     }
   }
 
-  /** 탑 선택 중: 내 진영 격자와 포인터 칸(초록 = 놓을 수 있음, 빨강 = 막힘). */
+  /** 탑 선택 중: 내 진영 격자와 포인터 칸(초록 = 놓을 수 있음, 빨강 = 막힘). 탑이 꽉 찼으면 대신 사라질 탑이 깜빡인다. */
   private drawTurretGrid(): void {
     const c = this.controller, { data } = c, f = data.field, t = f.tilePx, ug = this.under;
-    const card = this.hud.selected && data.cards[this.hud.selected];
+    const k = this.hud.selected, card = k && data.cards[k];
+    const gone = k && towerToSwap(c.state, data, 0, k), blink = 0.5 + 0.5 * Math.sin(this.time.now / 130); // 수치 아님: 깜빡임 빠르기
+    this.sprites.fadeBuilding(gone?.id ?? null, 0.3 + 0.6 * blink); // 수치 아님: 흐려지는 정도
     if (card?.kind !== 'building') return;
+    if (gone) {
+      this.g.lineStyle(3, 0xf87171, 0.4 + 0.6 * blink).strokeCircle(gone.x, gone.y, gone.r + 6); // 수치 아님: 탑 둘레 고리
+      this.label('사라짐', gone.x, gone.y + gone.r + 14, 11, '#fca5a5');
+    }
     const top = f.height / 2 + f.deploy.midMarginPx;
     ug.lineStyle(1, 0xffffff, 0.18);
     for (let x = 0; x <= f.width; x += t) ug.lineBetween(x, top, x, f.height);
@@ -324,7 +330,7 @@ export class FieldScene extends Phaser.Scene {
     if (!h) return;
     const cell = turretCell(data, 0, h.x, h.y);
     const sy = worldY(data, 0, cell.y);
-    const ok = sy >= top && !cellBlocked(c.state, 0, cell, card.r);
+    const ok = sy >= top && !cellBlocked(c.state, 0, cell, card.r, gone);
     this.drawReach(card, cell);
     this.g.fillStyle(ok ? 0x4ade80 : 0xef4444, 0.35).fillRect(cell.x - t / 2, cell.y - t / 2, t, t);
     this.g.lineStyle(2, ok ? 0x4ade80 : 0xef4444, 0.9).strokeRect(cell.x - t / 2, cell.y - t / 2, t, t);

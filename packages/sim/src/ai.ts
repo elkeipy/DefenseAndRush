@@ -4,7 +4,7 @@ import { canThrow } from './pass.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { handFor } from './deck.ts';
 import { cellBlocked, turretCell } from './grid.ts';
-import { deployFull } from './limit.ts';
+import { deployFull, towerToSwap } from './limit.ts';
 import { advance, around, blockFor, scrumBlock, walk } from './scrum.ts';
 import { safeRoute } from './route.ts';
 import { random, randomInt } from './rng.ts';
@@ -55,6 +55,12 @@ function leadThreat(ai: AiState, s: MatchState): MatchState['units'][number] | n
 function comingAt(s: MatchState, data: GameData, u: MatchState['units'][number]): Pt {
   const { gap, pts } = around(blockFor(s, data, u.side), u, { x: u.x, y: u.y + forward(u.side) * data.field.height });
   return gap === 0 ? u : pts[0];
+}
+
+/** 이 카드를 지금 놓지 않는다: 한도가 찼거나, 아직 쓸 만한 탑이 대신 사라진다. */
+function noRoom(ai: AiState, s: MatchState, data: GameData, card: CardKey): boolean {
+  const old = towerToSwap(s, data, ai.side, card);
+  return deployFull(s, data, ai.side, card) || (old !== null && old.hp > old.maxHp * cfgOf(ai, data).swapHpFrac);
 }
 
 /** 다가오는 상대가 쓰려는 틈 쪽으로 스크럼을 민다. 다 밀기 전에 틈에 닿을 상대는 막을 수 없으니 세지 않는다. */
@@ -235,7 +241,7 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
     const held = (slots: CardKey[]): CardKey[] => slots.filter(k => handFor(s, data, side, k).length > 0); // 손에 있는 계열 자리만
     let all = held(threatened ? cfg.pools.threatened : soon ? cfg.pools.pass : cfg.pools.normal);
     if (all.length === 0) all = [...s.hands[side].slots]; // 맞는 카드가 없으면 아무거나 내서 차례를 돌린다
-    const free = cfg.skipFull ? all.filter(k => !deployFull(s, data, side, k)) : all;
+    const free = cfg.skipFull ? all.filter(k => handFor(s, data, side, k).some(c => !noRoom(ai, s, data, c))) : all;
     const pool = free.length > 0 ? free : all;
     const fits = handFor(s, data, side, pool[randomInt(ai, pool.length)]);
     const card = fits[randomInt(ai, fits.length)];
@@ -247,7 +253,7 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
       const x = pickX(ai, s, data, atk);
       const y = worldY(data, side, randomIn(ai, atk ? cfg.attackDeployY : cfg.defenseDeployY));
       // 한도가 찼거나 방어탑 칸이 막혔으면 이번 생각에서는 배치하지 않는다(난수 소비는 같게)
-      if (!deployFull(s, data, side, card) && (def.kind !== 'building' || !cellBlocked(s, side, turretCell(data, side, x, y), def.r))) {
+      if (!noRoom(ai, s, data, card) && (def.kind !== 'building' || !cellBlocked(s, side, turretCell(data, side, x, y), def.r, towerToSwap(s, data, side, card)))) {
         const run = def.kind === 'unit' && def.routeMaxPts > 0 && cfg.routeEndY > 0;
         out.push({ type: 'deploy', side, card, x, y, ...(run ? { path: cfg.routeAvoid > 0 ? safeRoute(s, data, side, def, { x, y }, cfg.routeEndY, cfg.routeAvoid) : [{ x, y: worldY(data, side, cfg.routeEndY) }] } : {}) });
         elixir -= def.cost;

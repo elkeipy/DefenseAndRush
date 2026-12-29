@@ -23,7 +23,7 @@ const aiLevel: Schema = {
   pools: { threatened: 'cardList', normal: 'cardList', pass: 'cardList' },
   deployXMarginPx: 'pos', attackDeployY: 'range', defenseDeployY: 'range',
   throwDelaySec: 'range', retryDelaySec: 'pos', angleErrRad: 'nonneg', distErrFrac: 'unit', leadFrac: 'unit',
-  laneSamples: 'pos', lanePx: 'pos', skipFull: 'bool', openTargetPx: 'nonneg', passReserveSec: 'nonneg',
+  laneSamples: 'pos', lanePx: 'pos', skipFull: 'bool', swapHpFrac: 'unit', openTargetPx: 'nonneg', passReserveSec: 'nonneg',
   routeEndY: 'nonneg', minThrowYd: 'nonneg', lastCallSec: 'nonneg', predictMove: 'bool',
   routeAvoid: 'nonneg', interceptChance: 'unit', interceptReactSec: 'nonneg',
   pushEverySec: 'range', pushElixir: 'nonneg', pushFollow: 'cardList', pushLagSec: 'nonneg',

@@ -4,7 +4,7 @@ import { canThrow, stepBalls, stepDives, stepCarriers, stepPassTimers, throwBall
 import { removeDead, stepBuildings, stepShells, stepSlows, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { baseDeck, cycle, dealHand } from './deck.ts';
-import { deployFull } from './limit.ts';
+import { deployFull, towerToSwap } from './limit.ts';
 import { checkEnd } from './scoring.ts';
 import { moveScrum, newScrum, scrumBlock, stepScrums } from './scrum.ts';
 import { startDir } from './steer.ts';
@@ -93,17 +93,21 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     const inZone = (x: number, sy: number): boolean => x >= 0 && x <= f.width && sy >= f.height / 2 + f.deploy.midMarginPx && sy <= f.height;
     if (!inZone(input.x, sideY)) return deny('zone');
     if (deployFull(s, data, input.side, input.card)) return deny('limit');
-    const card = data.cards[input.card];
+    const card = data.cards[input.card], gone = towerToSwap(s, data, input.side, input.card);
     let x = input.x;
     let y = worldY(data, input.side, Math.min(sideY, f.height - f.deploy.backPx));
     if (card.kind === 'building') { // 방어탑은 칸 중심에만, 같은 편 건물과 겹치지 않게
       const cell = turretCell(data, input.side, input.x, input.y);
       if (!inZone(cell.x, worldY(data, input.side, cell.y))) return deny('zone');
-      if (cellBlocked(s, input.side, cell, card.r)) return deny('occupied');
+      if (cellBlocked(s, input.side, cell, card.r, gone)) return deny('occupied');
       x = cell.x; y = cell.y;
     }
     if (s.elixir[input.side] < card.cost) return deny('elixir');
     s.elixir[input.side] -= card.cost;
+    if (gone) { // 놓을 수 있다고 정해진 뒤에만 옛 탑을 치운다
+      s.buildings = s.buildings.filter(b => b !== gone);
+      ev.push({ type: 'destroyed', side: gone.side, kind: gone.kind, by: null });
+    }
     cycle(s.hands[input.side], input.card);
     const made = spawnUnit(s, data, input.side, input.card, x, y, cleanRoute(data, input.card, input.path), input);
     ev.push({ type: 'deployed', side: input.side, card: input.card, id: made.id });

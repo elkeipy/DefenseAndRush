@@ -122,6 +122,8 @@ export interface AiData {
   lanePx: number;
   /** 한도가 찬 카드를 후보에서 뺀다 */
   skipFull: boolean;
+  /** 탑이 한도까지 섰을 때, 가장 오래된 탑의 체력이 이 비율 이하로 닳아야 새 탑으로 바꾼다 */
+  swapHpFrac: number;
   /** 이 거리 안에 상대가 없는 선수에게 먼저 던진다 (0 = 보지 않음) */
   openTargetPx: number;
   /** 패스 창이 열렸거나 열리기까지 이 시간 이하면 패스 비용을 남기고 배치한다 (0 = 남기지 않음) */

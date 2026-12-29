@@ -1,7 +1,7 @@
 // 방어탑 배치 격자. 사이드 기준 좌표로 tilePx 칸을 나누고, 방어탑은 칸 중심에만 놓인다.
 import type { GameData } from '@dr/data';
 import { clamp, dist, worldY } from './geom.ts';
-import type { MatchState, Side } from './types.ts';
+import type { Building, MatchState, Side } from './types.ts';
 
 type Pt = { x: number; y: number };
 
@@ -17,7 +17,7 @@ export function turretCell(data: GameData, side: Side, x: number, y: number): Pt
   return { x: t / 2 + col * t, y: worldY(data, side, centerOf(row)) };
 }
 
-/** 같은 편 건물 중 반지름 r인 탑과 겹치는 것이 있으면 true. */
-export function cellBlocked(s: MatchState, side: Side, cell: Pt, r: number): boolean {
-  return s.buildings.some(b => b.side === side && b.hp > 0 && dist(b, cell) < b.r + r);
+/** 같은 편 건물 중 반지름 r인 탑과 겹치는 것이 있으면 true. gone = 이 배치로 사라질 탑(겹쳐도 된다). */
+export function cellBlocked(s: MatchState, side: Side, cell: Pt, r: number, gone: Building | null = null): boolean {
+  return s.buildings.some(b => b.side === side && b.id !== gone?.id && b.hp > 0 && dist(b, cell) < b.r + r);
 }

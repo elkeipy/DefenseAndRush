@@ -9,7 +9,7 @@
     },
     "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
     "throwDelaySec": [1, 9], "retryDelaySec": 1, "angleErrRad": 0.04, "distErrFrac": 0.11, "leadFrac": 0.8,
-    "laneSamples": 1, "lanePx": 90, "skipFull": false, "openTargetPx": 0, "passReserveSec": 0,
+    "laneSamples": 1, "lanePx": 90, "skipFull": false, "swapHpFrac": 0.4, "openTargetPx": 0, "passReserveSec": 0,
     "routeEndY": 0, "minThrowYd": 0, "lastCallSec": 0, "predictMove": false,
     "routeAvoid": 0, "interceptChance": 0, "interceptReactSec": 0,
     "pushEverySec": [20, 40], "pushElixir": 8, "pushFollow": ["guard", "receiver"], "pushLagSec": 1, "scrumChance": 0.3, "scrumSeePx": 120, "scrumElixir": 8
@@ -24,7 +24,7 @@
     },
     "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
     "throwDelaySec": [0.5, 1], "retryDelaySec": 0.3, "angleErrRad": 0.02, "distErrFrac": 0.05, "leadFrac": 1,
-    "laneSamples": 6, "lanePx": 90, "skipFull": true, "openTargetPx": 45, "passReserveSec": 4,
+    "laneSamples": 6, "lanePx": 90, "skipFull": true, "swapHpFrac": 0.4, "openTargetPx": 45, "passReserveSec": 4,
     "routeEndY": 90, "minThrowYd": 8, "lastCallSec": 2, "predictMove": true,
     "routeAvoid": 0, "interceptChance": 0, "interceptReactSec": 0,
     "pushEverySec": [15, 30], "pushElixir": 8, "pushFollow": ["guard", "receiver"], "pushLagSec": 1, "scrumChance": 0.6, "scrumSeePx": 160, "scrumElixir": 8
@@ -39,7 +39,7 @@
     },
     "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
     "throwDelaySec": [0.5, 1], "retryDelaySec": 0.3, "angleErrRad": 0.02, "distErrFrac": 0.05, "leadFrac": 1,
-    "laneSamples": 6, "lanePx": 90, "skipFull": true, "openTargetPx": 45, "passReserveSec": 4,
+    "laneSamples": 6, "lanePx": 90, "skipFull": true, "swapHpFrac": 0.4, "openTargetPx": 45, "passReserveSec": 4,
     "routeEndY": 90, "minThrowYd": 5, "lastCallSec": 2, "predictMove": true,
     "routeAvoid": 2, "interceptChance": 0.7, "interceptReactSec": 0.6,
     "pushEverySec": [10, 20], "pushElixir": 8, "pushFollow": ["guard", "receiver"], "pushLagSec": 1, "scrumChance": 0.6, "scrumSeePx": 160, "scrumElixir": 8

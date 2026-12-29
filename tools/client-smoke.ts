@@ -347,7 +347,7 @@ const objRestart = await objCount();
 check('no ghost objects after restart', objRestart > 0 && objRestart <= objStart * 3, `objects start ${objStart}, end ${objEnd}, restart+2s ${objRestart}`);
 console.log(`objects start ${objStart}, end ${objEnd}, restart+2s ${objRestart}`);
 
-// 8. 배치 한도: 선수 5명·방어탑 2개를 채우면 카드가 잠기고, 단축키는 이유를 알려 준다 (1배속, 엘릭서는 채워 준다)
+// 8. 배치 한도: 선수 5명을 채우면 선수 카드가 잠기고 단축키는 이유를 알려 준다. 탑 2개를 채우면 탑 카드는 '교체'가 되어, 놓으면 가장 오래된 탑이 바뀐다 (1배속, 엘릭서는 채워 준다)
 await setSpeed(1);
 const fillElixir = () => page.evaluate(() => { (globalThis as unknown as { __dr: Dr }).__dr.state.elixir[0] = 10; });
 const mine = async () => { const v = await st(); return { units: v.units.filter(u => u.side === 0).length, turrets: v.turrets.length }; };
@@ -372,13 +372,27 @@ await play(150);
 const full = await mine();
 const locked = await page.locator('#cards button[data-card].full:disabled').count();
 const counts = await page.locator('#cards .cnt').allTextContents();
-check('deploy limit locks the cards', full.units === 5 && full.turrets === 2 && locked === 4 && counts.join() === '5/5,5/5,5/5,2/2', JSON.stringify({ full, locked, counts }));
+check('deploy limit locks the player cards, the tower card turns into a swap', full.units === 5 && full.turrets === 2 && locked === 3 && counts.join() === '5/5,5/5,5/5,교체', JSON.stringify({ full, locked, counts }));
 await page.keyboard.press('2');
 const limitToast = (await page.textContent('#toast')) ?? '';
 await clickField(220, 560);
 await play(200);
 check('limit toast on hotkey, nothing deployed', limitToast.includes('5명') && (await mine()).units === 5, limitToast);
 await shot('5-limit');
+type Blds = { __dr: { state: { buildings: { id: number; side: number; kind: string; x: number }[] } } };
+const myTowers = () => page.evaluate(() => (globalThis as unknown as Blds).__dr.state.buildings.filter(b => b.side === 0 && b.kind === 'card').map(b => ({ id: b.id, x: b.x })));
+const twoTowers = await myTowers();
+await page.keyboard.press('4');
+{ const p = await toScreen(220, 500); await page.mouse.move(p.x, p.y); }
+await play(120);
+await shot('5b-swap');
+const faded = await page.evaluate(() => (globalThis as unknown as { __game: { scene: { scenes: { children: { list: { alpha: number; texture?: { key: string } }[] } }[] } } }).__game.scene.scenes[0].children.list.filter(o => o.texture?.key === 'bd_body_turret_0' && o.alpha < 1).length);
+await clickField(220, 500);
+await waitFor(async () => (await myTowers()).some(b => b.x === 220), 2000, 50);
+await play(100);
+const swapped = await myTowers();
+const still = await page.evaluate(() => (globalThis as unknown as { __game: { scene: { scenes: { children: { list: { alpha: number; texture?: { key: string } }[] } }[] } } }).__game.scene.scenes[0].children.list.filter(o => o.texture?.key?.startsWith('bd_body_') && o.alpha < 1).length);
+check('a third tower replaces the oldest, which blinks while the card is picked', faded === 1 && still === 0 && swapped.length === 2 && swapped[0].id === twoTowers[1].id && swapped[1].x === 220, JSON.stringify({ faded, still, twoTowers, swapped }));
 
 // 9. 경기를 끝까지 돌린 뒤 '난이도 바꾸기' → 어려움
 await setSpeed(20);

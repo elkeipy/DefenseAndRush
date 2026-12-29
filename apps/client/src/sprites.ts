@@ -435,6 +435,11 @@ export class SpriteLayer {
     return { x: p.x + o.x, y: p.y + o.y };
   }
 
+  /** 곧 바뀔 탑을 흐리게(id가 null이면 모두 원래대로). */
+  fadeBuilding(id: number | null, alpha: number): void {
+    for (const [k, e] of this.blds) for (const o of [e.base, e.head]) o?.setAlpha(k === id ? alpha : 1);
+  }
+
   hasBuilding(id: number): boolean { const e = this.blds.get(id); return !!e?.base; }
   hasBall(id: number): boolean { return !!this.balls.get(id)?.img; }
 

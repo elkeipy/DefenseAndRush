@@ -4,6 +4,7 @@
 
 - 바로 해보기(테스트용): https://elkeipy.github.io/DefenseAndRush/ — `develop`에 푸시하면 검사를 거쳐 자동으로 올라갑니다(`.github/workflows/pages.yml`). 첫 화면 아래의 `버전 N`(커밋 수)으로 지금 어떤 버전인지 확인합니다
 - 캐릭터 행동 정리: [`docs/character-behavior.md`](docs/character-behavior.md)
+- 새 수비 카드 아이디어 10가지: [`docs/defense-card-ideas.md`](docs/defense-card-ideas.md)
 - 개발 계획: [`docs/development-plan.md`](docs/development-plan.md) · 설계 스펙: [`docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md`](docs/superpowers/specs/2026-12-18-v2-simultaneous-design.md)
 - 기획 보고서: [`docs/defense-rush-plan.html`](docs/defense-rush-plan.html)
 - 밸런스 수치와 조정 절차: [`packages/data/README.md`](packages/data/README.md)

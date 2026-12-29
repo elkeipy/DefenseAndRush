@@ -9,11 +9,11 @@ const unitCard: Schema = {
   name: 'str', icon: 'str', cost: 'pos', kind: 'unitKind', family: 'family', hp: 'pos', speed: 'pos', defSpeed: 'nonneg', dmg: 'pos', rateSec: 'pos',
   rangePx: 'pos', aggroPx: 'nonneg', carrierFirst: 'bool', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
   catchPx: 'pos', catchRank: 'pos', divePx: 'nonneg', buildingDmgMult: 'pos', mirrorDmgMult: 'pos', defDecayPerSec: 'nonneg', routeMaxPts: 'nonneg', steerDegPerSec: 'nonneg', steerMaxDeg: 'nonneg',
-  alwaysDive: 'bool', rollPx: 'nonneg', rollSec: 'nonneg',
+  alwaysDive: 'bool', rollPx: 'nonneg', rollSec: 'nonneg', tauntPx: 'nonneg',
 };
 const buildingCard: Schema = {
-  name: 'str', icon: 'str', kind: 'buildingKind', cost: 'pos', hp: 'pos', rangePx: 'pos', dmg: 'pos',
-  rateSec: 'pos', decayPerSec: 'pos', r: 'pos',
+  name: 'str', icon: 'str', kind: 'buildingKind', cost: 'pos', hp: 'pos', rangePx: 'pos', dmg: 'nonneg',
+  rateSec: 'pos', decayPerSec: 'pos', r: 'pos', slowFrac: 'unit', minRangePx: 'nonneg', splashPx: 'nonneg', flightSec: 'nonneg',
 };
 const xy: Schema = { x: 'num', y: 'num' };
 
@@ -40,7 +40,7 @@ const schema: Schema = {
     king: { ...xy, ...building },
     towers: { positions: 'posList', ...building },
   },
-  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, rhino: unitCard, cheetah: unitCard, bulldozer: unitCard, hawk: unitCard, acro: unitCard, turret: buildingCard },
+  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, rhino: unitCard, cheetah: unitCard, bulldozer: unitCard, hawk: unitCard, acro: unitCard, bulwark: unitCard, turret: buildingCard, mortar: buildingCard, frost: buildingCard },
   pass: {
     chargeSec: 'pos', windowSec: 'pos', rechargeSec: 'pos', cost: 'pos', gaugeSec: 'pos', pingPong: 'bool',
     minThrowPx: 'pos', maxThrowPx: 'pos', flightBaseSec: 'pos', flightPxPerSec: 'pos', fallPx: 'pos', arcPx: 'pos',
@@ -51,7 +51,7 @@ const schema: Schema = {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', tackle: 'nonneg', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
-  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' }, deck: { size: 'pos', hand: 'pos' } },
+  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' }, deck: { size: 'pos', hand: 'pos', base: 'cardList' } },
   scrum: { men: 'pos', widthPx: 'nonneg', depthPx: 'pos', clearPx: 'nonneg', y: 'pos', stepPx: 'pos', speed: 'pos', cost: 'nonneg', coolSec: 'pos' },
   ai: { normal: aiLevel, hard: aiLevel, expert: aiLevel },
 };
@@ -130,6 +130,9 @@ export function validateGameData(d: unknown): asserts d is GameData {
   lt('match.elixir.start', 'match.elixir.max', 'match.elixir.max 이하여야 함', false);
   lt('match.deck.hand', 'match.deck.size', 'match.deck.size보다 작아야 함', true);
   if (isObj(d.cards) && (num('match.deck.size') ?? 0) > Object.keys(d.cards).length) errs.push('match.deck.size: 카드 종류보다 많을 수 없음');
+  const base = isObj(d.match) && isObj(d.match.deck) ? d.match.deck.base : undefined;
+  if (Array.isArray(base) && (base.length !== num('match.deck.size') || new Set(base).size !== base.length)) errs.push('match.deck.base: 서로 다른 카드 match.deck.size장이어야 함');
+  for (const k of ['turret', 'mortar', 'frost']) lt(`cards.${k}.minRangePx`, `cards.${k}.rangePx`, 'rangePx보다 작아야 함', true);
   lt('scoring.finalSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
   lt('scoring.comebackCheckSec', 'match.durationSec', 'match.durationSec보다 작아야 함', true);
 

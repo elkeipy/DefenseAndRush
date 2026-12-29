@@ -1,8 +1,8 @@
 // 캐릭터 시트 렌더링 설정. 바꾼 뒤 `npm run render:chars`로 다시 만든다.
-// 용량 상한(chars-manifest.test.ts): 한 경기에 양 팀 덱의 선수 8명씩과 쿼터백·스크럼을 모두 받는다. 캐릭터 10 × 팀 2 = 시트 20장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
+// 용량 상한(chars-manifest.test.ts): 한 경기에 양 팀 덱의 선수(많으면 8명씩)와 쿼터백·스크럼을 받는다. 캐릭터 11 × 팀 2 = 시트 22장(WebP). 프레임은 FRAME_PX로 그린 뒤 빈 가장자리를 잘라 채운다.
 
 /** 카드 키와 같은 이름 + 쿼터백 + 스크럼(배치 카드가 아닌 수비벽 선수) */
-export type Role = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'qb' | 'scrum';
+export type Role = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'bulwark' | 'qb' | 'scrum';
 export type Family = 'guard' | 'receiver' | 'lineman' | 'qb';
 
 /** 뼈대와 동작을 가져오는 모델(원본 파일 character-<이름>.glb). 몸은 body.ts가 새로 만든다. */
@@ -13,7 +13,7 @@ export interface Helmet { r: number; shell: string; stripe: string; stripes: 1 |
 /** 어깨 패드: 중심까지 거리 x, 크기 w·h·d, 높이 y. */
 export interface Pads { x: number; w: number; h: number; d: number; y: number; color: string; trim: string }
 /** beard가 null이면 수염이 없다. scale은 체형만(화면 크기는 게임의 CHAR_SCALE). */
-export interface Look { family: Family; /** 등번호 */ num: string; /** 장식(extras.ts) */ extra?: 'rhino' | 'cheetah' | 'visor' | 'mohawk' | 'horns' | 'wall'; scale: [number, number, number]; skin: string; beard: string | null; /** 장갑 색(없으면 계열 기본) */ glove?: string; helmet: Helmet; pads: Pads }
+export interface Look { family: Family; /** 등번호 */ num: string; /** 장식(extras.ts) */ extra?: 'rhino' | 'cheetah' | 'visor' | 'mohawk' | 'horns' | 'wall' | 'shields'; scale: [number, number, number]; skin: string; beard: string | null; /** 장갑 색(없으면 계열 기본) */ glove?: string; helmet: Helmet; pads: Pads }
 
 export const TEAMS: Record<0 | 1, string> = { 0: '#1f6fe5', 1: '#e3262e' };
 const DARK = ['#16327f', '#8f1420'];
@@ -55,6 +55,9 @@ export function look(role: Role, team: 0 | 1): Look {
     case 'acro': return dressed('receiver', team, { num: '7', extra: 'mohawk', scale: [0.9, 1.06, 0.92] },
       { shell: c, stripe: LIME, stripeW: 1, mask: PINK }, { x: 0.132, w: 0.14, h: 0.085, trim: PINK });
     case 'bulldozer': return dressed('lineman', team, { num: '66', extra: 'horns', beard: '#3b2a20' }, { shell: '#4b5563', stripe: c, stripeW: 3 }, { trim: BLACK });
+    // 철벽: 두 팔에 큰 방패를 든 덩치. 뒤에서도 앞에서도 방패가 양옆으로 보인다
+    case 'bulwark': return dressed('guard', team, { num: '90', extra: 'shields', scale: [1.14, 1, 1.12], beard: '#6b7280', glove: BLACK },
+      { shell: '#94a3b8', stripe: GOLD, stripes: 1, stripeW: 2, bars: 3, mask: GOLD }, { x: 0.23, w: 0.29, h: 0.18, d: 0.32, trim: GOLD });
     // 스크럼: 강철 판을 앞뒤로 두르고 볏을 단 투구. 다섯 명이 같은 그림이라 번호는 판으로 가린다
     case 'scrum': return dressed('lineman', team, { num: '', extra: 'wall', scale: [1.14, 0.98, 1.12], beard: '#3b2a20', glove: GOLD },
       { shell: '#cbd5e1', stripe: c, stripes: 1, stripeW: 2.6, bars: 2, mask: STEEL }, { x: 0.235, w: 0.31, h: 0.2, d: 0.34, color: c, trim: '#cbd5e1' });
@@ -66,7 +69,7 @@ export function look(role: Role, team: 0 | 1): Look {
     };
   }
 }
-export const ROLES: Role[] = ['guard', 'rhino', 'cheetah', 'receiver', 'hawk', 'acro', 'lineman', 'bulldozer', 'qb', 'scrum'];
+export const ROLES: Role[] = ['guard', 'rhino', 'cheetah', 'receiver', 'hawk', 'acro', 'lineman', 'bulldozer', 'bulwark', 'qb', 'scrum'];
 /** 그리는 방향(DIRS 번호). 스크럼은 늘 상대 쪽만 본다: 우리 편 뒷모습, 상대 앞모습 */
 export const dirsOf = (role: Role): number[] => (role === 'scrum' ? [0, 4] : [0, 1, 2, 3, 4]);
 /** 역할이 게임에서 쓰는 동작인지. 쓰지 않는 동작은 그리지 않는다. */

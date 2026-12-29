@@ -1,4 +1,4 @@
-import type { CardKey, Deck } from '@dr/data';
+import type { BuildingKey, CardKey, Deck } from '@dr/data';
 import type { RngHolder } from './rng.ts';
 
 export type Side = 0 | 1;
@@ -23,9 +23,11 @@ export interface Unit {
   run?: { base: number; dir: number };
   /** 공을 받고 구르는 중: 남은 틱 */
   roll?: number;
+  /** 상대 서리 탑 때문에 지금 느려진 비율. 느려지지 않았으면 없다 */
+  slow?: number;
 }
 export interface Building {
-  id: number; side: Side; kind: 'king' | 'tower' | 'card'; x: number; y: number; hp: number; maxHp: number;
+  id: number; side: Side; kind: 'king' | 'tower' | 'card'; /** 카드로 세운 건물(kind가 card)이면 그 카드 */ card?: BuildingKey; x: number; y: number; hp: number; maxHp: number;
   rangePx: number; dmg: number; rateTicks: number; cdTicks: number; r: number; decayPerSec: number;
   killedBy?: Side; // 마지막 일격을 가한 쪽(감쇠 사망이면 없음)
 }
@@ -33,6 +35,8 @@ export interface Ball {
   id: number; side: Side; x0: number; y0: number; x1: number; y1: number;
   t: number; T: number; bounce: number; qbY: number;
 }
+/** 날아가는 박격포탄: 정해진 자리(x1, y1)에 T틱 뒤 떨어진다. 쏜 탑이 부서져도 떨어진다 */
+export interface Shell { id: number; side: Side; fromId: number; card: BuildingKey; x0: number; y0: number; x1: number; y1: number; t: number; T: number }
 export interface PassState { chargeTicks: number; needTicks: number; windowTicks: number | null }
 export interface ScoreEntry { tick: number; side: Side; pts: number; source: ScoreSource }
 
@@ -43,7 +47,7 @@ export interface Scrum { x: number; toX: number; cdTicks: number }
 
 export interface MatchState extends RngHolder {
   tick: number; durationTicks: number; elixir: [number, number]; score: [number, number];
-  units: Unit[]; buildings: Building[]; balls: Ball[]; pass: [PassState, PassState];
+  units: Unit[]; buildings: Building[]; balls: Ball[]; shells: Shell[]; pass: [PassState, PassState];
   scrums: [Scrum, Scrum];
   scoreLog: ScoreEntry[];
   over: { winner: Side | null; reason: 'time' | 'king' } | null;
@@ -68,6 +72,9 @@ export type SimEvent =
   | { type: 'score'; side: Side; pts: number; source: ScoreSource }
   | { type: 'touchdown'; side: Side; unitId: number }
   | { type: 'tackled'; side: Side; unitId: number; runPts: number; /** 쓰러뜨린 편과 그 편이 받은 점수 */ by: Side | null; pts: number }
-  | { type: 'hit'; side: Side; fromId: number; toId: number; dmg: number }
+  | { type: 'hit'; side: Side; fromId: number; toId: number; dmg: number; /** 떨어진 포탄에 맞음(날아오는 그림은 따로 그렸다) */ splash?: true }
+  /** 박격포가 (x1, y1)로 쐈다 / 포탄이 떨어졌다 */
+  | { type: 'lobbed'; side: Side; fromId: number; x1: number; y1: number }
+  | { type: 'burst'; side: Side; x: number; y: number; r: number }
   | { type: 'destroyed'; side: Side; kind: Building['kind']; by: Side | null }
   | { type: 'over'; winner: Side | null; reason: 'time' | 'king' };

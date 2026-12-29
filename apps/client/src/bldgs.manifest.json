@@ -74,11 +74,11 @@
       },
       "topPx": 36.5
     },
-    "card": {
+    "turret": {
       "body": {
         "files": [
-          "bldgs/body_card_0.png",
-          "bldgs/body_card_1.png"
+          "bldgs/body_turret_0.png",
+          "bldgs/body_turret_1.png"
         ],
         "w": 78,
         "h": 70,
@@ -93,8 +93,8 @@
       },
       "weapon": {
         "files": [
-          "bldgs/weapon_card_0.png",
-          "bldgs/weapon_card_1.png"
+          "bldgs/weapon_turret_0.png",
+          "bldgs/weapon_turret_1.png"
         ],
         "framePx": 78,
         "anchor": {
@@ -108,7 +108,81 @@
         }
       },
       "topPx": 28
+    },
+    "mortar": {
+      "body": {
+        "files": [
+          "bldgs/body_mortar_0.png",
+          "bldgs/body_mortar_1.png"
+        ],
+        "w": 76,
+        "h": 70,
+        "anchor": {
+          "x": 38,
+          "y": 41
+        },
+        "mount": {
+          "x": 38,
+          "y": 29
+        }
+      },
+      "weapon": {
+        "files": [
+          "bldgs/weapon_mortar_0.png",
+          "bldgs/weapon_mortar_1.png"
+        ],
+        "framePx": 66,
+        "anchor": {
+          "x": 33,
+          "y": 44
+        },
+        "muzzle": {
+          "side": 6.966928492545773,
+          "depth": 5.011588950801536,
+          "up": 11.713682285308149
+        }
+      },
+      "topPx": 27
+    },
+    "frost": {
+      "body": {
+        "files": [
+          "bldgs/body_frost_0.png",
+          "bldgs/body_frost_1.png"
+        ],
+        "w": 84,
+        "h": 79,
+        "anchor": {
+          "x": 42,
+          "y": 50
+        },
+        "mount": {
+          "x": 42,
+          "y": 34
+        }
+      },
+      "weapon": {
+        "files": [
+          "bldgs/weapon_frost_0.png",
+          "bldgs/weapon_frost_1.png"
+        ],
+        "framePx": 72,
+        "anchor": {
+          "x": 36,
+          "y": 48
+        },
+        "muzzle": {
+          "side": 12.537179487179488,
+          "depth": 9.018492189117525,
+          "up": 4.388815961053769
+        }
+      },
+      "topPx": 31
     }
   },
-  "portrait": "bldgs/portrait_card.png"
+  "portraits": {
+    "turret": "bldgs/portrait_turret.png",
+    "mortar": "bldgs/portrait_mortar.png",
+    "frost": "bldgs/portrait_frost.png"
+  }
 }

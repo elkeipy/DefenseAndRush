@@ -6,12 +6,12 @@ import manifest from '../src/bldgs.manifest.json' with { type: 'json' };
 
 const PUB = join(import.meta.dirname, '..', 'public', 'assets');
 const MAX_SIDE = 2048, MAX_PNG_BYTES = 1.5 * 1024 * 1024, MAX_GPU_BYTES = 16 * 1024 * 1024;
-const LIMIT = { king: 41, tower: 37, card: 28 } as const; // 스펙: 건물 좌표 → 무기 꼭대기(게임 px)
-const KINDS = ['king', 'tower', 'card'] as const;
+const LIMIT = { king: 41, tower: 37, turret: 28, mortar: 30, frost: 34 } as const; // 스펙: 건물 좌표 → 무기 꼭대기(게임 px)
+const KINDS = ['king', 'tower', 'turret', 'mortar', 'frost'] as const;
 
 type Pt = { x: number; y: number };
 const m = manifest as unknown as {
-  res: number; dirs: number; cols: number; portrait: string;
+  res: number; dirs: number; cols: number; portraits: Record<string, string>;
   kinds: Record<string, {
     body: { files: string[]; w: number; h: number; anchor: Pt; mount: Pt };
     weapon: { files: string[]; framePx: number; anchor: Pt; muzzle: { side: number; depth: number; up: number } };
@@ -43,7 +43,7 @@ describe('bldgs manifest', () => {
     }
   });
 
-  it('높이 한도: topPx ≤ { king: 41, tower: 37, card: 28 }', () => {
+  it('높이 한도: 종류마다 topPx ≤ LIMIT', () => {
     for (const k of KINDS) {
       expect(m.kinds[k].topPx, k).toBeGreaterThan(0);
       expect(m.kinds[k].topPx, k).toBeLessThanOrEqual(LIMIT[k]);
@@ -83,7 +83,8 @@ describe('bldgs manifest', () => {
     }
   });
 
-  it('초상화 파일이 있다', () => {
-    expect(existsSync(join(PUB, m.portrait))).toBe(true);
+  it('탑 카드마다 초상화 파일이 있다', () => {
+    expect(Object.keys(m.portraits).sort()).toEqual(['frost', 'mortar', 'turret']);
+    for (const f of Object.values(m.portraits)) expect(existsSync(join(PUB, f)), f).toBe(true);
   });
 });

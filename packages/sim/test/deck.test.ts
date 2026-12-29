@@ -20,13 +20,15 @@ const put = (card: CardKey, side: Side = 0): Input => ({ type: 'deploy', side, c
 const rich = (s: MatchState): MatchState => { s.elixir = [10, 10]; return s; };
 
 describe('deck', () => {
-  test('eight cards, four in hand', () => { expect(gameData.match.deck).toEqual({ size: 8, hand: 4 }); });
+  test('eight cards, four in hand', () => { expect(gameData.match.deck).toMatchObject({ size: 8, hand: 4 }); });
   test('lists the cards of a family', () => {
     expect(cardsOf(data, 'guard')).toEqual(['guard', 'rhino']);
     expect(cardsOf(gameData, 'receiver')).toEqual(['receiver', 'hawk', 'acro']);
   });
-  test('the base deck is every player', () => {
-    expect(baseDeck(gameData)).toEqual(allCards(gameData).filter(k => k !== 'turret'));
+  test('the base deck comes from the data and has something of every family and a tower', () => {
+    const d = baseDeck(gameData);
+    expect(d).toEqual(gameData.match.deck.base);
+    expect(new Set(d.map(k => { const c = gameData.cards[k]; return c.kind === 'unit' ? c.family : c.kind; }))).toEqual(new Set(['guard', 'receiver', 'lineman', 'building']));
     expect(isDeck(gameData, baseDeck(gameData))).toBe(true);
   });
   test('deckWith keeps the given cards in front and fills up to eight', () => {
@@ -34,19 +36,24 @@ describe('deck', () => {
     expect(d.slice(0, 2)).toEqual(['turret', 'hawk']);
     expect(isDeck(gameData, d)).toBe(true);
   });
-  test('deckWithout leaves just that card out', () => {
-    for (const k of allCards(gameData)) expect(new Set(deckWithout(gameData, [k]))).toEqual(new Set(allCards(gameData).filter(c => c !== k)));
+  test('deckWithout leaves that card out and keeps the rest of the base deck', () => {
+    for (const k of allCards(gameData)) {
+      const d = deckWithout(gameData, [k]);
+      expect(isDeck(gameData, d)).toBe(true);
+      expect(d).not.toContain(k);
+      expect(d).toEqual(expect.arrayContaining(baseDeck(gameData).filter(c => c !== k)));
+    }
   });
   test.each([[['nope']], [['toString']], [['guard', 'guard']], [allCards(gameData)]])('deckWith rejects %j', cards => {
     expect(() => deckWith(gameData, cards)).toThrow();
   });
-  test.each([[null], ['guard'], [[]], [{ guard: 'guard' }], [allCards(gameData)], [['toString', ...baseDeck(gameData).slice(1)]], [['rhino', ...baseDeck(gameData).slice(1)]]])('isDeck rejects %j', v => {
+  test.each([[null], ['guard'], [[]], [{ guard: 'guard' }], [allCards(gameData)], [['toString', ...baseDeck(gameData).slice(1)]], [['lineman', ...baseDeck(gameData).slice(1)]]])('isDeck rejects %j', v => {
     expect(isDeck(gameData, v)).toBe(false);
   });
   test('randomDeck is deterministic, valid and leaves out every card at times', () => {
     expect(randomDeck(gameData, { rng: 7 })).toEqual(randomDeck(gameData, { rng: 7 }));
     const rng = { rng: 1 }, out = new Set<CardKey>();
-    for (let i = 0; i < 100; i++) { const d = randomDeck(gameData, rng); expect(isDeck(gameData, d)).toBe(true); out.add(allCards(gameData).find(k => !d.includes(k))!); }
+    for (let i = 0; i < 100; i++) { const d = randomDeck(gameData, rng); expect(isDeck(gameData, d)).toBe(true); for (const k of allCards(gameData)) if (!d.includes(k)) out.add(k); }
     expect(out).toEqual(new Set(allCards(gameData)));
   });
 });
@@ -81,7 +88,7 @@ describe('hand', () => {
   });
   test('a card not in hand is denied, costs nothing and does not turn the hand', () => {
     const s = rich(createMatch(gameData, { seed: 1, ordered: [true, true] })), before = structuredClone(s.hands);
-    for (const k of [s.hands[0].next[0], 'turret'] as CardKey[]) {
+    for (const k of [s.hands[0].next[0], 'hawk'] as CardKey[]) {
       expect(stepMatch(s, gameData, [put(k)])).toContainEqual(expect.objectContaining({ type: 'denied', reason: 'hand' }));
     }
     expect(s.units).toHaveLength(0); expect(s.elixir[0]).toBe(10); expect(s.hands).toEqual(before);

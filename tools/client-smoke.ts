@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gameData, type CardKey } from '@dr/data';
-import { allCards } from '@dr/sim';
+import { allCards, baseDeck, deckWith } from '@dr/sim';
 import { SOUND_FILES } from '../apps/client/src/sound.ts';
 
 const out = process.argv[2] ?? join(tmpdir(), 'dr-smoke');
@@ -108,19 +108,21 @@ const calm = () => waitFor(() => page.evaluate(() => {
 }), 8000, 30);
 const waitElixir = (n: number) => waitFor(async () => (await st()).elixir >= n, 15000);
 
-/** 메뉴에서 뺄 카드: 뺀 자리에 기본 덱에 없던 방어탑이 들어온다 */
-const OUT: CardKey = 'hawk', wantDeck = allCards(gameData).filter(k => k !== OUT).sort().join();
+/** 메뉴에서 뺄 카드와 그 자리에 넣을 카드 */
+const OUT: CardKey = 'receiver', IN: CardKey = 'rhino', wantDeck = [...baseDeck(gameData).filter(k => k !== OUT), IN].sort().join();
+const isTower = (k: string) => gameData.cards[k as CardKey].kind === 'building';
 /** 내 손패를 이 넷으로 바꾼다(남은 덱 카드는 뒤에). 손패 순서와 상관없는 장면에서 쓴다. */
 const setHand = async (slots: CardKey[], p = page): Promise<void> => {
   await p.evaluate(want => { const s = (globalThis as unknown as DeckWin).__dr.state, h = s.hands[0]; const rest = [...h.slots, ...h.next].filter(k => !want.includes(k)); s.hands[0] = { slots: want, next: rest }; }, slots as string[]);
   await play(60, p); // 버튼이 바뀔 때까지
 };
 type DeckWin = { __dr: Dr & { decks: string[][]; state: { decks: string[][]; hands: { slots: string[]; next: string[] }[] } }; __game: { textures: { getTextureKeys(): string[] } } };
-const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d.filter(k => k !== 'turret'), 'qb', 'scrum'].map(c => `ch_${c}_${side}`)).sort().join();
+const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d.filter(k => !isTower(k)), 'qb', 'scrum'].map(c => `ch_${c}_${side}`)).sort().join();
+const PINNED = deckWith(gameData, ['guard', 'receiver', 'lineman', 'turret']);
 const plain = new URL(url).origin + new URL(url).pathname;
 
-// 13~20은 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
-const side = [slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide];
+// 13~21은 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
+const side = [defenseCards, slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide];
 const others = Promise.all([0, 1, 2].map(async () => { for (let f = side.shift(); f; f = side.shift()) await f(); })).then(() => null, (e: Error) => e);
 
 await page.goto(url, { timeout: HANG_MS });
@@ -186,7 +188,7 @@ const guard = await waitFor(async () => (await st()).units.find(u => u.side === 
 check('deploy guard', !!guard, JSON.stringify((await st()).units.filter(u => u.side === 0)));
 await play(60);
 const hand1 = await handNow();
-check('the played card leaves the hand and the next card takes its place', hand0.hand === 'guard,receiver,lineman,turret' && hand0.next === 'rhino' && hand1.hand === 'rhino,receiver,lineman,turret' && hand1.next === 'cheetah' && (await selNow()) === '', JSON.stringify({ hand0, hand1 }));
+check('the played card leaves the hand and the next card takes its place', hand0.hand === 'guard,receiver,lineman,turret' && hand0.next === PINNED[4] && hand1.hand === `${PINNED[4]},receiver,lineman,turret` && hand1.next === PINNED[5] && (await selNow()) === '', JSON.stringify({ hand0, hand1 }));
 
 await setSpeed(1); // 20배속이면 확인하는 사이 수비수가 쓰러질 수 있다
 // 3. 탭 → 공격 모드로 전환 (대기 중 위치는 상태 좌표 그대로)
@@ -231,10 +233,10 @@ const sheets = await page.evaluate(() => { const w = globalThis as unknown as De
 check('character sheets loaded', sheets.got === sheetsOf(sheets.decks), sheets.got);
 await play(1500);
 await shot('1d-chars'); // 쿼터뷰 캐릭터: 팀 색, 방향, 앞뒤 정렬, 머리 위 체력 바
-// 쿼터뷰 건물: 몸체 3종 × 팀 2 + 무기 시트 3종 × 팀 2 = 12장
+// 쿼터뷰 건물: 몸체 5종 × 팀 2 + 무기 시트 5종 × 팀 2 = 20장
 const bldSheets = await page.evaluate(() => { const g = (globalThis as unknown as { __game: { textures: { getTextureKeys(): string[] } } }).__game; return g.textures.getTextureKeys().filter(k => k.startsWith('bd_')).length; });
 check('spiral ball sheet loaded', await page.evaluate(() => (globalThis as unknown as { __game: { textures: { exists(k: string): boolean } } }).__game.textures.exists('ball_spiral')));
-check('building sheets loaded', bldSheets === 12, `bd_ textures ${bldSheets}`);
+check('building sheets loaded', bldSheets === 20, `bd_ textures ${bldSheets}`);
 await shot('1e-buildings'); // 쿼터뷰 건물: 팀 색 지붕·띠, 무기 방향, 앞뒤 정렬, 탑 꼭대기 위 체력 바(상대 킹 포함)
 
 // 4b. 방어탑: 단축키 4 → 칸 중심(100,420)에 맞춰 놓인다
@@ -494,14 +496,20 @@ async function phoneDeck(): Promise<void> {
   check('the menu fits a 390×760 phone', !!menuBox && menuBox.y >= 0 && menuBox.y + menuBox.height + 8 <= 760 && menuBox.x >= 0 && menuBox.x + menuBox.width <= 390, JSON.stringify(menuBox));
   const outside = await phone.evaluate(() => { const c = document.querySelector('#end .card')!.getBoundingClientRect(); return [...document.querySelectorAll('#end .card button')].filter(b => { const r = b.getBoundingClientRect(); return r.left < c.left + 6 || r.right > c.right - 6 || r.bottom > c.bottom - 6; }).map(b => b.textContent); });
   check('every menu button stays inside the menu', outside.length === 0, outside.join());
+  await phone.click(`button[data-pick=${IN}]`); // 자리가 없으면 들어가지 않는다
+  const fullMsg = await phone.textContent('#end .about');
   await phone.click(`button[data-pick=${OUT}]`);
+  const lacking = { n: await phone.textContent('#end .count'), locked: await phone.locator('#end button[data-level]:disabled').count() };
+  await phone.screenshot({ path: join(out, '9a-deck-lack.png') });
+  await phone.click(`button[data-pick=${IN}]`);
+  check('a full deck takes no more cards, and the match cannot start until eight are picked', /뺄 카드/.test(fullMsg ?? '') && /1장/.test(lacking.n ?? '') && lacking.locked === 3 && (await phone.locator('#end button[data-level]:disabled').count()) === 0, JSON.stringify({ fullMsg, lacking }));
   await phone.screenshot({ path: join(out, '9b-deck-out.png') });
   await phone.click('button[data-level=normal]');
   await phone.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: LOAD_MS }).catch(() => {});
   const p1 = await phoneState();
   check('a deck changed right before the level starts with that deck, its buttons and only its sheets', p1.tick > 0 && [...p1.playing[0]].sort().join() === wantDeck && p1.hand.length === 4 && p1.hand.join() === p1.slots.join() && p1.sheets.join() === sheetsOf(p1.playing), JSON.stringify(p1));
   // 새 선수를 실제로 놓아 본다
-  const NEW: CardKey[] = ['rhino', 'acro', 'bulldozer'];
+  const NEW: CardKey[] = ['rhino', 'acro', 'bulwark'];
   await setHand([...NEW, 'turret'], phone);
   await phone.evaluate(() => { (globalThis as unknown as DeckWin).__dr.state.elixir[0] = 10; });
   for (const [i, x] of [100, 220, 340].entries()) {
@@ -516,7 +524,7 @@ const placed = await phone.evaluate(() => (globalThis as unknown as DeckWin).__d
 check('the new players can be deployed', NEW.every(k => placed.includes(k)), placed.join());
 await phone.reload();
 await phone.waitForSelector('#end button[data-pick]');
-check('the picked deck survives a reload', [...(await phoneState()).next].sort().join() === wantDeck && (await phone.locator('#end button[data-pick]:not(.picked)').getAttribute('data-pick')) === OUT);
+check('the picked deck survives a reload', [...(await phoneState()).next].sort().join() === wantDeck && !(await phone.locator('#end button[data-pick].picked').evaluateAll(bs => bs.map(b => (b as HTMLElement).dataset.pick))).includes(OUT));
 await phone.close();
 }
 
@@ -530,6 +538,43 @@ async function matchPage(deck: string) {
   await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: LOAD_MS });
   await p.evaluate(() => { const s = (globalThis as unknown as { __dr: Dr }).__dr.state; s.elixir[0] = 10; s.elixir[1] = 0; });
   return p;
+}
+
+// 21. 서리 탑은 상대를 느리게(푸르게) 하고, 박격포는 표시한 자리에 포탄을 떨어뜨려 여럿을 때리고, 철벽은 상대를 부른다
+async function defenseCards(): Promise<void> {
+  const p = await matchPage('frost,mortar,bulwark,guard');
+  const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
+  for (const [key, x, y] of [['1', 220, 460], ['2', 150, 540], ['3', 330, 500]] as const) {
+    await p.evaluate(() => { (globalThis as unknown as { __dr: Dr }).__dr.state.elixir[0] = 10; });
+    await setHand(['frost', 'mortar', 'bulwark', 'guard'], p);
+    await p.keyboard.press(key);
+    await p.mouse.click(box.x + x * k, box.y + y * k);
+    await play(200, p);
+  }
+  const res = await p.evaluate(() => new Promise<{ cards: string[]; slow: number; tint: boolean; shells: number; hits: number }>(done => {
+    type S = { units: { id: number; side: number; card: string; slow?: number; [k: string]: unknown }[]; buildings: { side: number; card?: string; rangePx: number; kind: string; hp: number }[]; shells: unknown[]; nextId: number; elixir: number[] };
+    type E = { type: string; splash?: boolean; toId?: number };
+    const w = globalThis as unknown as { __dr: { state: S; on(fn: (e: E) => void): void }; __game: { scene: { scenes: { children: { list: { tintTopLeft?: number; texture?: { key: string } }[] } }[] } } }, s = w.__dr.state;
+    s.elixir[1] = 0;
+    for (const b of s.buildings) { if (b.kind !== 'card') b.rangePx = 1; else b.hp = 5000; } // 재는 동안 부서지지 않게
+    s.units = s.units.filter(u => u.side === 0);
+    const base = { side: 1, card: 'lineman', hp: 5000, maxHp: 5000, mode: 'atk', postX: 0, postY: 0, cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0, route: [] };
+    for (const x of [205, 230]) s.units.push({ ...base, id: s.nextId++, x, y: 400 });
+    let shells = 0, slow = 0, tint = false; const hit = new Set<number>();
+    w.__dr.on(e => { if (e.type === 'lobbed') shells++; if (e.type === 'hit' && e.splash) hit.add(e.toId!); });
+    const clk = () => (globalThis as unknown as { __clk: number }).__clk, t0 = clk();
+    const watch = (): void => {
+      slow = Math.max(slow, ...s.units.map(u => (u.side === 1 && u.slow) || 0));
+      tint ||= w.__game.scene.scenes[0].children.list.some(o => o.texture?.key === 'ch_lineman_1' && o.tintTopLeft === 0x86d3ff);
+      if ((shells > 0 && hit.size > 1 && tint) || clk() - t0 > 6000) done({ cards: [...s.buildings.flatMap(b => (b.side === 0 && b.card ? [b.card] : [])), ...s.units.filter(u => u.side === 0).map(u => u.card)], slow, tint, shells, hits: hit.size });
+      else requestAnimationFrame(watch);
+    };
+    watch();
+  }));
+  check('frost tower, mortar and bulwark work on the field', ['frost', 'mortar', 'bulwark'].every(c => res.cards.includes(c)) && res.slow === gameData.cards.frost.slowFrac && res.tint && res.shells > 0 && res.hits === 2, JSON.stringify(res));
+  await waitFor(() => p.evaluate(() => { const s = (globalThis as unknown as { __dr: { state: { shells: { t: number }[] } } }).__dr.state; return s.shells.some(b => b.t > 9 && b.t < 15); }), 5000, 16, p);
+  await p.screenshot({ path: join(out, '21-defense.png') });
+  await p.close();
 }
 
 // 15. 호크: 끌어서 방향을 정하면 그쪽으로 곧장 달린다
@@ -597,6 +642,7 @@ async function changeWhileLoading(): Promise<void> {
   await p.goto(plain, { timeout: HANG_MS });
   await p.click('button[data-level=normal]');
   await p.click(`button[data-pick=${OUT}]`);
+  await p.click(`button[data-pick=${IN}]`);
   await play(300, p);
   go();
   await p.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: LOAD_MS }).catch(() => {});

@@ -1,6 +1,6 @@
 // DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
 import type { AiLevel, CardKey, Deck, GameData } from '@dr/data';
-import { allCards, deployCount, deployFull, deployLimit, randomDeck, scrumBlock, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
+import { allCards, deployCount, deployFull, deployLimit, isDeck, randomDeck, scrumBlock, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { ScoreGain, passMeter } from './meter.ts';
@@ -34,7 +34,7 @@ export const DENY_TEXT: Record<DenyReason, string> = {
 
 /** 한도 안내: 선수는 역할을 합쳐서 센다. */
 const limitText = (data: GameData, k: CardKey): string =>
-  k === 'turret' ? `방어탑은 동시에 ${deployLimit(data, k)}개까지입니다` : `선수는 합쳐서 동시에 ${deployLimit(data, k)}명까지입니다`;
+  data.cards[k].kind === 'building' ? `탑은 합쳐서 동시에 ${deployLimit(data, k)}개까지입니다` : `선수는 합쳐서 동시에 ${deployLimit(data, k)}명까지입니다`;
 
 /** 지금 실행 중인 버전(vite.config.ts가 채운다). 깃 페이지에 새 버전이 올라갔는지 눈으로 확인하는 용도. */
 const BUILD: string = import.meta.env.VITE_BUILD;
@@ -47,7 +47,7 @@ const SCRUM_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 const TOAST_MS = 2200;
 const MARK_PX = 14; // 수치 아님: 카드 버튼 역할 표식 크기
 /** 카드 버튼 그림: 유닛은 캐릭터 초상화(파랑, 정면). */
-const cardIcon = (k: CardKey): { src: string } => ({ src: 'assets/' + (k === 'turret' ? BLD.portrait : CHAR.portraits[k]) }); // 방어탑: 쿼터뷰 몸체+노포 초상화
+const cardIcon = (k: CardKey): { src: string } => ({ src: 'assets/' + ({ ...CHAR.portraits, ...BLD.portraits })[k] }); // 탑: 쿼터뷰 몸체+무기 초상화
 
 /** 아이콘 칸: 그림을 넣고, 불러오지 못하면 이모지로 되돌린다. */
 function iconSpan(icon: { src: string } | string, emoji: string): HTMLSpanElement {
@@ -80,6 +80,8 @@ export class Hud {
   private readonly scrumBtns = [...document.querySelectorAll<HTMLButtonElement>('#scrumline button')];
   private readonly cardBar = el('cards');
   private hand: CardKey[] = [];
+  /** 메뉴에서 고르는 중인 덱. 다 고르기 전에는 8장보다 적다 */
+  private draft: Deck = [];
   private nextCard: CardKey | null = null;
   /** 덱을 바꿨을 때(내가 고르거나 AI 덱을 새로 뽑음). 씬이 필요한 그림을 받는다. */
   onDecks: () => void = () => {};
@@ -179,26 +181,32 @@ export class Hud {
     box.dataset.next = next[0];
   }
 
-  /** 메뉴에서 뺄 카드를 바꾼다. 다음 경기부터 쓰고 브라우저에 기억한다. */
+  /** 메뉴에서 카드를 넣거나 뺀다. 8장이 되면 다음 경기부터 쓰고 브라우저에 기억한다. */
   private pickCard(k: CardKey): void {
-    const [mine, foe] = this.c.decks, deck = toggleCard(this.c.data, mine, k);
-    this.c.decks = [deck, foe];
-    if (this.opts.remember) saveDeck(this.opts.store, deck);
-    this.onDecks();
-    this.sfx.play('tap');
-    this.showDeck(k);
+    const had = this.draft.includes(k), deck = toggleCard(this.c.data, this.draft, k), full = !had && deck === this.draft;
+    this.draft = deck;
+    if (isDeck(this.c.data, deck)) {
+      this.c.decks = [deck, this.c.decks[1]];
+      if (this.opts.remember) saveDeck(this.opts.store, deck);
+      this.onDecks();
+    }
+    this.sfx.play(full ? 'denied' : 'tap');
+    this.showDeck(k, full);
   }
 
-  /** 메뉴의 덱 표시. about = 설명을 보여 줄 카드 */
-  private showDeck(about?: CardKey): void {
-    const deck = this.c.decks[0], { cards } = this.c.data;
+  /** 메뉴의 덱 표시. about = 설명을 보여 줄 카드, full = 자리가 없어 넣지 못했다. 다 고르기 전에는 시작할 수 없다. */
+  private showDeck(about?: CardKey, full = false): void {
+    const deck = this.draft, { cards, match: { deck: { size } } } = this.c.data, lack = size - deck.length;
     for (const b of document.querySelectorAll<HTMLElement>('#end button[data-pick]')) {
       const on = deck.includes(b.dataset.pick as CardKey);
       b.classList.toggle('picked', on);
       b.setAttribute('aria-pressed', String(on));
     }
     const box = document.querySelector('#end .about');
-    if (box) box.textContent = about ? `${cards[about].name}: ${CARD_DESC[about]}` : '카드를 누르면 덱에서 빠지고, 빠져 있던 카드가 들어옵니다';
+    if (box) box.textContent = full ? '먼저 뺄 카드를 누르세요' : about ? `${cards[about].name}: ${CARD_DESC[about]}` : '카드를 누르면 넣거나 뺍니다';
+    const n = document.querySelector('#end .count');
+    if (n) { n.textContent = lack > 0 ? `${deck.length}/${size} · ${lack}장 더 고르세요` : `${size}/${size}`; n.classList.toggle('lack', lack > 0); }
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#end button[data-level]')) b.disabled = lack > 0;
   }
 
   /** 카드 선택 (버튼 클릭·단축키 공용). 급하게 여러 번 눌러도 풀리지 않는다: 필드에 놓거나 다른 카드·패스를 고르거나 Esc를 눌러야 바뀐다. */
@@ -245,6 +253,7 @@ export class Hud {
   showMenu(): void {
     this.c.paused = true;
     const { data } = this.c;
+    this.draft = this.c.decks[0];
     this.c.decks = [this.c.decks[0], this.opts.foe ?? randomDeck(data, { rng: Date.now() })];
     this.onDecks();
     this.td.clear();
@@ -329,7 +338,7 @@ export class Hud {
       b.disabled = poor || full || !!s.over;
       b.classList.toggle('poor', poor || full);
       b.classList.toggle('full', full);
-      const cnt = `${deployCount(s, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
+      const cnt = `${deployCount(s, data, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
       if (box.textContent !== cnt) box.textContent = cnt;
       b.classList.toggle('sel', this.selected === k);
     }
@@ -374,9 +383,9 @@ export class Hud {
 }
 
 function menuHtml(data: GameData): string {
-  const cards = allCards(data).map(k => `<button data-pick="${k}">${data.cards[k].name}<i>${data.cards[k].cost}</i></button>`);
+  const cards = allCards(data).map(k => `<button data-pick="${k}" class="${data.cards[k].kind}">${data.cards[k].name}<i>${data.cards[k].cost}</i></button>`);
   return `<div class="card menu">
-  <h2>덱 고르기</h2>
+  <h2>덱 고르기 <span class="count"></span></h2>
   <p class="why">${data.match.deck.size}장이 ${data.match.deck.hand}장씩 돌아가며 나옵니다</p>
   <div class="deck">${cards.join('')}</div>
   <p class="about"></p>

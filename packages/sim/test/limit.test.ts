@@ -40,7 +40,7 @@ describe('deploy limits', () => {
   });
   test('a third turret is denied; king and side towers do not count', () => {
     const s = fresh();
-    expect(deployCount(s, 0, 'turret')).toBe(0);
+    expect(deployCount(s, data, 0, 'turret')).toBe(0);
     spawnUnit(s, data, 0, 'turret', 60, 500); spawnUnit(s, data, 0, 'turret', 140, 500);
     const ev = stepMatch(s, data, [deploy('turret', 300)]);
     expect(ev).toContainEqual(expect.objectContaining({ type: 'denied', reason: 'limit' }));

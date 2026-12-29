@@ -120,7 +120,7 @@ describe('quarter-view buildings', () => {
   });
 
   it('bldTop = y − topOffset, muzzle = 건물 + weaponOffset + 포구 위치(위를 겨눔), 대체 경로면 둘 다 undefined', () => {
-    const scene = fakeScene(['bd_body_card_0']), sp = new SpriteLayer(scene as never);
+    const scene = fakeScene(['bd_body_turret_0']), sp = new SpriteLayer(scene as never);
     sp.sync(ctl([mk(1, 'king', 0, 220, 668), mk(2, 'card', 0, 50, 500)]), 0);
     expect(sp.bldTop(1)).toBe(668 - topOffset('king'));
     const o = weaponOffset('king');

@@ -1,5 +1,7 @@
-export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'turret';
-export type UnitKey = Exclude<CardKey, 'turret'>;
+export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'bulwark' | BuildingKey;
+/** 내 진영 칸에 세우는 카드 */
+export type BuildingKey = 'turret' | 'mortar' | 'frost';
+export type UnitKey = Exclude<CardKey, BuildingKey>;
 /** 선수 계열 */
 export type Family = 'guard' | 'receiver' | 'lineman';
 /** 경기에 가져가는 카드(match.json의 deck.size장, 서로 다름) */
@@ -50,10 +52,22 @@ export interface UnitCard {
   /** 공을 받은 순간부터 rollSec 동안 구르며 나아가는 거리(px). 0 = 구르지 않음 */
   rollPx: number;
   rollSec: number;
+  /** 수비 모드일 때 이 거리 안의 상대 선수가 다른 선수나 건물보다 이 선수를 먼저 노린다 (0 = 없음). 건물만 노리는 선수와 경로·공을 따라 달리는 선수는 끌리지 않는다 */
+  tauntPx: number;
 }
 export interface BuildingCard {
-  name: string; icon: string; kind: 'building'; cost: number; hp: number; rangePx: number; dmg: number;
+  name: string; icon: string; kind: 'building'; cost: number; hp: number; rangePx: number;
+  /** 한 발의 피해 (0 = 쏘지 않음) */
+  dmg: number;
   rateSec: number; decayPerSec: number; r: number;
+  /** 사거리 안의 상대가 느려지는 비율. 여럿이 겹치면 가장 센 것 하나만 적용한다 (0 = 없음) */
+  slowFrac: number;
+  /** 이보다 가까운 상대는 쏘지 못한다 */
+  minRangePx: number;
+  /** 포탄이 떨어진 곳에서 이 거리 안의 상대를 모두 때린다 (0 = 한 명만 바로 맞힌다) */
+  splashPx: number;
+  /** 포탄이 떨어지기까지의 시간. 쏜 순간 상대가 있던 자리에 떨어진다 (splashPx가 0이면 쓰지 않는다) */
+  flightSec: number;
 }
 export type Card = UnitCard | BuildingCard;
 
@@ -79,7 +93,7 @@ export interface MatchData {
   /** 한 편이 동시에 둘 수 있는 수: 선수 합계, 방어탑 */
   limits: { units: number; turrets: number };
   /** 덱 장수와 손에 드는 장수. 낸 카드는 맨 뒤로 가고 다음 카드가 그 자리에 들어온다 */
-  deck: { size: number; hand: number };
+  deck: { size: number; hand: number; /** 처음 하는 사람의 덱. 모자란 자리를 채울 때도 이 순서를 쓴다 */ base: CardKey[] };
 }
 
 /** 스크럼: 자기 진영에 서서 상대 선수만 막는 벽. 엘릭서를 내고 좌우로 한 칸씩 민다 */
@@ -145,6 +159,6 @@ export type AiLevel = 'normal' | 'hard' | 'expert';
 
 export interface GameData {
   meta: Meta; field: Field;
-  cards: Record<UnitKey, UnitCard> & { turret: BuildingCard };
+  cards: Record<UnitKey, UnitCard> & Record<BuildingKey, BuildingCard>;
   pass: PassData; scoring: Scoring; match: MatchData; scrum: ScrumData; ai: Record<AiLevel, AiData>;
 }

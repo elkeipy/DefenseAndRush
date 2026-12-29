@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { gameData } from '@dr/data';
 import manifest from '../src/chars.manifest.json' with { type: 'json' };
 import { CHAR, oneShotMs } from '../src/chars.ts';
 import { MAX_RES } from '../src/view.ts';
@@ -43,7 +44,7 @@ describe('chars manifest', () => {
     expect(m.foot.x).toBeGreaterThan(0); expect(m.foot.y).toBeLessThanOrEqual(m.framePx);
   });
 
-  const FAMILY = { guard: ['guard', 'rhino', 'cheetah'], receiver: ['receiver', 'hawk', 'acro'], lineman: ['lineman', 'bulldozer'] };
+  const FAMILY = { guard: ['guard', 'rhino', 'cheetah', 'bulwark'], receiver: ['receiver', 'hawk', 'acro'], lineman: ['lineman', 'bulldozer'] };
   const CARDS = [...Object.values(FAMILY).flat(), 'qb'], ROLES = [...CARDS, 'scrum'];
   const dirsOf = (role: string): number[] => (role === 'scrum' ? [0, 4] : m.dirs.map((_, d) => d)); // 스크럼은 늘 상대 쪽만 본다
   const plays = (role: string): string[] => (role === 'scrum' ? ['idle', 'run'] : role === 'qb' ? QB : [...UNIT, ...(FAMILY.receiver.includes(role) ? ['dive'] : []), ...(role === 'acro' ? ['roll'] : [])]);
@@ -87,8 +88,11 @@ describe('chars manifest', () => {
   });
 
   it('the heaviest decks of one match stay within the size budget', () => {
-    // 한 경기에 받는 것: 쿼터백과 스크럼 두 장씩 + 팀마다 덱의 선수(가장 무거운 덱은 선수 8명 모두)
-    const heaviest = (size: (file: string) => number): number => [0, 1].reduce((sum, team) => sum + ROLES.reduce((s, r) => s + size(m.sheets[r][team]), 0), 0);
+    // 한 경기에 받는 것: 쿼터백과 스크럼 두 장씩 + 팀마다 덱의 선수(가장 무거운 덱은 큰 것부터 선수 8명)
+    const heaviest = (size: (file: string) => number): number => [0, 1].reduce((sum, team) => {
+      const of = (r: string): number => size(m.sheets[r][team]), players = Object.values(FAMILY).flat().map(of).sort((a, b) => b - a).slice(0, gameData.match.deck.size);
+      return sum + of('qb') + of('scrum') + players.reduce((a, b) => a + b, 0);
+    }, 0);
     expect(heaviest(f => statSync(join(PUB, f)).size)).toBeLessThanOrEqual(MAX_FILE_BYTES);
     expect(heaviest(f => { const { w, h } = webpSize(join(PUB, f)); return w * h * 4; })).toBeLessThanOrEqual(MAX_GPU_BYTES);
   });

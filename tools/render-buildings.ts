@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { chromium } from 'playwright-core';
-import { gameData } from '@dr/data';
+import { gameData, type BuildingKey } from '@dr/data';
 import { servePath, staleOutputs } from './render-chars/serve.ts';
 import { BLD_FILL, COLS, DIRS, ELEVATION_DEG, KINDS, LIMIT, RES, type BldKind } from './render-buildings/config.ts';
 import type { BldReq, KindRes } from './render-buildings/page.ts';
@@ -41,10 +41,11 @@ await page.goto(`http://127.0.0.1:${port}/tools/render-buildings/page.html`);
 await page.waitForFunction(() => (window as unknown as { ready?: boolean }).ready === true, null, { timeout: 30000 });
 
 // 바닥 지름(게임 px) = 시뮬 r × 2 × BLD_FILL
-const r: Record<BldKind, number> = { king: gameData.field.king.r, tower: gameData.field.towers.r, card: gameData.cards.turret.r };
+const CARDS = KINDS.filter((k): k is BuildingKey => k !== 'king' && k !== 'tower');
+const r = { king: gameData.field.king.r, tower: gameData.field.towers.r, ...Object.fromEntries(CARDS.map(k => [k, gameData.cards[k].r])) } as Record<BldKind, number>;
 const UNIT_PX = 72; // 세계 1 = 게임 72px: 빛·그림자·외곽선이 선수 그림과 같은 비율이 된다
 const req: BldReq = {
-  footPx: { king: r.king * 2 * BLD_FILL, tower: r.tower * 2 * BLD_FILL, card: r.card * 2 * BLD_FILL },
+  footPx: Object.fromEntries(KINDS.map(k => [k, r[k] * 2 * BLD_FILL])) as Record<BldKind, number>,
   res: RES, dirs: DIRS, cols: COLS, elevationDeg: ELEVATION_DEG, unitPx: UNIT_PX,
 };
 const res = await page.evaluate(q => (window as unknown as { renderBuildings(q: unknown): Record<BldKind, KindRes> }).renderBuildings(q), req);
@@ -68,10 +69,14 @@ else {
       topPx: Math.round(e.topPx * 10) / 10,
     };
   }
-  // 초상화: 파랑 방어탑, 무기는 아래(방향 8)를 향함
-  const portrait = await page.evaluate(([k, c]) => (window as unknown as { compose(k: unknown, t: number, d: number, c: number): Promise<{ url: string }> }).compose(k, 0, 8, c), [res.card, COLS] as const);
-  writeFileSync(join(OUT_DIR, 'portrait_card.png'), png(portrait.url));
-  const manifest = { version: 1, res: RES, dirs: DIRS, cols: COLS, kinds, portrait: 'bldgs/portrait_card.png' };
+  // 카드 초상화: 파랑, 무기는 아래(방향 8)를 향함
+  const portraits: Record<string, string> = {};
+  for (const k of CARDS) {
+    const portrait = await page.evaluate(([k, c]) => (window as unknown as { compose(k: unknown, t: number, d: number, c: number): Promise<{ url: string }> }).compose(k, 0, 8, c), [res[k], COLS] as const);
+    writeFileSync(join(OUT_DIR, `portrait_${k}.png`), png(portrait.url));
+    portraits[k] = `bldgs/portrait_${k}.png`;
+  }
+  const manifest = { version: 1, res: RES, dirs: DIRS, cols: COLS, kinds, portraits };
   writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
   console.log(`몸체 ${KINDS.length * 2}장, 무기 ${KINDS.length * 2}장 → ${OUT_DIR}`);
 }

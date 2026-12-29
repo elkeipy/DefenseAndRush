@@ -117,12 +117,15 @@ body {
 /* 선수·난이도 고르기: 휴대폰 세로 화면에 한 번에 들어가게 촘촘히 */
 #end .menu { width: min(94%, 400px); padding: 14px 14px 16px; }
 #end .menu h2 { font-size: 23px; }
-#end .deck { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 6px; margin-top: 8px; }
+#end .deck { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 5px; margin-top: 8px; }
 #end .deck button { position: relative; min-width: 0; margin: 0; padding: 3px 0 5px; background: #fffaf0; color: var(--ink); font-size: 12px; line-height: 1.2; white-space: nowrap; }
 #end .deck button i { position: absolute; top: 2px; left: 5px; font-style: normal; font-size: 12px; color: #8a1fd0; }
 #end .deck .ic { display: flex; align-items: center; justify-content: center; height: 46px; font-size: 28px; }
 #end .deck .ic img { height: 62px; width: auto; max-width: none; pointer-events: none; }
-#end .deck button[data-pick=turret] .ic img { height: 46px; }
+#end .deck button.building .ic img { height: 44px; }
+#end .count { font-size: 15px; font-style: normal; color: var(--ink); -webkit-text-stroke: 0; vertical-align: middle; }
+#end .count.lack { color: var(--red); }
+#end .levels button:disabled { opacity: 0.45; cursor: default; }
 #end .deck button.picked { outline: none; transform: none; box-shadow: 0 4px 0 var(--ink), inset 0 0 0 3px var(--gold); }
 #end .deck button:not(.picked) { background: #cbb98c; border-style: dashed; box-shadow: none; }
 #end .deck button:not(.picked) .ic { opacity: 0.35; }

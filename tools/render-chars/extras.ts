@@ -46,6 +46,11 @@ const HEADGEAR: Record<NonNullable<Look['extra']>, (g: THREE.Group, r: number) =
   horns(g, r) {
     for (const s of [-1, 1]) { const h = at(cone(0.06, 0.2, BONE), [s * r * 0.98, r * 0.62, 0.02]); h.rotation.z = -s * 0.95; g.add(h); }
   },
+  shields(g, r) { // 이마의 금 볏
+    const c = at(new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.13, 0.05, 3, 0.02), mat(GOLD, { shiny: true })), [0, r * 0.82, r * 0.72]);
+    c.rotation.x = -0.55;
+    g.add(c);
+  },
   wall(g, r) { // 이마 위의 두꺼운 쇠테와 리벳
     const band = at(new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, 0.03, 10, 40), mat(IRON, { shiny: true })), [0, r * 0.3, 0]);
     band.rotation.x = Math.PI / 2;
@@ -54,6 +59,18 @@ const HEADGEAR: Record<NonNullable<Look['extra']>, (g: THREE.Group, r: number) =
     for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), mat(GOLD, { shiny: true })), [Math.sin(a) * r * 1.12, r * 0.3, Math.cos(a) * r * 1.18])); }
   },
 };
+
+/** 팔뚝에 든 큰 방패. s: 왼쪽 1, 오른쪽 −1. 바깥쪽을 보고, 편 색 판에 금테와 갈매기 무늬. */
+function shield(color: string, s: number): THREE.Group {
+  const g = new THREE.Group();
+  const slab = (w: number, h: number, d: number, c: string, z: number): THREE.Mesh => at(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, 0.024), mat(c, { shiny: true })), [0, 0, z]);
+  g.add(slab(0.31, 0.44, 0.05, GOLD, 0), slab(0.25, 0.38, 0.05, color, 0.016));
+  for (const k of [-1, 1]) for (const y of [0.05, -0.05]) { const v = at(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.036, 0.02), mat('#f8fafc')), [k * 0.045, y, 0.044]); v.rotation.z = -k * 0.6; g.add(v); }
+  g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), mat(STEEL, { shiny: true })), [0, 0.135, 0.044]));
+  g.rotation.y = s * 0.95; // 비스듬히 앞을 보게 해 앞뒤 어느 쪽에서도 판이 보인다
+  g.scale.setScalar(0.84); // 더 크면 시트가 한 경기 용량 상한을 넘는다
+  return at(g, [s * 0.3, 0.235, 0.075]);
+}
 
 /** 어깨 패드 위의 쇠가시. */
 function spikes({ x, y, h }: Look['pads']): THREE.Group {
@@ -88,6 +105,7 @@ export function extras(look: Look, head: { at: readonly [number, number, number]
   HEADGEAR[look.extra](g, look.helmet.r);
   g.scale.setScalar(head.size);
   wear(g, 'head');
+  if (look.extra === 'shields') for (const s of [1, -1]) wear(shield(look.pads.color, s), 'torso'); // 팔에 붙이면 달릴 때 뒤집혀 몸에 붙인다
   if (look.extra === 'wall') wear(plates(look.pads.color), 'torso');
   if (look.extra === 'rhino') wear(spikes(look.pads), 'torso');
 }

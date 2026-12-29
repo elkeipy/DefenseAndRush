@@ -17,10 +17,10 @@ describe('turret grid', () => {
   });
   test('cells overlapping own buildings are blocked', () => {
     const s = newMatch();
-    expect(cellBlocked(s, data, 0, { x: 220, y: 660 })).toBe(true); // 왕
-    expect(cellBlocked(s, data, 0, { x: 100, y: 620 })).toBe(true); // 타워 (90,600) 옆
-    expect(cellBlocked(s, data, 0, { x: 60, y: 540 })).toBe(false);
-    expect(cellBlocked(s, data, 1, { x: 60, y: 540 })).toBe(false); // 다른 편 건물은 보지 않음
+    expect(cellBlocked(s, 0, { x: 220, y: 660 }, data.cards.turret.r)).toBe(true); // 왕
+    expect(cellBlocked(s, 0, { x: 100, y: 620 }, data.cards.turret.r)).toBe(true); // 타워 (90,600) 옆
+    expect(cellBlocked(s, 0, { x: 60, y: 540 }, data.cards.turret.r)).toBe(false);
+    expect(cellBlocked(s, 1, { x: 60, y: 540 }, data.cards.turret.r)).toBe(false); // 다른 편 건물은 보지 않음
   });
 });
 

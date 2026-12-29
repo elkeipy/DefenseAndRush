@@ -15,7 +15,7 @@ export interface Body { obj: THREE.Group; r: number; mount: number }
 /** 무기: 포구까지 앞 거리 reach와 높이 up. */
 export interface Weapon { obj: THREE.Group; reach: number; up: number }
 
-const GOLD = '#ffc220', WHITE = '#f8fafc', HOLE = '#0b1220';
+const GOLD = '#ffc220', WHITE = '#f8fafc', HOLE = '#0b1220', ICE = '#7fdcff';
 const gloss = (c: string): Mat => mat(c, { shiny: true });
 const metal = (): Mat => gloss(GOLD);
 const steel = (): Mat => gloss('#475569');
@@ -31,6 +31,8 @@ const ring = (r: number, t: number, m: Mat): THREE.Mesh => { const k = new THREE
 const tube = (back: number, front: number, len: number, m: Mat): THREE.Mesh => { const k = new THREE.Mesh(new THREE.CylinderGeometry(front, back, len, 28), m); k.rotation.x = Math.PI / 2; return k; };
 /** 옆(X)으로 누운 원통 */
 const axle = (r: number, len: number, m: Mat): THREE.Mesh => { const k = disc(r, len, m); k.rotation.z = Math.PI / 2; return k; };
+/** 아래가 원점인 뾰족한 육각 결정 */
+const crystal = (r: number, h: number, c: string): THREE.Mesh => { const geo = new THREE.LatheGeometry([[0, 0], [r * 0.8, 0], [r, h * 0.58], [0, h]].map(p => new THREE.Vector2(...(p as [number, number]))), 6).toNonIndexed(); geo.computeVertexNormals(); return new THREE.Mesh(geo, gloss(c)); };
 const around = (n: number, r: number, f: (x: number, z: number, a: number) => void): void => { for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2; f(Math.sin(a) * r, Math.cos(a) * r, a); } };
 
 /** 둥근 돌탑: 받침, 벽, 팀 색 띠와 바닥, 총안 n개, 문. */
@@ -59,7 +61,32 @@ export const BODY: Record<BldKind, (team: Team) => Body> = {
     return { obj, r: 28, mount: 21.8 };
   },
   tower: team => ({ obj: keep(team, 20.5, 20, 8, [8.6, 5], 1.7, 7), r: 20.5, mount: 18 }),
-  card: team => { // 나무 받침
+  mortar: team => { // 모래주머니를 두른 쇠 받침
+    const obj = new THREE.Group(), r = 15.6;
+    obj.add(lathe([[0, 0], [r, 0], [r + 0.3, 1.6], [r, 3.4], [0, 3.4]], baseStone()));
+    for (const [n, y, off, shade] of [[9, 4.4, 0, '#d9b777'], [9, 7.8, 0.5, '#e8cb90']] as const) {
+      for (let i = 0; i < n; i++) {
+        const a = ((i + off) / n) * Math.PI * 2, bag = ball(5.2, 2.5, 3.2, mat(shade));
+        bag.rotation.y = a;
+        obj.add(put(bag, Math.sin(a) * (r - 3), y, Math.cos(a) * (r - 3)));
+      }
+    }
+    obj.add(put(disc(r * 0.72, 5, steel()), 0, 6, 0));
+    obj.add(noLine(put(disc(r * 0.64, 0.8, floor(team)), 0, 8.8, 0)));
+    for (const s of [-1, 1]) obj.add(put(box(4.4, 5.4, 1.8, 1, gloss(TEAMS[team])), s * 5.6, 5.4, r - 0.6)); // 앞의 편 색 판
+    return { obj, r, mount: 9 };
+  },
+  frost: team => { // 눈 덮인 얼음 받침
+    const obj = new THREE.Group(), r = 15.6;
+    obj.add(lathe([[0, 0], [r, 0], [r + 0.4, 2], [r, 4], [0, 4]], baseStone()));
+    obj.add(lathe([[0, 3.5], [r * 0.94, 3.5], [r * 0.86, 8], [r * 0.92, 10], [r * 0.84, 11.4], [0, 11.4]], gloss(ICE)));
+    obj.add(put(ring(r * 0.93, 1.3, gloss(TEAMS[team])), 0, 5.6, 0));
+    obj.add(noLine(put(disc(r * 0.74, 0.9, mat(WHITE)), 0, 11.4, 0)));
+    around(6, r * 0.86, (x, z, a) => { const k = crystal(2.5, 9, ICE); k.rotation.set(0.5 * Math.cos(a), 0, -0.5 * Math.sin(a)); obj.add(put(k, x, 8, z)); });
+    around(5, r * 0.8, (x, z) => obj.add(put(ball(3, 1.7, 3, mat(WHITE)), x, 11.4, z)));
+    return { obj, r, mount: 11.6 };
+  },
+  turret: team => { // 나무 받침
     const obj = new THREE.Group(), r = 15.6;
     obj.add(lathe([[0, 0], [r, 0], [r + 0.4, 2], [r, 4], [0, 4]], baseStone()));
     obj.add(lathe([[0, 3.5], [r * 0.94, 3.5], [r * 0.9, 7], [r * 0.97, 9], [r * 0.9, 10.5], [0, 10.5]], mat('#c98a4b')));
@@ -107,8 +134,33 @@ export const WEAPON: Record<BldKind, (team: Team) => Weapon> = {
     barrel.add(put(ball(2.2, 2.2, 2.2, gloss(GOLD)), 0, 0, -12));
     return { obj: g, reach: 15.2 * Math.cos(tilt) - 1, up: 9.5 + 15.2 * Math.sin(tilt) };
   },
+  // 하늘을 보는 짧고 굵은 포
+  mortar: team => {
+    const g = new THREE.Group(), barrel = new THREE.Group(), tilt = 0.92, y = 6.5;
+    g.add(lathe([[0, 0], [8.4, 0], [8.8, 1.4], [7.6, 3], [0, 3]], gloss(TEAMS[team])));
+    for (const s of [-1, 1]) g.add(put(box(2.6, 8.4, 6.4, 1.1, gloss(TEAMS[team])), s * 7.4, 5.4, 0), put(axle(1.9, 3.4, gloss(GOLD)), s * 7.6, y + 0.6, 0));
+    barrel.rotation.x = -tilt;
+    g.add(put(barrel, 0, y, -1));
+    barrel.add(put(ball(6.4, 6.4, 6.4, steel()), 0, 0, -1));
+    barrel.add(put(tube(6.2, 6.6, 12, steel()), 0, 0, 5));
+    barrel.add(put(tube(6.9, 6.9, 2.4, gloss(GOLD)), 0, 0, 3.4));
+    barrel.add(put(tube(7.6, 8, 3.4, mat('#475569')), 0, 0, 11.6));
+    barrel.add(noLine(put(tube(5.6, 5.6, 0.6, mat(HOLE)), 0, 0, 13.3)));
+    return { obj: g, reach: 13.3 * Math.cos(tilt) - 1, up: y + 13.3 * Math.sin(tilt) };
+  },
+  // 큰 얼음 결정을 짊어진 눈 대포
+  frost: team => {
+    const g = new THREE.Group();
+    g.add(lathe([[0, 0], [6, 0], [5.2, 3.4], [0, 3.4]], steel()));
+    g.add(put(ball(6.6, 5.8, 6.6, gloss(TEAMS[team])), 0, 6.4, -1));
+    g.add(put(tube(4, 5.6, 10, gloss('#dff6ff')), 0, 6.4, 7));
+    g.add(put(tube(6.2, 6.2, 2, gloss(TEAMS[team])), 0, 6.4, 11.4));
+    g.add(noLine(put(tube(4.2, 4.2, 0.6, mat('#38bdf8')), 0, 6.4, 12.7)));
+    for (const [x, z, h, r, lean] of [[0, -2.6, 17, 4.4, 0], [-4.6, -3, 11.5, 3, 0.42], [4.6, -3, 11.5, 3, -0.42]] as const) { const k = crystal(r, h, ICE); k.rotation.z = lean; g.add(put(k, x, 9.4, z)); }
+    return { obj: g, reach: 12.7, up: 6.4 };
+  },
   // 풋볼을 얹은 나무 석궁
-  card: team => {
+  turret: team => {
     const g = new THREE.Group(), bow = new THREE.Group();
     g.add(lathe([[0, 0], [5.5, 0], [4.6, 4], [0, 4]], steel()));
     bow.rotation.x = -0.12;

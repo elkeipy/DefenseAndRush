@@ -1,8 +1,12 @@
 // 쿼터뷰 건물 그림 계산 — Phaser 없이 테스트하는 순수 함수.
 // 그림 구성은 tools/render-buildings.ts가 만든 bldgs.manifest.json을 따른다.
+import type { BuildingKey } from '@dr/data';
+import type { Building } from '@dr/sim';
 import manifest from './bldgs.manifest.json' with { type: 'json' };
 
-export type BldKind = 'king' | 'tower' | 'card';
+export type BldKind = 'king' | 'tower' | BuildingKey;
+/** 이 건물의 그림 종류: 카드로 세운 탑은 카드마다 다르다 */
+export const bldKind = (b: Pick<Building, 'kind' | 'card'>): BldKind => (b.kind === 'card' ? b.card ?? 'turret' : b.kind);
 type Pt = { x: number; y: number };
 interface KindInfo {
   body: { files: string[]; w: number; h: number; anchor: Pt; mount: Pt };
@@ -11,13 +15,13 @@ interface KindInfo {
   topPx: number;
 }
 
-/** manifest 요약: 해상도 배율(그림 px / 게임 px), 무기 방향 수·열 수, 종류별 그림 정보, 방어탑 초상화. */
+/** manifest 요약: 해상도 배율(그림 px / 게임 px), 무기 방향 수·열 수, 종류별 그림 정보, 카드 초상화. */
 export const BLD = {
   res: manifest.res,
   dirs: manifest.dirs,
   cols: manifest.cols,
   kinds: manifest.kinds as Record<BldKind, KindInfo>,
-  portrait: manifest.portrait,
+  portraits: manifest.portraits as Record<BuildingKey, string>,
 };
 
 const EPS = 1e-9; // 수치 아님: 경계값(π/16의 홀수 배)이 부동소수 오차로 반대 구역에 떨어지지 않게

@@ -1,4 +1,5 @@
 import type { AiData, AiLevel, CardKey, GameData, Range, UnitCard } from '@dr/data';
+import { unitSpeed } from './combat.ts';
 import { canThrow } from './pass.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { handFor } from './deck.ts';
@@ -167,7 +168,7 @@ function pushStep(ai: AiState, s: MatchState, data: GameData, elixir: number, so
 /** sec초 뒤 받을 선수의 위치. 곧장 달리는 선수는 그 방향으로, 경로가 있으면 따라가고, 적이 추적 거리 안에 있으면 제자리로 본다. */
 function predict(ai: AiState, s: MatchState, data: GameData, u: MatchState['units'][number], sec: number): Pt {
   const cfg = cfgOf(ai, data), c = data.cards[u.card] as UnitCard;
-  let left = c.speed * sec * cfg.leadFrac;
+  let left = unitSpeed(c, u) * sec * cfg.leadFrac;
   const wall = blockFor(s, data, ai.side);
   const straight = (p: Pt): Pt => { const at = { x: p.x, y: p.y }; advance(wall, data, ai.side, at, left); return at; };
   if (u.run) return { x: clamp(u.x + Math.cos(u.run.dir) * left, 0, data.field.width), y: clamp(u.y + Math.sin(u.run.dir) * left, 0, data.field.height) }; // 곧장 달리는 선수
@@ -246,7 +247,7 @@ export function aiInputs(ai: AiState, s: MatchState, data: GameData): Input[] {
       const x = pickX(ai, s, data, atk);
       const y = worldY(data, side, randomIn(ai, atk ? cfg.attackDeployY : cfg.defenseDeployY));
       // 한도가 찼거나 방어탑 칸이 막혔으면 이번 생각에서는 배치하지 않는다(난수 소비는 같게)
-      if (!deployFull(s, data, side, card) && (card !== 'turret' || !cellBlocked(s, data, side, turretCell(data, side, x, y)))) {
+      if (!deployFull(s, data, side, card) && (def.kind !== 'building' || !cellBlocked(s, side, turretCell(data, side, x, y), def.r))) {
         const run = def.kind === 'unit' && def.routeMaxPts > 0 && cfg.routeEndY > 0;
         out.push({ type: 'deploy', side, card, x, y, ...(run ? { path: cfg.routeAvoid > 0 ? safeRoute(s, data, side, def, { x, y }, cfg.routeEndY, cfg.routeAvoid) : [{ x, y: worldY(data, side, cfg.routeEndY) }] } : {}) });
         elixir -= def.cost;

@@ -1,14 +1,14 @@
 // 세로 필드 렌더링. 바탕(field.ts)·그림(SpriteLayer)·오버레이(Graphics) 층으로 나눠 그린다.
 // 그림이 없는(로딩 실패) 대상은 예전 도형으로 대신 그린다.
 import Phaser from 'phaser';
-import type { UnitCard } from '@dr/data';
-import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Building, type Side } from '@dr/sim';
+import type { BuildingCard, UnitCard } from '@dr/data';
+import { canThrow, cellBlocked, mid, qbPos, turretCell, worldY, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, straightEnd, type RouteDraw } from './input.ts';
 import { ASSETS, ASSET_BASE, BALL_KEY, CHAR_PREFIX, LOOK } from './assets.ts';
 import { passMeter } from './meter.ts';
-import { BLD, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
+import { BLD, bldKind, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
 import { sheetsFor } from './deck.ts';
 import { BALL_SHEET, ballPose, ballTrail, flightHeight } from './ball.ts';
@@ -39,7 +39,9 @@ const COLORS = {
   meBld: 0x2563eb, foeBld: 0xdc2626, meCard: 0x60a5fa, foeCard: 0xf87171,
   carrier: 0xfde047,
 };
-const BLD_ICON: Record<Building['kind'], string> = { king: '👑', tower: '🗼', card: '🏹' };
+const BLD_ICON: Record<BldKind, string> = { king: '👑', tower: '🗼', turret: '🏹', mortar: '🎯', frost: '🧊' };
+const ICE = 0x9be7ff; // 수치 아님: 서리 색
+const SHELL = { arc: 120, r: 7 } as const; // 수치 아님: 박격포탄이 솟는 높이와 크기
 
 export class FieldScene extends Phaser.Scene {
   /** 그림 아래: 캐치 영역, 공 그림자 */
@@ -309,10 +311,11 @@ export class FieldScene extends Phaser.Scene {
     }
   }
 
-  /** 방어탑 선택 중: 내 진영 격자와 포인터 칸(초록 = 놓을 수 있음, 빨강 = 막힘). */
+  /** 탑 선택 중: 내 진영 격자와 포인터 칸(초록 = 놓을 수 있음, 빨강 = 막힘). */
   private drawTurretGrid(): void {
     const c = this.controller, { data } = c, f = data.field, t = f.tilePx, ug = this.under;
-    if (this.hud.selected !== 'turret') return;
+    const card = this.hud.selected && data.cards[this.hud.selected];
+    if (card?.kind !== 'building') return;
     const top = f.height / 2 + f.deploy.midMarginPx;
     ug.lineStyle(1, 0xffffff, 0.18);
     for (let x = 0; x <= f.width; x += t) ug.lineBetween(x, top, x, f.height);
@@ -321,9 +324,47 @@ export class FieldScene extends Phaser.Scene {
     if (!h) return;
     const cell = turretCell(data, 0, h.x, h.y);
     const sy = worldY(data, 0, cell.y);
-    const ok = sy >= top && !cellBlocked(c.state, data, 0, cell);
+    const ok = sy >= top && !cellBlocked(c.state, 0, cell, card.r);
+    this.drawReach(card, cell);
     this.g.fillStyle(ok ? 0x4ade80 : 0xef4444, 0.35).fillRect(cell.x - t / 2, cell.y - t / 2, t, t);
     this.g.lineStyle(2, ok ? 0x4ade80 : 0xef4444, 0.9).strokeRect(cell.x - t / 2, cell.y - t / 2, t, t);
+  }
+
+  /** 세울 탑이 닿는 범위(박격포는 못 쏘는 안쪽까지). */
+  private drawReach(card: BuildingCard, at: { x: number; y: number }): void {
+    this.g.lineStyle(2, card.slowFrac > 0 ? ICE : 0xffffff, 0.7).strokeCircle(at.x, at.y, card.rangePx);
+    if (card.minRangePx > 0) this.g.lineStyle(1, 0xf87171, 0.7).strokeCircle(at.x, at.y, card.minRangePx);
+  }
+
+  /** 서리 탑이 느리게 만드는 둘레와, 버티고 선 철벽이 상대를 부르는 둘레(발밑 층). */
+  private drawAuras(): void {
+    const { data, state: s } = this.controller, ug = this.under;
+    for (const b of s.buildings) {
+      if (!b.card || data.cards[b.card].slowFrac <= 0) continue;
+      ug.fillStyle(ICE, 0.16 + 0.04 * Math.sin(this.time.now / 400)).fillCircle(b.x, b.y, b.rangePx); // 수치 아님: 은은하게 숨쉬는 투명도
+      ug.lineStyle(2, b.side === 0 ? COLORS.meCard : COLORS.foeCard, 0.6).strokeCircle(b.x, b.y, b.rangePx);
+    }
+    for (const u of s.units) {
+      const r = (data.cards[u.card] as UnitCard).tauntPx;
+      if (r <= 0 || u.mode !== 'def') continue;
+      const p = this.sprites.drawn(u.id) ?? u;
+      ug.lineStyle(2, u.side === 0 ? COLORS.meCard : COLORS.foeCard, 0.45).strokeCircle(p.x, p.y, r);
+    }
+  }
+
+  /** 날아가는 박격포탄: 떨어질 자리와 맞는 범위, 그림자, 포탄. */
+  private drawShells(): void {
+    const { data, state: s, alpha } = this.controller, { g, under: ug } = this;
+    for (const k of s.shells) {
+      const f = Math.min(1, (k.t + alpha) / k.T), c = data.cards[k.card], col = k.side === 0 ? COLORS.meCard : COLORS.foe;
+      ug.fillStyle(col, 0.12 + 0.2 * f).fillCircle(k.x1, k.y1, c.splashPx); // 수치 아님: 떨어질수록 짙어진다
+      ug.lineStyle(2, col, 0.9).strokeCircle(k.x1, k.y1, c.splashPx);
+      const x = k.x0 + (k.x1 - k.x0) * f, y = k.y0 + (k.y1 - k.y0) * f, h = Math.sin(Math.PI * f) * SHELL.arc + 14 * (1 - f); // 수치 아님: 포구 높이에서 출발
+      ug.fillStyle(0x000000, 0.3).fillEllipse(x, y, 14, 7);
+      g.fillStyle(0x120d0b, 1).fillCircle(x, y - h, SHELL.r + 2);
+      g.fillStyle(0x374151, 1).fillCircle(x, y - h, SHELL.r);
+      g.fillStyle(0xffffff, 0.85).fillCircle(x - 2, y - h - 2.5, 2);
+    }
   }
 
   /** 발밑 역할 표식(그림 아래 층). 공격 전환한 수비수는 노란 테두리가 깜빡인다. */
@@ -412,14 +453,16 @@ export class FieldScene extends Phaser.Scene {
       }
     }
 
+    this.drawAuras();
     for (const side of [0, 1] as Side[]) this.drawScrum(side);
+    this.drawShells();
 
     // 건물: 그림(받침+머리) 또는 사각형 대체, 체력 바는 위
     for (const b of s.buildings) {
       if (!this.sprites.hasBuilding(b.id)) {
         const col = b.side === 0 ? (b.kind === 'card' ? COLORS.meCard : COLORS.meBld) : (b.kind === 'card' ? COLORS.foeCard : COLORS.foeBld);
         sg.fillStyle(col, 1).fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
-        this.label(BLD_ICON[b.kind], b.x, b.y + 1, b.kind === 'king' ? 18 : 13);
+        this.label(BLD_ICON[bldKind(b)], b.x, b.y + 1, b.kind === 'king' ? 18 : 13);
       } else {
         // 편 색 테두리: 쿼터뷰 탑은 바닥 층(탑 몸체 아래), 탑다운 그림은 위 층
         (this.sprites.bldTop(b.id) !== undefined ? ug : g).lineStyle(2, b.side === 0 ? COLORS.meBld : COLORS.foeBld, 0.9).strokeCircle(b.x, b.y, b.r);

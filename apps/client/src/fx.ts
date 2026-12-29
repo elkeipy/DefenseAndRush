@@ -2,21 +2,24 @@
 // 사건 글자(CATCH/DIVING/INT/TACKLE), 터치다운(색종이 비·불꽃놀이·득점자 확대·느린 화면. 큰 글자는 touchdown.ts), 화면 흔들림.
 // 효과 오브젝트는 Tween이 끝나면 파괴한다. clear()는 남은 효과를 모두 파괴한다(다시 하기).
 import type Phaser from 'phaser';
-import type { Building, SimEvent } from '@dr/sim';
+import type { SimEvent } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { LOOK, SIDE_TINT } from './assets.ts';
 import { fallOut } from './anim.ts';
+import { bldKind, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
 import { UNIT_SIZE, ballHeight } from './look.ts';
 import { SHOT_SOUND, type SoundName } from './sound.ts';
 import { DEPTH, type SpriteLayer, type SyncResult } from './sprites.ts';
 
-interface Shot { ms: number; arc: number; size: number; boom: number; sparks: number }
+interface Shot { ms: number; arc: number; size: number; boom: number; sparks: number; /** 얼음 탄: 하늘색 고리와 파편 */ ice?: true }
 /** 건물별 탄: 비행 시간, 포물선 높이, 탄 크기, 착탄 폭발 크기, 파편 수. */
-const SHOT: Record<Building['kind'], Shot> = {
+const SHOT: Record<BldKind, Shot> = {
   tower: { ms: 230, arc: 26, size: 1.1, boom: 1.0, sparks: 7 }, // 수치 아님: 대포 — 느리고 크게
   king: { ms: 150, arc: 6, size: 0.9, boom: 0.8, sparks: 6 }, // 수치 아님: 포탑 — 빠르게
-  card: { ms: 170, arc: 14, size: 0.9, boom: 0.8, sparks: 6 }, // 수치 아님: 방어탑
+  turret: { ms: 170, arc: 14, size: 0.9, boom: 0.8, sparks: 6 }, // 수치 아님: 방어탑
+  frost: { ms: 200, arc: 10, size: 0.8, boom: 0.7, sparks: 6, ice: true }, // 수치 아님: 서리 탑
+  mortar: { ms: 0, arc: 0, size: 1.2, boom: 1.6, sparks: 5 }, // 수치 아님: 박격포 — 비행은 시뮬의 포탄을 씬이 그린다
 };
 const FLASH_FX_MS = 110; // 수치 아님: 포구 불꽃 시간
 const TRAIL_STEP = 0.16; // 수치 아님: 탄 연기 꼬리 간격(비행 진행도)
@@ -30,6 +33,7 @@ const CHEST_PX = 16 * UNIT_SIZE; // 수치 아님: 선수 몸통 높이(발 위)
 const DMG_PX = 12; // 수치 아님: 피해 숫자 크기
 const DMG_MS = 520; // 수치 아님: 피해 숫자 시간
 const DMG_COLOR = ['#fca5a5', '#ffffff'] as const; // 수치 아님: 피해 숫자 색 [내가 맞음, 상대가 맞음]
+const ICE_COLOR = 0x9be7ff; // 수치 아님: 얼음 색
 const SPARK_COLOR = 0xfff1a8; // 수치 아님: 파편 색
 const ZOOM = [1.08, 420] as const; // 수치 아님: 내 캐치 확대 [배율, 되돌아오는 ms]
 const CATCH_MS = 520; // 수치 아님: 캐치 빛줄기·고리 시간
@@ -92,6 +96,19 @@ export class Fx {
 
   onEvent(ev: SimEvent, c: MatchController): void {
     if (ev.type === 'hit') this.onHit(ev, c);
+    else if (ev.type === 'lobbed') {
+      const now = this.scene.time.now, b = c.state.buildings.find(v => v.id === ev.fromId);
+      this.sprites.aimTurret(ev.fromId, ev.x1, ev.y1);
+      this.sprites.recoil(ev.fromId, now);
+      this.play('lob');
+      const at = this.sprites.muzzle(ev.fromId) ?? b;
+      if (at) { this.fireball(at, 15, FLASH_FX_MS); this.smoke(at, 9, POP_MS * 1.5); } // 수치 아님: 포구 불꽃과 연기 크기
+    } else if (ev.type === 'burst') {
+      this.fireball(ev, ev.r * 0.7, POP_MS * 1.3); // 수치 아님: 실제로 맞는 범위(r)에 고리가 닿는다
+      this.ring(ev, SPARK_COLOR, ev.r, 4, RING_MS * 1.4);
+      this.dust(ev, 9, ev.r * 0.8);
+      this.play('blast');
+    }
     else if (ev.type === 'thrown') this.sprites.throwAnim(ev.side, this.scene.time.now);
     else if (ev.type === 'caught') {
       const p = this.unitPos(c, ev.unitId);
@@ -174,15 +191,21 @@ export class Fx {
     const to: Pt | undefined = tu ? c.pos(tu.id, tu.x, tu.y) : tb ?? this.sprites.lastPos(ev.toId);
     if (!to) return; // 대상 위치를 모르면 건너뜀
     const hitAt: Pt = { x: to.x, y: tb ? ((this.sprites.bldTop(tb.id) ?? to.y) + to.y) / 2 : to.y - CHEST_PX }; // 몸통·탑 중간 높이
+    if (ev.splash) { // 포탄은 이미 떨어졌다
+      this.sprites.knock(ev.toId, fromB ?? hitAt, this.scene.time.now);
+      this.impact(ev, hitAt, fromB ?? hitAt, SHOT.mortar.sparks);
+      return;
+    }
     if (fromB) {
+      const shot = SHOT[bldKind(fromB)];
       this.sprites.aimTurret(ev.fromId, to.x, to.y);
       this.sprites.recoil(ev.fromId, this.scene.time.now);
-      this.play(SHOT_SOUND[fromB.kind]);
+      this.play(shot.ice ? 'shotFrost' : SHOT_SOUND[fromB.kind]);
       const from = { x: fromB.x, y: fromB.y };
-      this.shell(this.sprites.muzzle(ev.fromId) ?? fromB, hitAt, ev.side, SHOT[fromB.kind], () => { // 쿼터뷰면 포구에서 출발
+      this.shell(this.sprites.muzzle(ev.fromId) ?? fromB, hitAt, ev.side, shot, () => { // 쿼터뷰면 포구에서 출발
         this.sprites.knock(ev.toId, from, this.scene.time.now);
-        this.play('boom');
-        this.impact(ev, hitAt, from, SHOT[fromB.kind].sparks);
+        this.play(shot.ice ? 'chill' : 'boom');
+        this.impact(ev, hitAt, from, shot.sparks, shot.ice ? ICE_COLOR : SPARK_COLOR);
       });
       return;
     }
@@ -219,18 +242,18 @@ export class Fx {
   }
 
   /** 맞은 쪽 반응: 번쩍임·눌림(SpriteLayer), 때린 반대쪽으로 튀는 파편, 피해 숫자. */
-  private impact(ev: Extract<SimEvent, { type: 'hit' }>, at: Pt, from: Pt, sparks: number): void {
+  private impact(ev: Extract<SimEvent, { type: 'hit' }>, at: Pt, from: Pt, sparks: number, color = SPARK_COLOR): void {
     this.sprites.flash(ev.toId);
-    this.sparks(at, Math.atan2(at.y - from.y, at.x - from.x), sparks);
+    this.sparks(at, Math.atan2(at.y - from.y, at.x - from.x), sparks, color);
     const o = this.label({ x: at.x + (Math.random() - 0.5) * 14, y: at.y - 12 }, String(Math.round(ev.dmg)), ev.side, DMG_PX, DMG_COLOR[ev.side === 0 ? 1 : 0]); // 수치 아님: 숫자가 겹치지 않게 흩뜨림(표시 전용)
     if (o) this.scene.tweens.add({ targets: o, y: at.y - 34, alpha: 0, duration: DMG_MS, ease: 'Cubic.easeIn', onComplete: () => this.done(o) }); // 수치 아님: 떠오르는 높이
   }
 
   /** 파편: ang 쪽 부채꼴로 튄다. */
-  private sparks(p: Pt, ang: number, n: number): void {
+  private sparks(p: Pt, ang: number, n: number, color: number): void {
     for (let i = 0; i < n; i++) {
       const a = ang + (i / Math.max(1, n - 1) - 0.5) * 2.2, d = SPARK_PX * (0.5 + Math.random() * 0.7); // 수치 아님: 부채꼴 폭·거리 흩뜨림
-      this.streak(p, a, 0, d, 7, 2.5, SPARK_COLOR, SPARK_MS); // 수치 아님: 파편 크기
+      this.streak(p, a, 0, d, 7, 2.5, color, SPARK_MS); // 수치 아님: 파편 크기
     }
   }
 
@@ -284,10 +307,10 @@ export class Fx {
   /** 포탄: 포구 불꽃·연기 → 포물선 비행(연기 꼬리) → 착탄 폭발·충격파·먼지 후 land(). */
   private shell(from: Pt, to: Pt, side: 0 | 1, k: Shot, land: () => void): void {
     this.smoke(from, 6 * k.size, POP_MS); // 수치 아님: 포구 연기 크기
-    this.fireball(from, 13 * k.size, FLASH_FX_MS); // 수치 아님: 포구 불꽃 크기
+    if (k.ice) this.blob(from, ICE_COLOR, 9, 0.4, 1, FLASH_FX_MS * 1.5, 0.9); else this.fireball(from, 13 * k.size, FLASH_FX_MS); // 수치 아님: 포구 불꽃 크기
     const o = this.make(LOOK.bullet[side], from);
     if (!o) { land(); return; }
-    o.setScale(k.size).setTint(SIDE_TINT[side]);
+    o.setScale(k.size).setTint(k.ice ? ICE_COLOR : SIDE_TINT[side]);
     let next = TRAIL_STEP;
     this.scene.tweens.add({
       targets: o, angle: 360, duration: k.ms,
@@ -299,8 +322,8 @@ export class Fx {
       },
       onComplete: () => {
         this.done(o);
-        this.fireball(to, 20 * k.boom, POP_MS); // 수치 아님: 착탄 폭발 반지름
-        this.ring(to, SPARK_COLOR, 30 * k.boom, 3, RING_MS); // 수치 아님: 충격파 크기
+        if (k.ice) this.blob(to, ICE_COLOR, 16 * k.boom, 0.4, 1.2, POP_MS, 0.85); else this.fireball(to, 20 * k.boom, POP_MS); // 수치 아님: 착탄 폭발 반지름
+        this.ring(to, k.ice ? ICE_COLOR : SPARK_COLOR, 30 * k.boom, 3, RING_MS); // 수치 아님: 충격파 크기
         land();
       },
     });

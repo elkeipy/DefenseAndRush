@@ -17,8 +17,7 @@ export function turretCell(data: GameData, side: Side, x: number, y: number): Pt
   return { x: t / 2 + col * t, y: worldY(data, side, centerOf(row)) };
 }
 
-/** 같은 편 건물 중 방어탑 원과 겹치는 것이 있으면 true. */
-export function cellBlocked(s: MatchState, data: GameData, side: Side, cell: Pt): boolean {
-  const r = data.cards.turret.r;
+/** 같은 편 건물 중 반지름 r인 탑과 겹치는 것이 있으면 true. */
+export function cellBlocked(s: MatchState, side: Side, cell: Pt, r: number): boolean {
   return s.buildings.some(b => b.side === side && b.hp > 0 && dist(b, cell) < b.r + r);
 }

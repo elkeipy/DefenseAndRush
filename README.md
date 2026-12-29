@@ -24,8 +24,8 @@ npm test
 | `npm run typecheck` | 타입 검사 |
 | `npm run dev` | 클라이언트 개발 서버 (http://localhost:5173) |
 | `npm run build` | 클라이언트 빌드 → `apps/client/dist` |
-| `npm run sim -- --games 200 --seed 1` | 봇 대결 측정 (승률, 패스 통계, 역전 비율). `--balance <파일 \| JSON>`, 난이도 `--ai0`/`--ai1` `normal\|hard\|expert`, 덱에서 뺄 카드 `--out0`/`--out1` `hawk`(기본 `turret`), 무작위 덱과 카드별 승률 `--random-decks` |
-| `npm run balance -- --card rhino` | 카드 한 장의 세기 측정 (그 카드가 든 덱과 뺀 덱의 대결 승률, 일대일, 혼자 타워 공격). `--level hard` |
+| `npm run sim -- --games 200 --seed 1` | 봇 대결 측정 (승률, 패스 통계, 역전 비율). `--balance <파일 \| JSON>`, 난이도 `--ai0`/`--ai1` `normal\|hard\|expert`, 기본 덱에서 뺄 카드 `--out0`/`--out1` `turret`(안 적으면 기본 덱), 무작위 덱과 카드별 승률 `--random-decks` |
+| `npm run balance -- --card rhino` | 카드 한 장의 세기 측정 (그 카드가 든 덱과 그 한 장만 다른 덱의 대결 승률, 일대일, 혼자 타워 공격). `--level hard` |
 | `npm run smoke` | 헤드리스 Edge/Chrome 스모크 테스트. 서버 없이 임시 폴더에 빌드해서 돌린다(개발 서버로 돌리려면 `-- <출력 폴더> <URL>`) |
 | `npm run render:chars -- --preview` | 캐릭터 시트 다시 만들기(헤드리스 Chrome + three.js), 미리보기는 임시 폴더 |
 | `npm run render:ball` | 나선 회전 공 시트 다시 만들기(직접 계산, 브라우저 없음) |
@@ -35,7 +35,7 @@ npm test
 
 - `?speed=20` — 틱 진행을 20배로 (스모크 테스트가 사용)
 - `?balance=<인라인 JSON 또는 파일 경로>` — `{`로 시작하면 인라인 JSON(URL 인코딩, 예: `?balance={"pass":{"cost":4}}`), 아니면 dev 서버가 서빙하는 파일 경로(예: `apps/client/public/my-balance.json`을 두고 `?balance=/my-balance.json`)로 수치를 부분 덮어쓰기. 적용되면 `balanceVersion`에 `+override`가 붙습니다. 자세한 규칙은 `packages/data/README.md`.
-- `?deck=<카드,카드>`, `?foe=<카드,카드>` — 내 덱과 상대 덱을 고정(저장하지 않음). 적은 카드부터 순서대로 손에 들고(섞지 않음), 남는 자리는 `cards.json` 순서로 채운다. 예: `?deck=rhino,hawk&foe=cheetah`
+- `?deck=<카드,카드>`, `?foe=<카드,카드>` — 내 덱과 상대 덱을 고정(저장하지 않음). 적은 카드부터 순서대로 손에 들고(섞지 않음), 남는 자리는 기본 덱(`match.json`의 `deck.base`), 그다음 `cards.json` 순서로 채운다. 예: `?deck=rhino,hawk&foe=cheetah`
 
 예: `http://localhost:5173/?speed=5&balance=/my-balance.json`
 

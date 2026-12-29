@@ -1,5 +1,5 @@
 // 봇 대 봇 측정 도구. 판을 여러 스레드에 나눠 돌리며, 나눠도 결과는 같다(시드 규칙은 sim/play.ts).
-// 사용법은 아래 USAGE. --out0/--out1에는 덱에서 뺄 카드를 적는다(기본 turret).
+// 사용법은 아래 USAGE. --out0/--out1에는 기본 덱에서 뺄 카드를 적는다.
 import { scoreSources } from '@dr/sim';
 import type { ComebackClass, ScoreSource } from '@dr/sim';
 import { Args } from './sim/args.ts';

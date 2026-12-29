@@ -41,6 +41,7 @@ describe('safeRoute', () => {
   test('expert draws such a route when it sends a receiver; hard still runs straight', () => {
     const lens = (level: 'hard' | 'expert'): number[] => {
       const s = createMatch(data, { seed: 1 }); s.elixir = [10, 10];
+      s.hands[1].slots = ['guard', 'receiver', 'lineman', 'turret'];
       spawnUnit(s, data, 0, 'turret', 220, 460);
       const ai = createAi(1, 7, level), out: number[] = [];
       for (let i = 0; i < 600; i++) for (const e of aiInputs(ai, s, data)) if (e.type === 'deploy' && e.card === 'receiver') out.push(e.path?.length ?? 0);

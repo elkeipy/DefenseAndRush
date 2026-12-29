@@ -1,7 +1,7 @@
 // 덱 저장·복원과 경기에 필요한 캐릭터 시트 목록.
 import { describe, expect, it } from 'vitest';
 import { gameData, type CardKey } from '@dr/data';
-import { baseDeck, deckWithout, isDeck } from '@dr/sim';
+import { baseDeck, deckWith, deckWithout, isDeck } from '@dr/sim';
 import { loadDeck, saveDeck, sheetsFor, toggleCard } from '../src/deck.ts';
 
 const data = gameData, base = baseDeck(data);
@@ -30,22 +30,22 @@ describe('saved deck', () => {
 });
 
 describe('picking the deck', () => {
-  it('a tapped card leaves and the one left out comes in; the deck stays valid', () => {
-    let deck = base;
-    for (const k of ['hawk', 'guard', 'guard', 'turret', 'turret', 'acro'] as CardKey[]) {
-      const had = deck.includes(k);
-      deck = toggleCard(data, deck, k);
-      expect(isDeck(data, deck)).toBe(true);
-      expect(deck.includes(k)).toBe(!had);
-    }
+  it('a tapped card leaves, another takes the free place; a full deck takes no more', () => {
+    expect(toggleCard(data, base, 'hawk')).toBe(base); // 자리가 없다
+    const seven = toggleCard(data, base, 'guard');
+    expect(seven).toEqual(base.filter(k => k !== 'guard'));
+    expect(isDeck(data, seven)).toBe(false);
+    const eight = toggleCard(data, seven, 'hawk' as CardKey);
+    expect(isDeck(data, eight)).toBe(true);
+    expect(eight).toContain('hawk');
   });
 });
 
 describe('sheets for a match', () => {
-  it('needs my deck in blue, the foe deck in red, both quarterbacks and both scrums; the turret has no sheet', () => {
-    const keys = sheetsFor([deckWithout(data, ['hawk']), base]).map(s => s.key);
+  it('needs my deck in blue, the foe deck in red, both quarterbacks and both scrums; towers have no sheet', () => {
+    const keys = sheetsFor([deckWithout(data, ['acro']), deckWith(data, ['hawk', 'turret', 'mortar', 'frost'])]).map(s => s.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toHaveLength(7 + 8 + 4);
-    expect(keys).toContain('ch_hawk_1'); expect(keys).not.toContain('ch_hawk_0');
+    expect(keys).toHaveLength(5 + 5 + 4);
+    expect(keys).toContain('ch_hawk_1'); expect(keys).not.toContain('ch_acro_0'); expect(keys).toContain('ch_bulwark_0');
   });
 });

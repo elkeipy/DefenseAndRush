@@ -136,7 +136,7 @@ async function preview(kinds: Record<string, KindRes>, cols: number, res: number
   g.fillText('↓ 실제 게임 크기', pad, y0);
   let x = labelW + pad;
   drawCh(x, footY, 1); x += 50;
-  for (const team of [0, 1]) for (const kind of ['card', 'tower', 'king']) {
+  for (const team of [0, 1]) for (const kind of Object.keys(kinds)) {
     const im = await compose(kinds[kind], team, team === 0 ? 0 : 8, cols);
     g.drawImage(await loadImage(im.url), x - im.anchor.x / res, footY - im.anchor.y / res, im.w / res, im.h / res); x += 60;
   }

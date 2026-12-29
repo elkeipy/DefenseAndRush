@@ -26,18 +26,18 @@ export function steer(run: Run, at: Pt, land: Pt | null, maxTurn: number, maxOff
   return run.base + clamp(off + clamp(want - off, -maxTurn, maxTurn), -maxOff, maxOff);
 }
 
-/** 한 틱 달린다. ahead = 지금부터 몇 틱 뒤의 걸음인지(예측용). 필드 끝에 닿으면 run이 null이 된다. */
-export function runStep(s: MatchState, data: GameData, side: Side, c: UnitCard, at: Pt, run: Run, ahead = 0): { at: Pt; run: Run | null } {
+/** 한 틱 달린다. speed = 지금 속도(px/초). ahead = 지금부터 몇 틱 뒤의 걸음인지(예측용). 필드 끝에 닿으면 run이 null이 된다. */
+export function runStep(s: MatchState, data: GameData, side: Side, c: UnitCard, at: Pt, run: Run, speed: number, ahead = 0): { at: Pt; run: Run | null } {
   const ball = s.balls.find(b => b.side === side && b.bounce === 0 && b.T - b.t > ahead); // 우리 편이 던진, 아직 튀지 않은 공만 본다
   const hz = data.match.hz;
   const dir = steer(run, at, ball ? { x: ball.x1, y: ball.y1 } : null, c.steerDegPerSec * DEG / hz, c.steerMaxDeg * DEG);
   const k = blockFor(s, data, side), far = data.field.height;
-  if (k && inside(k, { x: at.x + Math.cos(dir) * c.speed / hz, y: at.y + Math.sin(dir) * c.speed / hz })) { // 스크럼에 막히면 옆으로 돌아 같은 방향으로 이어 달린다
+  if (k && inside(k, { x: at.x + Math.cos(dir) * speed / hz, y: at.y + Math.sin(dir) * speed / hz })) { // 스크럼에 막히면 옆으로 돌아 같은 방향으로 이어 달린다
     const p = { x: at.x, y: at.y };
-    walk(k, p, { x: at.x + Math.cos(dir) * far, y: at.y + Math.sin(dir) * far }, c.speed / hz);
+    walk(k, p, { x: at.x + Math.cos(dir) * far, y: at.y + Math.sin(dir) * far }, speed / hz);
     return { at: { x: clamp(p.x, 0, data.field.width), y: clamp(p.y, 0, far) }, run: { base: run.base, dir } };
   }
-  const x = at.x + Math.cos(dir) * c.speed / hz, y = at.y + Math.sin(dir) * c.speed / hz;
+  const x = at.x + Math.cos(dir) * speed / hz, y = at.y + Math.sin(dir) * speed / hz;
   if (inField(data, x, y)) return { at: { x, y }, run: { base: run.base, dir } };
   return { at: { x: clamp(x, 0, data.field.width), y: clamp(y, 0, data.field.height) }, run: null };
 }

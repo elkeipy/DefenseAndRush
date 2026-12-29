@@ -1,7 +1,7 @@
-import type { CardKey, Deck, GameData } from '@dr/data';
+import type { BuildingKey, CardKey, Deck, GameData } from '@dr/data';
 import { clamp, ticksOf, worldY } from './geom.ts';
 import { canThrow, stepBalls, stepDives, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
-import { removeDead, stepBuildings, stepUnits } from './combat.ts';
+import { removeDead, stepBuildings, stepShells, stepSlows, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { baseDeck, cycle, dealHand } from './deck.ts';
 import { deployFull } from './limit.ts';
@@ -22,7 +22,7 @@ export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck,
     durationTicks,
     elixir: [data.match.elixir.start, data.match.elixir.start],
     score: [0, 0],
-    units: [], buildings: [], balls: [],
+    units: [], buildings: [], balls: [], shells: [],
     pass: [0, 1].map(() => ({ chargeTicks: 0, needTicks: ticksOf(data, data.pass.chargeSec), windowTicks: null })) as MatchState['pass'],
     scrums: [newScrum(data), newScrum(data)],
     scoreLog: [],
@@ -65,16 +65,15 @@ export function cleanRoute(data: GameData, card: CardKey, path: unknown): { x: n
 export function spawnUnit(
   s: MatchState, data: GameData, side: Side, card: CardKey, x: number, y: number, route: { x: number; y: number }[] = [], pressed: { x: number; y: number } = { x, y },
 ): Unit | Building {
-  if (card === 'turret') {
-    const c = data.cards.turret;
+  const c = data.cards[card];
+  if (c.kind === 'building') {
     const b: Building = {
-      id: s.nextId++, side, kind: 'card', x, y, hp: c.hp, maxHp: c.hp,
+      id: s.nextId++, side, kind: 'card', card: card as BuildingKey, x, y, hp: c.hp, maxHp: c.hp,
       rangePx: c.rangePx, dmg: c.dmg, rateTicks: ticksOf(data, c.rateSec), cdTicks: 0, r: c.r, decayPerSec: c.decayPerSec,
     };
     s.buildings.push(b);
     return b;
   }
-  const c = data.cards[card];
   const u: Unit = {
     id: s.nextId++, side, card, x, y, hp: c.hp, maxHp: c.hp, mode: c.startMode, postX: x, postY: y,
     cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0, route,
@@ -97,10 +96,10 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     const card = data.cards[input.card];
     let x = input.x;
     let y = worldY(data, input.side, Math.min(sideY, f.height - f.deploy.backPx));
-    if (input.card === 'turret') { // 방어탑은 칸 중심에만, 같은 편 건물과 겹치지 않게
+    if (card.kind === 'building') { // 방어탑은 칸 중심에만, 같은 편 건물과 겹치지 않게
       const cell = turretCell(data, input.side, input.x, input.y);
       if (!inZone(cell.x, worldY(data, input.side, cell.y))) return deny('zone');
-      if (cellBlocked(s, data, input.side, cell)) return deny('occupied');
+      if (cellBlocked(s, input.side, cell, card.r)) return deny('occupied');
       x = cell.x; y = cell.y;
     }
     if (s.elixir[input.side] < card.cost) return deny('elixir');
@@ -139,12 +138,14 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
     const per = 1 / (data.match.elixir.regenSec * data.match.hz);
     for (const side of SIDES) s.elixir[side] = Math.min(data.match.elixir.max, s.elixir[side] + per);
   }
+  stepSlows(s, data); // 서리 탑: 이번 틱의 모든 이동에 쓴다
   stepScrums(s, data); // 스크럼 이동과 밀어내기
   stepPassTimers(s, data, ev); // 3. 패스 타이머
   stepBalls(s, data, ev); // 4. 공 비행·착지·캐치
   stepDives(s, data, ev); // 착지 직전 다이빙 시작
   stepCarriers(s, data, ev); // 5. 볼 캐리어 이동·득점
   stepUnits(s, data, ev); // 6. 일반 유닛
+  stepShells(s, data, ev); // 떨어지는 박격포탄
   stepBuildings(s, data, ev); // 7. 건물(감쇠 포함)
   removeDead(s, data, ev); // 8. 죽은 것 제거
   // 9. 종료 판정

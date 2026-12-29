@@ -5,7 +5,7 @@ import { qbPos, worldY, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { ballPose } from './ball.ts';
 import { BALL_KEY, LOOK, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
-import { BLD, aimFrame, bodyKey, muzzleOffset, topOffset, weaponKey, weaponOffset } from './bldgs.ts';
+import { BLD, aimFrame, bldKind, bodyKey, muzzleOffset, topOffset, weaponKey, weaponOffset, type BldKind } from './bldgs.ts';
 import { CHAR, charFor, dirFrame, frameIndex, oneShotMs, pickAnim, type OneShot } from './chars.ts';
 import { decay, dropIn, follow, followAngle, pulse, shove, sway } from './anim.ts';
 import { diffIds, facing, resolveTexture, UNIT_SIZE, roleVariant, walkBob } from './look.ts';
@@ -19,6 +19,7 @@ const MIN_MOVE_PX = 0.5; // 수치 아님: 틱당 이 이하 이동은 정지로
 const BOB_AMP = 0.06; // 수치 아님: 걷기 배율 흔들림 크기
 const BOB_MS = 320; // 수치 아님: 걷기 흔들림 주기
 const FLASH_MS = 100; // 수치 아님: 피격 번쩍임 시간
+const COLD_TINT = 0x86d3ff; // 수치 아님: 느려진 선수의 색조
 const BLD_FILL = 1.2; // 수치 아님: 받침 그림 폭 = 시뮬 지름 × 이 값
 const TILE_PX = 64; // 수치 아님: TD 타일 원본 크기
 const QB_SCALE = 1.1 * UNIT_SIZE; // 수치 아님: QB 헬멧 그림 배율
@@ -69,7 +70,7 @@ type Pt = { x: number; y: number };
 
 interface Push { at: number; dx: number; dy: number }
 interface UnitSpr {
-  img: Phaser.GameObjects.Image; carry: Phaser.GameObjects.Image | null; ang: number; flashUntil: number; flashing: boolean; hitAt: number | null;
+  img: Phaser.GameObjects.Image; carry: Phaser.GameObjects.Image | null; ang: number; flashUntil: number; flashing: boolean; /** 서리 탑에 느려져 푸르게 보이는 중 */ cold: boolean; hitAt: number | null;
   born: number; scale: number; rot: number; lunge: Push | null; knock: Push | null; trailAt: number;
   /** 캐릭터 시트로 그리면 그 텍스처 키, 탑다운 그림이면 null */
   char: string | null; shot: OneShot | null; dir: number; flip: boolean; top: number; side: Side;
@@ -80,7 +81,7 @@ interface UnitSpr {
 }
 interface QbSpr { img: Phaser.GameObjects.Image; char: boolean; shot: OneShot | null }
 /** sheet면 base = 쿼터뷰 몸체, head = 16방향 무기. 아니면 탑다운 받침+머리(편 색조). */
-interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean; hitAt: number | null; recoilAt: number | null; /** 화면에 그리는 무기 각 */ aim: number; sheet: boolean; kind: Building['kind'] }
+interface BldSpr { base: Phaser.GameObjects.Image | null; head: Phaser.GameObjects.Image | null; ang: number; side: Side; flashUntil: number; flashing: boolean; hitAt: number | null; recoilAt: number | null; /** 화면에 그리는 무기 각 */ aim: number; sheet: boolean; kind: BldKind }
 interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: number; y1: number }
 
 /** 이번 프레임에 사라진 대상과 공 착지점. Fx가 효과를 낸다. */
@@ -160,7 +161,7 @@ export class SpriteLayer {
         const img = char ? this.image(char, DEPTH.unit) : this.image(playerKey(u.side, roleVariant(kind, u.id)), DEPTH.unit);
         if (!img) continue; // 도형 대체
         if (char) img.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx);
-        e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false, hitAt: null, born: nowMs, scale: 1, rot: 0, lunge: null, knock: null, trailAt: nowMs, char, shot: null, dir: 0, flip: false, top: 0, side: u.side, inHand: false, x: at.x, y: at.y, face: u.side === 0 ? 0 : Math.PI, runUntil: 0, runMs: u.id * 97 }; // 수치 아님: 유닛마다 걸음 위상 어긋내기
+        e = { img, carry: null, ang: u.side === 0 ? 0 : Math.PI, flashUntil: 0, flashing: false, cold: false, hitAt: null, born: nowMs, scale: 1, rot: 0, lunge: null, knock: null, trailAt: nowMs, char, shot: null, dir: 0, flip: false, top: 0, side: u.side, inHand: false, x: at.x, y: at.y, face: u.side === 0 ? 0 : Math.PI, runUntil: 0, runMs: u.id * 97 }; // 수치 아님: 유닛마다 걸음 위상 어긋내기
         this.units.set(u.id, e);
         out.spawned.push({ x: at.x, y: at.y });
       }
@@ -205,8 +206,8 @@ export class SpriteLayer {
         e.img.setPosition(p.x + off.x, p.y + off.y - drop.lift * DROP_PX).setRotation(e.rot).setScale(sc * wide, sc * flat);
       }
       if (kind === 'receiver' && running && nowMs - e.trailAt >= MOTION.TRAIL_MS) { e.trailAt = nowMs; out.trail.push({ x: p.x, y: p.y }); }
-      const fl = nowMs < e.flashUntil;
-      if (fl !== e.flashing) { e.flashing = fl; if (fl) e.img.setTintFill(0xffffff); else e.img.clearTint(); }
+      const fl = nowMs < e.flashUntil, cold = !!u.slow;
+      if (fl !== e.flashing || cold !== e.cold) { e.flashing = fl; e.cold = cold; if (fl) e.img.setTintFill(0xffffff); else if (cold) e.img.setTint(COLD_TINT); else e.img.clearTint(); }
       // 볼 캐리어: carry 그림에는 공이 들어 있다. 다른 동작(다이빙, 공격)이나 탑다운 그림이면 바라보는 방향 앞에 붙인다
       if (u.carrier && !e.inHand) {
         if (!e.carry) e.carry = this.image(LOOK.ball, DEPTH.ball);
@@ -238,18 +239,18 @@ export class SpriteLayer {
       let e = this.blds.get(b.id);
       if (!e) {
         const ang = b.side === 0 ? 0 : Math.PI;
-        const bk = bodyKey(b.kind, b.side), wk = weaponKey(b.kind, b.side);
+        const kind = bldKind(b), bk = bodyKey(kind, b.side), wk = weaponKey(kind, b.side);
         if (!this.missing(bk) && !this.missing(wk)) {
           // 쿼터뷰 몸체(바닥 중심 = 건물 좌표) + 그 위 무기. 팀 색은 그림에 들어 있다.
-          const k = BLD.kinds[b.kind];
+          const k = BLD.kinds[kind];
           const base = this.scene.add.image(0, 0, bk).setOrigin(k.body.anchor.x / k.body.w, k.body.anchor.y / k.body.h).setScale(1 / BLD.res);
           const head = this.scene.add.image(0, 0, wk).setOrigin(k.weapon.anchor.x / k.weapon.framePx, k.weapon.anchor.y / k.weapon.framePx).setScale(1 / BLD.res);
-          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, hitAt: null, recoilAt: null, aim: ang, sheet: true, kind: b.kind };
+          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, hitAt: null, recoilAt: null, aim: ang, sheet: true, kind };
         } else {
           const base = this.image(LOOK.base[b.kind], DEPTH.base);
           const head = this.image(LOOK.head[b.kind][b.side], DEPTH.head);
           head?.setTint(SIDE_TINT[b.side]);
-          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, hitAt: null, recoilAt: null, aim: ang, sheet: false, kind: b.kind };
+          e = { base, head, ang, side: b.side, flashUntil: 0, flashing: false, hitAt: null, recoilAt: null, aim: ang, sheet: false, kind };
         }
         this.blds.set(b.id, e);
       }
@@ -258,7 +259,7 @@ export class SpriteLayer {
       const kick = fade(e.recoilAt, nowMs, MOTION.RECOIL_MS) * RECOIL_PX, x = b.x + shake;
       const kx = -Math.sin(e.ang) * kick, ky = Math.cos(e.ang) * kick; // 겨눈 반대쪽
       if (e.sheet) {
-        const o = weaponOffset(b.kind), d = DEPTH.unit + (b.y / data.field.height) * DEPTH_SPREAD; // 유닛과 같은 y 정렬
+        const o = weaponOffset(e.kind), d = DEPTH.unit + (b.y / data.field.height) * DEPTH_SPREAD; // 유닛과 같은 y 정렬
         e.base?.setPosition(x, b.y).setDepth(d);
         e.head?.setPosition(x + o.x + kx, b.y + o.y + ky).setDepth(d + WEAPON_ABOVE).setFrame(aimFrame(e.aim));
       } else {

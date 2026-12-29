@@ -1,7 +1,7 @@
 // 건물 그림 계산: 무기 방향 프레임(16방향), 얹을 위치, 꼭대기 높이.
 import { describe, expect, it } from 'vitest';
 import { gameData as data } from '@dr/data';
-import { BLD, aimFrame, bodyKey, topOffset, weaponKey, weaponOffset } from '../src/bldgs.ts';
+import { BLD, bldKind, aimFrame, bodyKey, topOffset, weaponKey, weaponOffset } from '../src/bldgs.ts';
 
 const P = Math.PI;
 
@@ -22,7 +22,7 @@ describe('aimFrame', () => {
 
 describe('offsets', () => {
   it('weaponOffset = (mount − anchor)/res, y는 음수', () => {
-    for (const k of ['king', 'tower', 'card'] as const) {
+    for (const k of ['king', 'tower', 'turret', 'mortar', 'frost'] as const) {
       const b = BLD.kinds[k].body;
       expect(weaponOffset(k)).toEqual({ x: (b.mount.x - b.anchor.x) / BLD.res, y: (b.mount.y - b.anchor.y) / BLD.res });
       expect(weaponOffset(k).y).toBeLessThan(0);
@@ -36,6 +36,8 @@ describe('offsets', () => {
   });
   it('텍스처 키', () => {
     expect(bodyKey('king', 1)).toBe('bd_body_king_1');
-    expect(weaponKey('card', 0)).toBe('bd_wpn_card_0');
+    expect(weaponKey('mortar', 0)).toBe('bd_wpn_mortar_0');
+    expect(bldKind({ kind: 'card', card: 'frost' })).toBe('frost');
+    expect(bldKind({ kind: 'tower' })).toBe('tower');
   });
 });

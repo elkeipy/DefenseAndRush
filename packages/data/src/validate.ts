@@ -52,7 +52,7 @@ const schema: Schema = {
   scoring: {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', tackle: 'nonneg', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos', upsetCheckSec: 'pos',
-    hp: { on: 'bool', catchPerYard: 'nonneg', catchKingMult: 'nonneg', runPerYard: 'nonneg', tdKing: 'nonneg', tdTower: 'nonneg' },
+    hp: { on: 'bool', catchPerYard: 'nonneg', runPerYard: 'nonneg', kingMult: 'nonneg', tdKing: 'nonneg', tdTower: 'nonneg' },
   },
   match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos', boosts: 'boostList', boostPass: 'bool' }, limits: { units: 'pos', turrets: 'pos', traps: 'pos' }, deck: { size: 'pos', hand: 'pos', base: 'cardList' } },
   scrum: { men: 'pos', widthPx: 'nonneg', depthPx: 'pos', clearPx: 'nonneg', y: 'pos', stepPx: 'pos', speed: 'pos', cost: 'nonneg', coolSec: 'pos' },

@@ -2,7 +2,7 @@
 // 그림이 없는(로딩 실패) 대상은 예전 도형으로 대신 그린다.
 import Phaser from 'phaser';
 import type { BuildingCard, CardKey, UnitCard } from '@dr/data';
-import { canThrow, cellBlocked, mid, qbPos, rallied, towerToSwap, turretCell, worldY, type Side } from '@dr/sim';
+import { canThrow, cellBlocked, mid, qbPos, rallied, runCharge, towerToSwap, turretCell, worldY, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, straightEnd, type RouteDraw } from './input.ts';
@@ -34,6 +34,7 @@ const QB_PULSE_MS = 150; // 수치 아님: QB 고리 깜빡임 속도
 const MARK_SCALE = 1.8 * UNIT_SIZE; // 수치 아님: 발밑 역할 표식 반지름 = 유닛 반경 × 이 값
 const BAR_W = 16; // 수치 아님: 선수 체력 바 폭
 const MARK_ALPHA = 0.7; // 수치 아님: 표식 채움 투명도
+const HEAT = { full: 600, minR: 14, maxR: 34, colors: [0xff7a1a, 0xffd23f] } as const; // 수치 아님: 불길이 가장 커지는 피해, 반지름, 색(바깥·안)
 const COLORS = {
   me: 0x3b82f6, foe: 0xef4444,
   meBld: 0x2563eb, foeBld: 0xdc2626, meCard: 0x60a5fa, foeCard: 0xf87171,
@@ -67,7 +68,7 @@ export class FieldScene extends Phaser.Scene {
   /** 마지막 포인터 위치(방어탑 칸 미리보기) */
   private hover: { x: number; y: number } | null = null;
   private pool: Phaser.GameObjects.Text[] = [];
-  private readonly labelCache = new Map<Phaser.GameObjects.Text, { text: string; px: number; color: string }>();
+  private readonly labelCache = new Map<Phaser.GameObjects.Text, { text: string; px: number; color: string; line: number }>();
   private used = 0;
   /** 그림을 다 받아 그릴 수 있으면 true. 그 전에는 경기장 바탕만 보인다. */
   private ready = false;
@@ -290,6 +291,16 @@ export class FieldScene extends Phaser.Scene {
     this.label('파워', gx + GAUGE_W / 2, gy - 10, 11);
   }
 
+  /** 공을 들고 적진에서 달린 만큼 커지는 불길과, 쓰러질 때 타워에 줄 피해 */
+  private drawHeat(p: { x: number; y: number }, top: number, heat: number): void {
+    const f = Math.min(1, heat / HEAT.full), now = this.time.now;
+    HEAT.colors.forEach((color, i) => {
+      const r = (HEAT.minR + (HEAT.maxR - HEAT.minR) * f) * (1 - i * 0.3) * (1 + 0.08 * Math.sin(now / 70 + i * 2)); // 수치 아님: 안쪽 겹일수록 작게, 일렁임
+      this.under.fillStyle(color, 0.45 + 0.15 * i).fillCircle(p.x, p.y, r); // 수치 아님: 겹마다 진하기
+    });
+    this.label(`🔥${Math.round(heat)}`, p.x, top - 13, Math.round(14 + 6 * f), '#ffd23f', 4); // 수치 아님: 체력 막대 위, 클수록 큰 글자, 먹선
+  }
+
   private dashed(pts: { x: number; y: number }[], width: number, color: number, alpha: number): void {
     const g = this.g;
     g.lineStyle(width, color, alpha);
@@ -461,7 +472,7 @@ export class FieldScene extends Phaser.Scene {
     ug.lineStyle(3, 0x120d0b, 1).strokeRoundedRect(...rect(x));
   }
 
-  private label(text: string, x: number, y: number, px: number, color = '#fff'): void {
+  private label(text: string, x: number, y: number, px: number, color = '#fff', line = 0): void {
     let t = this.pool[this.used];
     if (!t) {
       t = this.add.text(0, 0, '', { fontFamily: 'sans-serif', resolution: this.res }).setOrigin(0.5).setDepth(DEPTH.text);
@@ -474,7 +485,8 @@ export class FieldScene extends Phaser.Scene {
     if (!c || c.text !== text) t.setText(text);
     if (!c || c.px !== px) t.setFontSize(px);
     if (!c || c.color !== color) t.setColor(color);
-    this.labelCache.set(t, { text, px, color });
+    if ((c?.line ?? 0) !== line) t.setStroke('#120d0b', line).setFontStyle(line > 0 ? 'bold' : '');
+    this.labelCache.set(t, { text, px, color, line });
   }
 
   private bar(x: number, y: number, w: number, p: number): void {
@@ -566,7 +578,10 @@ export class FieldScene extends Phaser.Scene {
       }
       if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, drawn ? (card.r + 2) * UNIT_SIZE : card.r + 2);
       if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, drawn ? (card.r + 6) * UNIT_SIZE : card.r + 6);
-      this.bar(p.x, (this.sprites.topY(u.id) ?? p.y - card.r) - 5, BAR_W, u.hp / u.maxHp); // 캐릭터면 머리 위
+      const top = (this.sprites.topY(u.id) ?? p.y - card.r) - 5; // 캐릭터면 머리 위
+      this.bar(p.x, top, BAR_W, u.hp / u.maxHp);
+      const heat = runCharge(data, u);
+      if (heat > 0) this.drawHeat(p, top, heat);
     }
 
     // 공: 낙하 원(위), 그림자(아래), 흰 꼬리, 공 그림 또는 타원 대체

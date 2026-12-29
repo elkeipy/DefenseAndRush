@@ -1,6 +1,6 @@
 import type { GameData } from '@dr/data';
 import { dist } from './geom.ts';
-import type { Building, MatchState, ScoreSource, Side, SimEvent } from './types.ts';
+import type { Building, MatchState, ScoreSource, Side, SimEvent, Unit } from './types.ts';
 
 export function finalMult(s: MatchState, data: GameData): number {
   const from = s.durationTicks - Math.round(data.scoring.finalSec * data.match.hz);
@@ -46,13 +46,17 @@ export function blast(s: MatchState, data: GameData, side: Side, at: { x: number
   return pts;
 }
 
-/** HP 규칙: at에서 가장 가까운 상대 본진 건물(킹·옆 타워)이 피해를 입는다. */
+/** HP 규칙: at에서 가장 가까운 상대 옆 타워가 피해를 입는다. 옆 타워가 다 부서졌으면 킹 타워가 kingMult만큼 입는다.
+ * 킹까지 함께 고르면 가운데로 깊이 들어갈수록 피해가 줄어드는 자리가 생긴다. */
 export function blastNearest(s: MatchState, data: GameData, side: Side, at: { x: number; y: number }, base: number, source: 'pass' | 'run', events: SimEvent[]): number {
   let best: Building | null = null;
-  for (const b of s.buildings) if (b.side !== side && b.kind !== 'card' && b.hp > 0 && (!best || dist(at, b) < dist(at, best))) best = b;
-  const mult = best?.kind === 'king' && source === 'pass' ? data.scoring.hp.catchKingMult : 1;
+  for (const b of s.buildings) if (b.side !== side && b.kind !== 'card' && b.hp > 0 && (!best || (b.kind !== best.kind ? b.kind === 'tower' : dist(at, b) < dist(at, best)))) best = b;
+  const mult = best?.kind === 'king' ? data.scoring.hp.kingMult : 1;
   return best ? blast(s, data, side, at, best, base * mult, source, events) : 0;
 }
+
+/** HP 규칙: 공을 든 선수가 적진에서 나아가며 쌓은 피해. 쓰러질 때 던진다. */
+export const runCharge = (data: GameData, u: Unit): number => (u.carrier && data.scoring.hp.on ? u.runYd * data.scoring.hp.runPerYard : 0);
 
 /** HP 규칙에서 앞선 편: 옆 타워를 더 많이 부순 쪽, 같으면 상대 HP를 더 많이 깎은 쪽. */
 export function hpLeader(s: MatchState): Side | null {

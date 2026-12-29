@@ -5,7 +5,7 @@ import type { Building, Input, MatchState, SimEvent } from '../src/types.ts';
 
 /** 이전 점수제(scoring.hp.on = false). 규칙은 코드에 남아 있고, 이동·패스·전투 테스트가 그 값으로 잰다.
  * 실제 게임의 타워 HP 승부는 hp-rule.test.ts, 엘릭서 배율은 elixir-boost.test.ts가 본다. */
-export const POINTS_RULE = { scoring: { hp: { on: false }, finalMult: 2 }, match: { elixir: { boosts: [], boostPass: false } } };
+export const POINTS_RULE = { scoring: { hp: { on: false }, finalMult: 2, longPassYards: 40 }, match: { elixir: { boosts: [], boostPass: false } } };
 
 /** 스크럼 없는 필드: 이동·패스·전투 규칙만 따로 본다. 스크럼은 scrum.test.ts가 본다. */
 export const gameData = applyOverride(real, { ...POINTS_RULE, scrum: { widthPx: 0 } });

@@ -97,7 +97,7 @@ describe('catch', () => {
 
 describe('blast', () => {
   const king = { id: 50, side: 1, kind: 'king', x: 220, y: 52, r: 24, hp: 2000, maxHp: 2400 };
-  const blast = (source: 'pass' | 'td', toId = 50): SimEvent => ({ type: 'blast', side: 0, toId, x: 100, y: 300, dmg: 199.6, source });
+  const blast = (source: 'pass' | 'run' | 'td', toId = 50): SimEvent => ({ type: 'blast', side: 0, toId, x: 100, y: 300, dmg: 199.6, source });
   const run = (evs: SimEvent[], buildings: unknown[], before: unknown[] = buildings, finish = true) => {
     const scene = fakeScene(finish), sprites = new SpriteLayer(scene as never), heard: string[] = [], fx = new Fx(scene as never, sprites, n => { heard.push(n); });
     sprites.sync(ctl([mk(1)], before), 0);
@@ -150,13 +150,19 @@ describe('tackle', () => {
     // 실제 순서: 시뮬 틱이 유닛을 지우고 사건을 낸 뒤, 다음 프레임 sync가 그림을 지운다
     const c2 = ctl([]);
     const before = scene.images.length;
-    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 3, by: 1, pts: 0 }, c2);
+    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 0, by: 1, pts: 0 }, c2);
     fx.onSync(sprites.sync(c2, MOTION.DROP_MS + 16));
     expect(scene.texts.map(t => t.s)).toContain('TACKLE');
     const ball = scene.images.slice(before).find(i => i.texture === undefined || (i as unknown as { texture: { key: string } }).texture.key === 'ball');
     expect(ball).toBeTruthy();
     expect(ball!.calls.some(c => c[0] === 'destroy')).toBe(true);
     expect(fx.count).toBe(0);
+  });
+  it('a carrier that ran into enemy ground throws a LAST SHOT instead of dropping the ball', () => {
+    const { scene, fx } = setup([mk(1)]), before = scene.images.length;
+    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 90, by: 1, pts: 0 }, ctl([]));
+    expect(scene.texts.map(t => t.s)).toEqual(['LAST SHOT!']);
+    expect(scene.images.length).toBe(before);
   });
 });
 

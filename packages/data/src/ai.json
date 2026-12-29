@@ -10,7 +10,7 @@
     "deployXMarginPx": 40, "attackDeployY": [380, 420], "defenseDeployY": [420, 570],
     "throwDelaySec": [1, 9], "retryDelaySec": 1, "angleErrRad": 0.04, "distErrFrac": 0.11, "leadFrac": 0.8,
     "laneSamples": 1, "lanePx": 90, "skipFull": false, "swapHpFrac": 0.4, "openTargetPx": 0, "passReserveSec": 0,
-    "routeEndY": 0, "minThrowYd": 0, "lastCallSec": 0, "predictMove": false,
+    "routeEndY": 0, "minThrowYd": 1, "lastCallSec": 3, "predictMove": false,
     "routeAvoid": 0, "interceptChance": 0, "interceptReactSec": 0,
     "pushEverySec": [20, 40], "pushElixir": 8, "pushFollow": ["guard", "receiver"], "pushLagSec": 1, "scrumChance": 0.3, "scrumSeePx": 120, "scrumElixir": 8,
     "helpChance": 0.3, "helpDumpElixir": 9, "rallyMin": 3

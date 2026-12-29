@@ -95,7 +95,7 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     if (!intercepted) { // 인터셉트는 야드·점수 없음(0으로 보고)
       yards = Math.max(0, (ball.qbY - u.y) * forward(ball.side) * -1) / data.field.pxPerYard;
       const hp = data.scoring.hp, long = yards >= data.scoring.longPassYards ? data.scoring.longPassMult : 1;
-      pts = hp.on ? blastNearest(s, data, ball.side, u, yards * hp.catchPerYard * long, 'pass', events)
+      pts = hp.on ? blastNearest(s, data, ball.side, u, u.runStartYd * hp.catchPerYard, 'pass', events) // 가운데선을 넘은 만큼만
         : addScore(s, data, ball.side, yards * data.scoring.passPtsPerYard * long, 'pass', events);
     }
     events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce, dive, roll });
@@ -132,10 +132,8 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
     advance(k, data, u.side, u, left);
     // 야드마다 그 시점의 배율로 소수 점수를 누적하고, 반올림한 누적값과 이미 준 점수의 차이만 준다.
     const yd = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd));
-    if (yd > u.runYd && data.scoring.hp.on) {
-      u.runPts += blastNearest(s, data, u.side, u, (yd - u.runYd) * data.scoring.hp.runPerYard, 'run', events);
-      u.runYd = yd;
-    } else if (yd > u.runYd) {
+    if (yd > u.runYd && data.scoring.hp.on) u.runYd = yd; // 쌓아 두었다가 쓰러질 때 던진다(combat.ts removeDead)
+    else if (yd > u.runYd) {
       u.runRaw += (yd - u.runYd) * data.scoring.runPtsPerYard * finalMult(s, data);
       u.runYd = yd;
       const owed = Math.round(u.runRaw) - u.runPts;

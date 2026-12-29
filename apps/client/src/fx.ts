@@ -1,5 +1,5 @@
 // 짧은 효과: 포탄(포구 불꽃·포물선·착탄 충격파), 파편·피해 숫자, 캐치 폭발(순간 확대), 사망 잔상·연기, 착지·배치·발밑 먼지, 포탑 회전,
-// 사건 글자(CATCH/DIVING/INT/TACKLE), 타워 폭발(패스는 불덩이가 날아가 터지고, 터치다운은 세 곳이 차례로), 득점자 교체 아웃, 터치다운(색종이 비·불꽃놀이·득점자 확대·느린 화면. 큰 글자는 touchdown.ts), 화면 흔들림.
+// 사건 글자(CATCH/DIVING/INT/TACKLE), 타워 폭발(패스와 쓰러지며 던진 공은 불덩이가 날아가 터지고, 터치다운은 세 곳이 차례로), 득점자 교체 아웃, 터치다운(색종이 비·불꽃놀이·득점자 확대·느린 화면. 큰 글자는 touchdown.ts), 화면 흔들림.
 // 효과 오브젝트는 Tween이 끝나면 파괴한다. clear()는 남은 효과를 모두 파괴한다(다시 하기).
 import type Phaser from 'phaser';
 import type { SimEvent } from '@dr/sim';
@@ -75,6 +75,7 @@ const TEXT_COLOR = ['#fde047', '#fca5a5'] as const; // 수치 아님: 사건 글
 
 const RALLY_COLOR = 0xfde047; // 수치 아님: 작전 지시 고리 색
 const BLAST = { catchR: 46, flyMs: 220, arc: 34, r: 44, sparks: 12, dmgPx: 24, holdMs: 500, tdGapMs: 140 } as const; // 수치 아님: 캐치 폭발 반지름, 불덩이가 타워까지 나는 시간·높이, 타워 폭발 반지름·파편, 피해 숫자 크기·머무는 시간, 터치다운 폭발 사이 간격
+const LAST_SHOT = 1.8; // 수치 아님: 쓰러지며 던진 공은 이만큼 천천히 날아 눈에 띈다
 const SUB_MS = 800; // 수치 아님: 득점자가 교체되어 나가는 연출 시간
 const FADE = { value: 0, ease: 'Cubic.easeIn' }; // 밝게 유지되다가 끝에서 꺼진다
 
@@ -134,7 +135,7 @@ export class Fx {
       if (ev.dive) this.dust(p, 8, 26); // 수치 아님: 바닥에 미끄러지는 먼지
       const W = c.data.field.width, half = (word.length + 1) * (mine ? CATCH_PX : TEXT_PX) * 0.36; // 수치 아님: 글자 폭 어림. 화면 밖으로 잘리지 않게
       this.pop({ x: Math.min(W - half, Math.max(half, p.x)), y: p.y }, word, ev.catcherSide, mine ? CATCH_PX : TEXT_PX, ev.dive ? POP_HOLD.dive : POP_HOLD.catch);
-      if (!ev.intercepted && ev.yards >= c.data.scoring.longPassYards) this.banner({ x: c.data.field.width / 2, y: c.data.field.height / 2 }, 'LONG PASS!', ev.catcherSide);
+      if (!ev.intercepted && ev.pts > 0 && ev.yards >= c.data.scoring.longPassYards) this.banner({ x: c.data.field.width / 2, y: c.data.field.height / 2 }, 'LONG PASS!', ev.catcherSide);
       if (mine && !c.state.over) {
         this.shake(SHAKE.catch);
         const cam = this.scene.cameras.main; // 순간 확대했다가 부드럽게 돌아온다
@@ -150,6 +151,7 @@ export class Fx {
     else if (ev.type === 'tackled') {
       const p = this.unitPos(c, ev.unitId);
       if (!p) return;
+      if (ev.runPts > 0 && c.data.scoring.hp.on) { this.text(p, 'LAST SHOT!', ev.side); return; } // 공은 불덩이가 되어 타워로 날아간다(onBlast)
       this.ballPop(p, ev.side);
       this.text(p, 'TACKLE', ev.by ?? ev.side); // 쓰러뜨린 편의 색
     } else if (ev.type === 'touchdown') {
@@ -203,7 +205,7 @@ export class Fx {
     this.scene.cameras.main.resetFX(); // 다시 하기 직전에 시작된 흔들림(왕 타워 파괴)도 멈춘다
   }
 
-  /** 타워 폭발. 패스: 받은 자리가 터지고 불덩이가 타워로 날아가 터진다. 터치다운: 세 곳이 차례로 터진다. */
+  /** 타워 폭발. 패스: 받은 자리가 터지고 불덩이가 타워로 날아가 터진다. 전진: 쓰러지며 던진 공이 불덩이로 날아간다. 터치다운: 세 곳이 차례로 터진다. */
   private onBlast(ev: Extract<SimEvent, { type: 'blast' }>, c: MatchController): void {
     const b = c.state.buildings.find(v => v.id === ev.toId), foot: Pt | undefined = b ?? this.sprites.lastPos(ev.toId);
     if (!foot) return;
@@ -225,21 +227,26 @@ export class Fx {
       return;
     }
     const from = { x: ev.x, y: ev.y - CHEST_PX };
-    this.fireball(from, BLAST.catchR * (ev.side === 0 ? 1 : 0.7), BOOM_MS, UNDER_UNIT); // 선수를 가리지 않게 뒤에. 수치 아님: 상대 것은 작게
-    this.ring(from, FIRE[0], BLAST.catchR * 1.8, 5, RING_MS * 1.6); // 수치 아님: 폭발 고리
-    this.play('boom');
+    if (ev.source === 'run') { // 쓰러지며 마지막 힘으로 던진다: 선수가 터지지 않고 공만 불덩이로 날아간다
+      this.ring(from, FIRE[1], BLAST.catchR * 0.7, 4, RING_MS); // 수치 아님: 던지는 순간의 작은 고리
+      this.play('throwBall');
+    } else {
+      this.fireball(from, BLAST.catchR * (ev.side === 0 ? 1 : 0.7), BOOM_MS, UNDER_UNIT); // 선수를 가리지 않게 뒤에. 수치 아님: 상대 것은 작게
+      this.ring(from, FIRE[0], BLAST.catchR * 1.8, 5, RING_MS * 1.6); // 수치 아님: 폭발 고리
+      this.play('boom');
+    }
     const land = (): void => { boom(); if (!over) this.shake(SHAKE.blast); };
     if (!b) { land(); return; } // 이 한 방에 부서졌으면 무너지는 순간에 맞춰 바로 터진다
-    this.comet(from, to, land);
+    this.comet(from, to, land, ev.source === 'run' ? LAST_SHOT : 1);
   }
 
   /** 불덩이가 꼬리를 끌며 from에서 to로 날아간다. */
-  private comet(from: Pt, to: Pt, land: () => void): void {
+  private comet(from: Pt, to: Pt, land: () => void, slow = 1): void {
     if (this.full()) { land(); return; }
     const o = this.track(this.scene.add.circle(from.x, from.y, 10, FIRE[1]).setStrokeStyle(4, FIRE[0], 1).setDepth(DEPTH.fx)); // 수치 아님: 불덩이 크기
     let next = 0;
     this.scene.tweens.add({
-      targets: o, scale: 1.4, duration: BLAST.flyMs, ease: 'Linear', // 수치 아님: 다가갈수록 커진다
+      targets: o, scale: 1.4, duration: BLAST.flyMs * slow, ease: 'Linear', // 수치 아님: 다가갈수록 커진다
       onUpdate: (tw: Phaser.Tweens.Tween) => {
         const f = tw.progress, at = { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f - ballHeight(f, BLAST.arc) };
         o.setPosition(at.x, at.y);

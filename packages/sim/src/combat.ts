@@ -1,6 +1,6 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { dist, ticksOf } from './geom.ts';
-import { addScore, noteDamage } from './scoring.ts';
+import { addScore, blastNearest, noteDamage, runCharge } from './scoring.ts';
 import { blockFor, inside, pushOut, walk, type Block } from './scrum.ts';
 import { runStep } from './steer.ts';
 import { escortSpot } from './support.ts';
@@ -161,8 +161,11 @@ export function stepShells(s: MatchState, data: GameData, events: SimEvent[]): v
 }
 
 export function removeDead(s: MatchState, data: GameData, events: SimEvent[]): void {
+  const last = s.tick + 1 >= s.durationTicks;
   for (const u of s.units) {
-    if (u.hp > 0 || !u.carrier) continue;
+    if (!u.carrier) continue;
+    if (u.hp <= 0 || last) u.runPts += blastNearest(s, data, u.side, u, runCharge(data, u), 'run', events); // 쓰러지며, 또는 끝나는 순간 공을 던진다
+    if (u.hp > 0) continue;
     const by = u.killedBy ?? null;
     const pts = by !== null && data.scoring.tackle > 0 && !data.scoring.hp.on ? addScore(s, data, by, data.scoring.tackle, 'tackle', events) : 0;
     events.push({ type: 'tackled', side: u.side, unitId: u.id, runPts: u.runPts, by, pts });

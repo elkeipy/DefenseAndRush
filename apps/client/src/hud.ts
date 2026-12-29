@@ -414,7 +414,7 @@ function menuHtml(data: GameData): string {
   <button data-level="hard" class="hard">${LEVEL_NAME.hard}</button>
   <button data-level="expert" class="expert">${LEVEL_NAME.expert}</button>
   </div>
-  <p class="tip">패스를 받으면 가까운 타워가, 터치다운하면 셋 다 터집니다</p>
+  <p class="tip">적진에서 받고 달린 만큼 타워가, 터치다운하면 셋 다 깎입니다</p>
   <p class="tip">매우 어려움: 수비를 피해 달리고 내 패스를 가로챕니다</p>
   <p class="tip">◀ ▶ 로 스크럼을 밀어 상대가 지나올 틈을 바꾸세요</p>
   <div class="load"><i></i><span></span></div>

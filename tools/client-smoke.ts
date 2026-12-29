@@ -810,6 +810,25 @@ async function towerBlasts(): Promise<void> {
   const hit = await hud();
   check('a catch costs only the nearest tower HP, shown as whole numbers', Number(hit.foe[0]) < towers.hp && /^\d+$/.test(hit.foe[0]!) && hit.foe[1] === full[1] && hit.foe[2] === full[2] && hit.lead, JSON.stringify(hit));
 
+  // 내 진영에서 받으면 피해가 없고, 달린 만큼은 쌓였다가 쓰러질 때 타워로 날아간다
+  await play(1500, p);
+  const before = (await hud()).foe.join();
+  await scene(110, 420, true);
+  await waitFor(() => p.evaluate(() => (globalThis as unknown as W).__dr.state.units.some(u => u.carrier)), 3000, 20, p);
+  await play(300, p);
+  check('a catch in my own half costs the towers nothing', (await hud()).foe.join() === before, before);
+  await scene(110, 200, false);
+  await p.waitForFunction(() => (globalThis as unknown as W).__dr.state.units.some(u => (u.runYd as number) > 20));
+  await play(80, p);
+  await p.screenshot({ path: join(out, '23-run-heat.png') });
+  check('running alone costs nothing yet', (await hud()).foe.join() === before, before);
+  await p.evaluate(() => { const u = (globalThis as unknown as W).__dr.state.units.find(v => v.carrier)!; u.hp = 0; u.killedBy = 1; });
+  await waitFor(async () => (await hud()).foe.join() !== before, 3000, 10, p);
+  await play(150, p);
+  await p.screenshot({ path: join(out, '23-last-shot.png') });
+  const shot = (await hud()).foe.map(Number), old = before.split(',').map(Number);
+  check('a fallen carrier throws its yards at the nearest tower', old[0]! - shot[0]! >= 20 * gameData.scoring.hp.runPerYard && shot[1] === old[1] && shot[2] === old[2], JSON.stringify({ old, shot }));
+
   await play(1500, p);
   await p.evaluate(() => { const s = (globalThis as unknown as W).__dr.state; s.buildings.find(b => b.side === 1 && b.kind === 'tower' && b.x < 220)!.hp = 20; });
   await scene(110, 330, true);
@@ -831,7 +850,7 @@ async function towerBlasts(): Promise<void> {
   check('a touchdown costs all three HP and the scorer is gone at once', left === 0 && was.map((v, i) => v - now[i]).join() === [tdTower, tdKing, tdTower].join(), JSON.stringify({ left, was, now }));
   await play(3500, p);
   // 끝 화면(휴대폰)
-  await p.evaluate(() => { const s = (globalThis as unknown as W).__dr.state; s.buildings.find(b => b.side === 1 && b.kind === 'king')!.hp = 20; });
+  await p.evaluate(() => { const s = (globalThis as unknown as W).__dr.state; s.buildings = s.buildings.filter(b => b.side === 0 || b.kind !== 'tower'); s.buildings.find(b => b.side === 1 && b.kind === 'king')!.hp = 20; }); // 킹은 옆 타워가 없을 때 맞는다
   await scene(220, 100, true);
   await waitFor(() => p.evaluate(() => !document.getElementById('end')!.hidden), 4000, 50, p);
   await play(600, p);

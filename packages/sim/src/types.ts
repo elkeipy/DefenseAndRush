@@ -84,9 +84,9 @@ export type SimEvent =
   | { type: 'passFailed'; side: Side; why: 'stopped' | 'out' }
   | { type: 'score'; side: Side; pts: number; source: ScoreSource }
   | { type: 'touchdown'; side: Side; unitId: number }
-  /** HP 규칙: 공을 받거나 들고 간 자리(x, y)에서 터져 상대 본진 건물 toId가 dmg를 잃었다 */
+  /** HP 규칙: 공을 받은 자리(pass), 공을 들고 쓰러진 자리(run), 엔드존(td)인 (x, y)에서 터져 상대 본진 건물 toId가 dmg를 잃었다 */
   | { type: 'blast'; side: Side; toId: number; x: number; y: number; dmg: number; source: 'pass' | 'run' | 'td' }
-  | { type: 'tackled'; side: Side; unitId: number; runPts: number; /** 쓰러뜨린 편과 그 편이 받은 점수 */ by: Side | null; pts: number }
+  | { type: 'tackled'; side: Side; unitId: number; /** 전진으로 준 점수나 피해 */ runPts: number; /** 쓰러뜨린 편과 그 편이 받은 점수 */ by: Side | null; pts: number }
   | { type: 'hit'; side: Side; fromId: number; toId: number; dmg: number; /** 떨어진 포탄에 맞음(날아오는 그림은 따로 그렸다) */ splash?: true }
   /** 박격포가 (x1, y1)로 쐈다 / 포탄이 떨어졌다 */
   | { type: 'lobbed'; side: Side; fromId: number; x1: number; y1: number }

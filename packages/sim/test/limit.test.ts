@@ -14,8 +14,8 @@ const fillUnits = (s: ReturnType<typeof fresh>, side: Side = 0) => {
 };
 
 describe('deploy limits', () => {
-  test('limits come from data: 5 units, 2 turrets', () => {
-    expect(data.match.limits).toEqual({ units: 5, turrets: 2 });
+  test('limits come from data: 5 units, 2 turrets, 1 trap', () => {
+    expect(data.match.limits).toEqual({ units: 5, turrets: 2, traps: 1 });
   });
   test('a sixth unit of any role is denied and costs nothing', () => {
     for (const card of ['guard', 'receiver', 'lineman'] as const) {

@@ -73,6 +73,7 @@ const TEXT_LINE = [5, 8] as const; // 수치 아님: 글자 먹선 굵기 [작�
 const POW = { points: 14, inner: 0.62, layers: [[66, INK], [60, 0xe3262e], [44, 0xffc220]], inMs: 180, holdMs: 680, outMs: 200 } as const; // 수치 아님: 캐치 별 폭발 [바깥 반지름, 색](먹선·빨강·노랑)과 시간
 const TEXT_COLOR = ['#fde047', '#fca5a5'] as const; // 수치 아님: 사건 글자 색 [나, 상대]
 
+const RALLY_COLOR = 0xfde047; // 수치 아님: 작전 지시 고리 색
 const FADE = { value: 0, ease: 'Cubic.easeIn' }; // 밝게 유지되다가 끝에서 꺼진다
 
 type Pt = { x: number; y: number };
@@ -108,6 +109,13 @@ export class Fx {
       this.ring(ev, SPARK_COLOR, ev.r, 4, RING_MS * 1.4);
       this.dust(ev, 9, ev.r * 0.8);
       this.play('blast');
+    }
+    else if (ev.type === 'rallied') {
+      this.ring(ev, RALLY_COLOR, ev.r, 5, RING_MS * 1.6); // 수치 아님: 닿은 범위까지 퍼지는 고리
+      this.text(ev, 'GO! GO!', ev.side);
+    } else if (ev.type === 'netted') {
+      this.dust(ev, 7, 24); // 수치 아님: 그물이 솟으며 이는 먼지
+      this.text(ev, 'TRAPPED!', ev.side);
     }
     else if (ev.type === 'thrown') this.sprites.throwAnim(ev.side, this.scene.time.now);
     else if (ev.type === 'caught') {

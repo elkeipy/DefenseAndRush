@@ -5,7 +5,7 @@ import { UNIT_SIZE, variantFor } from './look.ts';
 
 export type CharAnim = 'idle' | 'run' | 'attack' | 'die' | 'catch' | 'dive' | 'carry' | 'throw' | 'cheer' | 'roll';
 /** 카드 키와 같은 이름 + 쿼터백 + 스크럼 */
-export type CharRole = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'bulwark' | 'qb' | 'scrum';
+export type CharRole = 'guard' | 'rhino' | 'cheetah' | 'receiver' | 'hawk' | 'acro' | 'lineman' | 'bulldozer' | 'bulwark' | 'blocker' | 'qb' | 'scrum';
 interface AnimSpan { start: number; frames: number; fps: number; loop: boolean }
 
 const anims = manifest.anims as Record<CharAnim, AnimSpan>;

@@ -29,7 +29,7 @@ let win = 0, comeback = 0, comebackOf = 0;
 res.forEach((t, i) => { win += t.wins[i % 2] + t.draws / 2; comeback += t.comeback; comebackOf += t.comebackOf; });
 console.log(`${data.cards[card].name}(${card}) · ${data.meta.balanceVersion} · AI ${level} · ${each * res.length}판, seed ${seed}`);
 console.log(`이 카드가 든 덱의 승률(한 장만 다른 덱 상대): ${pct(win, each * res.length)}, 역전 ${pct(comeback, comebackOf)}`);
-if (data.cards[card].kind === 'building') process.exit(0); // 아래는 선수만 잰다
+if (data.cards[card].kind !== 'unit') process.exit(0); // 아래는 선수만 잰다
 for (const foe of ['guard', 'receiver', 'lineman'] as const) {
   const d = duel(data, card as UnitKey, foe, 60, seed);
   console.log(`일대일 대 ${data.cards[foe].name}: ${d.wins}승 ${d.losses}패${d.unfinished ? ` (안 끝남 ${d.unfinished})` : ''}, ${d.sec.toFixed(1)}초, 이긴 쪽 체력 ${p(d.hpLeft)}`);

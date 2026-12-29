@@ -122,7 +122,7 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
   for (const u of s.units) {
     if (!u.carrier || u.hp <= 0) continue;
     const c = unitCard(data, u);
-    const step = u.roll ? c.rollPx / ticksOf(data, c.rollSec) : unitSpeed(c, u) * c.carrySpeedMult / data.match.hz;
+    const step = u.held ? 0 : u.roll ? c.rollPx / ticksOf(data, c.rollSec) : unitSpeed(c, u) * c.carrySpeedMult / data.match.hz;
     if (u.roll && --u.roll <= 0) delete u.roll;
     const k = blockFor(s, data, u.side);
     const left = followRoute(u, step, k); // 공을 들어도 남은 경로를 먼저 따라가고(운반 속도), 남은 거리는 직진한다
@@ -180,7 +180,7 @@ export function stepDives(s: MatchState, data: GameData, events: SimEvent[]): vo
     for (const side of SIDES) {
       const team = s.units.filter(u => u.side === side && u.hp > 0 && !u.carrier && !u.dive);
       const list = team.map(u => ({ u, over: dist(predictPos(s, data, u, ticks), land) - pp.fallPx - unitCard(data, u).catchPx })); // 착지 때 잡는 범위를 벗어날 거리
-      const near = list.filter(e => e.over <= unitCard(data, e.u).divePx), always = near.filter(e => unitCard(data, e.u).alwaysDive);
+      const near = list.filter(e => !e.u.held && e.over <= unitCard(data, e.u).divePx), always = near.filter(e => unitCard(data, e.u).alwaysDive);
       const divers = always.length > 0 ? always : list.some(e => e.over <= 0) ? [] : near.sort((a, b) => a.over - b.over).slice(0, 1);
       for (const { u } of divers) leapAt(data, u, land, ticks, events);
     }

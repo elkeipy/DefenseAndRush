@@ -1,7 +1,7 @@
 import type { GameData } from './types.ts';
 
 // 값 종류: pos = 0보다 큼, unit = 0~1, nonneg = 0 이상, num = 유한한 수, str = 비어 있지 않은 문자열, bool = 참/거짓
-type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'family' | 'buildingKind';
+type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'family' | 'buildingKind' | 'spellKind' | 'trapKind';
 interface Schema { [key: string]: Leaf | Schema | { each: Schema } }
 
 const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'pos' } as const;
@@ -9,8 +9,10 @@ const unitCard: Schema = {
   name: 'str', icon: 'str', cost: 'pos', kind: 'unitKind', family: 'family', hp: 'pos', speed: 'pos', defSpeed: 'nonneg', dmg: 'pos', rateSec: 'pos',
   rangePx: 'pos', aggroPx: 'nonneg', carrierFirst: 'bool', leashPx: 'pos', carrySpeedMult: 'unit', startMode: 'unitMode', r: 'pos',
   catchPx: 'pos', catchRank: 'pos', divePx: 'nonneg', buildingDmgMult: 'pos', mirrorDmgMult: 'pos', defDecayPerSec: 'nonneg', routeMaxPts: 'nonneg', steerDegPerSec: 'nonneg', steerMaxDeg: 'nonneg',
-  alwaysDive: 'bool', rollPx: 'nonneg', rollSec: 'nonneg', tauntPx: 'nonneg',
+  alwaysDive: 'bool', rollPx: 'nonneg', rollSec: 'nonneg', tauntPx: 'nonneg', escortPx: 'nonneg', escortAheadPx: 'nonneg',
 };
+const spellCard: Schema = { name: 'str', icon: 'str', kind: 'spellKind', cost: 'pos', radiusPx: 'pos', hasteFrac: 'pos', durSec: 'pos' };
+const trapCard: Schema = { name: 'str', icon: 'str', kind: 'trapKind', cost: 'pos', radiusPx: 'pos', holdSec: 'pos', armSec: 'nonneg', lifeSec: 'pos' };
 const buildingCard: Schema = {
   name: 'str', icon: 'str', kind: 'buildingKind', cost: 'pos', hp: 'pos', rangePx: 'pos', dmg: 'nonneg',
   rateSec: 'pos', decayPerSec: 'pos', r: 'pos', slowFrac: 'unit', minRangePx: 'nonneg', splashPx: 'nonneg', flightSec: 'nonneg',
@@ -27,7 +29,7 @@ const aiLevel: Schema = {
   routeEndY: 'nonneg', minThrowYd: 'nonneg', lastCallSec: 'nonneg', predictMove: 'bool',
   routeAvoid: 'nonneg', interceptChance: 'unit', interceptReactSec: 'nonneg',
   pushEverySec: 'range', pushElixir: 'nonneg', pushFollow: 'cardList', pushLagSec: 'nonneg',
-  scrumChance: 'unit', scrumSeePx: 'nonneg', scrumElixir: 'nonneg',
+  scrumChance: 'unit', scrumSeePx: 'nonneg', scrumElixir: 'nonneg', helpChance: 'unit', helpDumpElixir: 'nonneg', rallyMin: 'pos',
 };
 
 const schema: Schema = {
@@ -40,7 +42,7 @@ const schema: Schema = {
     king: { ...xy, ...building },
     towers: { positions: 'posList', ...building },
   },
-  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, rhino: unitCard, cheetah: unitCard, bulldozer: unitCard, hawk: unitCard, acro: unitCard, bulwark: unitCard, turret: buildingCard, mortar: buildingCard, frost: buildingCard },
+  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, rhino: unitCard, cheetah: unitCard, bulldozer: unitCard, hawk: unitCard, acro: unitCard, bulwark: unitCard, blocker: unitCard, turret: buildingCard, mortar: buildingCard, frost: buildingCard, rally: spellCard, net: trapCard },
   pass: {
     chargeSec: 'pos', windowSec: 'pos', rechargeSec: 'pos', cost: 'pos', gaugeSec: 'pos', pingPong: 'bool',
     minThrowPx: 'pos', maxThrowPx: 'pos', flightBaseSec: 'pos', flightPxPerSec: 'pos', fallPx: 'pos', arcPx: 'pos',
@@ -51,7 +53,7 @@ const schema: Schema = {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', tackle: 'nonneg', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
   },
-  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos' }, deck: { size: 'pos', hand: 'pos', base: 'cardList' } },
+  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos', traps: 'pos' }, deck: { size: 'pos', hand: 'pos', base: 'cardList' } },
   scrum: { men: 'pos', widthPx: 'nonneg', depthPx: 'pos', clearPx: 'nonneg', y: 'pos', stepPx: 'pos', speed: 'pos', cost: 'nonneg', coolSec: 'pos' },
   ai: { normal: aiLevel, hard: aiLevel, expert: aiLevel },
 };
@@ -74,6 +76,8 @@ function checkLeaf(kind: Leaf, v: unknown, path: string, root: Record<string, un
     case 'unitKind': if (v !== 'unit') errs.push(`${path}: 'unit'이어야 함`); break;
     case 'family': if (v !== 'guard' && v !== 'receiver' && v !== 'lineman') errs.push(`${path}: 'guard', 'receiver', 'lineman' 중 하나여야 함`); break;
     case 'buildingKind': if (v !== 'building') errs.push(`${path}: 'building'이어야 함`); break;
+    case 'spellKind': if (v !== 'spell') errs.push(`${path}: 'spell'이어야 함`); break;
+    case 'trapKind': if (v !== 'trap') errs.push(`${path}: 'trap'이어야 함`); break;
     case 'range':
       if (!Array.isArray(v) || v.length !== 2) errs.push(`${path}: [a, b] 두 수여야 함`);
       else if (!isNum(v[0]) || !isNum(v[1])) errs.push(`${path}: 유한한 숫자여야 함`);

@@ -18,6 +18,8 @@ export const SOUNDS = { // 수치 아님: 크기·간격·음높이는 표시(�
   hit: snd(['impactPunch_medium_000', 'impactPunch_medium_001', 'impactPunch_medium_003'], 0.45, 70),
   hitBuilding: snd(['impactMining_002', 'impactMining_004'], 0.35, 90),
   deploy: snd(['impactSoft_heavy_000', 'impactSoft_heavy_003'], 0.45, 60),
+  rally: snd(['confirmation_001'], 0.5, 200, 1.35),
+  net: snd(['cloth1'], 0.9, 150, 0.8),
   down: snd(['impactPunch_heavy_000'], 0.4, 100, 0.85),
   bldDown: snd(['explosionCrunch_001'], 0.7, 100),
   kingDown: snd(['explosionCrunch_004'], 0.9, 100),
@@ -47,7 +49,9 @@ export const SHOT_SOUND: Record<Building['kind'], SoundName> = { tower: 'shotTow
 /** 시뮬 사건이 바로 내는 소리(발사·착탄·파괴처럼 그림과 맞춰야 하는 소리는 Fx가 낸다). */
 export function eventSounds(ev: SimEvent): SoundName[] {
   switch (ev.type) {
-    case 'deployed': return ['deploy'];
+    case 'deployed': return ev.card === 'rally' || (ev.card === 'net' && ev.side === 1) ? [] : ['deploy']; // 상대가 숨긴 그물은 소리로도 알 수 없다
+    case 'rallied': return ['rally'];
+    case 'netted': return ['net'];
     case 'scrumMoved': return ev.side === 0 ? ['tap'] : [];
     case 'switched': return ev.side === 0 ? ['tap'] : [];
     case 'denied': return ev.input.side === 0 ? ['denied'] : [];

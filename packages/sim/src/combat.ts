@@ -3,6 +3,7 @@ import { dist, ticksOf } from './geom.ts';
 import { addScore } from './scoring.ts';
 import { blockFor, inside, walk, type Block } from './scrum.ts';
 import { runStep } from './steer.ts';
+import { escortSpot } from './support.ts';
 import type { Building, MatchState, Side, SimEvent, Unit } from './types.ts';
 
 type Target = Unit | Building;
@@ -30,8 +31,9 @@ function nearest<T extends Target>(from: { x: number; y: number }, list: T[], ok
   return best;
 }
 
-/** 지금 달리는 속도(px/초): 모드에 따른 속도에서 서리 탑이 늦춘 만큼을 뺀다. */
-export const unitSpeed = (c: UnitCard, u: Unit): number => (u.mode === 'def' && c.defSpeed > 0 ? c.defSpeed : c.speed) * (1 - (u.slow ?? 0));
+/** 지금 달리는 속도(px/초): 모드에 따른 속도에서 서리 탑이 늦춘 만큼을 빼고 작전 지시가 올린 만큼을 더한다. 그물에 묶였으면 0. */
+export const unitSpeed = (c: UnitCard, u: Unit): number => (u.mode === 'def' && c.defSpeed > 0 ? c.defSpeed : c.speed) 
+  * (u.held ? 0 : (1 - (u.slow ?? 0)) * (1 + (u.haste?.frac ?? 0)));
 
 /** 선수마다 지금 느려진 비율을 정한다: 자기를 사거리에 넣은 상대 탑 중 가장 센 것 하나. */
 export function stepSlows(s: MatchState, data: GameData): void {
@@ -57,8 +59,10 @@ export function followRoute(u: Unit, step: number, k: Block | null): number {
 function goal(s: MatchState, data: GameData, u: Unit, c: UnitCard, from: { x: number; y: number }): { to: { x: number; y: number }; reach: number; target: Target | null } | null {
   const enemies = s.units.filter(e => e.side !== u.side), post = { x: u.postX, y: u.postY };
   const seen = (e: Unit): boolean => c.aggroPx > 0 && dist(from, e) <= c.aggroPx && (u.mode === 'atk' || dist(post, e) <= c.leashPx);
-  // 철벽: 버티고 선 상대가 부르는 거리 안이면 알아채는 거리와 상관없이 그 선수부터 상대한다. 선수를 무시하는 카드는 끌리지 않는다
-  const lure = c.aggroPx > 0 ? nearest(from, enemies, e => { const t = (data.cards[e.card] as UnitCard).tauntPx; return t > 0 && e.mode === 'def' && dist(from, e) <= t && (u.mode === 'atk' || dist(post, e) <= c.leashPx); }) : null;
+  const spot = escortSpot(s, data, u);
+  if (spot) return { to: spot, reach: 0, target: null }; // 블로커: 싸우러 벗어나지 않고 지키는 선수 앞을 달린다
+  // 철벽(버티고 선 동안)과 블로커(호위하는 동안): 그 상대가 부르는 거리 안이면 알아채는 거리와 상관없이 그 선수부터 상대한다. 선수를 무시하는 카드는 끌리지 않는다
+  const lure = c.aggroPx > 0 ? nearest(from, enemies, e => { const t = (data.cards[e.card] as UnitCard).tauntPx; return t > 0 && (e.mode === 'def' || e.escort !== undefined) && dist(from, e) <= t && (u.mode === 'atk' || dist(post, e) <= c.leashPx); }) : null;
   const near = lure ?? (c.carrierFirst ? nearest(from, enemies, e => e.carrier && seen(e)) : null) ?? nearest(from, enemies, seen);
   if (!near && u.mode === 'def') return dist(from, post) > data.field.postSlackPx ? { to: post, reach: 0, target: null } : null;
   const target = near ?? nearest<Target>(from, s.buildings.filter(b => b.side !== u.side), () => true);
@@ -106,12 +110,16 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     }
     const g = goal(s, data, u, c, u);
     if (!g) continue;
-    const { target, reach } = g;
-    if (!target) { walk(k, u, g.to, step); continue; }
+    const { reach } = g, near = (t: Target): boolean => dist(u, t) <= c.rangePx + (isBuilding(t) ? t.r : 0) + REACH_EPS;
+    let target = g.target;
+    if (!target) {
+      walk(k, u, g.to, step);
+      if (u.escort === undefined) continue;
+      target = nearest<Target>(u, s.units.filter(e => e.side !== u.side), near) ?? nearest<Target>(u, s.buildings.filter(b => b.side !== u.side), near); // 달리면서 부딪친 상대를 때린다
+      if (!target) continue;
+    } else if (dist(u, target) > reach + REACH_EPS) walk(k, u, target, step, reach);
     const mult = isBuilding(target) ? c.buildingDmgMult : (data.cards[target.card] as UnitCard).family === c.family ? c.mirrorDmgMult : 1;
-    const d = dist(u, target);
-    if (d > reach + REACH_EPS) walk(k, u, target, step, reach);
-    if (u.cdTicks <= 0 && dist(u, target) <= reach + REACH_EPS) { // 다가간 틱에 바로 때린다: 미루면 달아나는 상대는 다시 벗어나 영영 맞지 않는다
+    if (u.cdTicks <= 0 && near(target)) { // 다가간 틱에 바로 때린다: 미루면 달아나는 상대는 다시 벗어나 영영 맞지 않는다
       hit(s, data, u, target, c.dmg * mult, events);
       u.cdTicks = ticksOf(data, c.rateSec);
     }

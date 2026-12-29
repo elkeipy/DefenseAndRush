@@ -1,4 +1,4 @@
-import type { BuildingKey, CardKey, Deck } from '@dr/data';
+import type { BuildingKey, CardKey, Deck, TrapKey } from '@dr/data';
 import type { RngHolder } from './rng.ts';
 
 export type Side = 0 | 1;
@@ -25,6 +25,12 @@ export interface Unit {
   roll?: number;
   /** 상대 서리 탑 때문에 지금 느려진 비율. 느려지지 않았으면 없다 */
   slow?: number;
+  /** 작전 지시로 빨라진 동안: 남은 틱과 비율 */
+  haste?: { left: number; frac: number };
+  /** 그물에 묶인 남은 틱. 이동·구르기·다이빙을 못 하고, 닿는 상대를 때리거나 공을 받을 수는 있다 */
+  held?: number;
+  /** 지금 앞장서 호위하는 우리 선수의 번호 */
+  escort?: number;
 }
 export interface Building {
   id: number; side: Side; kind: 'king' | 'tower' | 'card'; /** 카드로 세운 건물(kind가 card)이면 그 카드 */ card?: BuildingKey; x: number; y: number; hp: number; maxHp: number;
@@ -37,6 +43,8 @@ export interface Ball {
 }
 /** 날아가는 박격포탄: 정해진 자리(x1, y1)에 T틱 뒤 떨어진다. 쏜 탑이 부서져도 떨어진다 */
 export interface Shell { id: number; side: Side; fromId: number; card: BuildingKey; x0: number; y0: number; x1: number; y1: number; t: number; T: number }
+/** 바닥에 숨긴 함정. armTicks가 0이 되면 작동한다. 화면은 상대 것을 그리지 않고, AI도 상대 것을 보지 않는다 */
+export interface Trap { id: number; side: Side; card: TrapKey; x: number; y: number; armTicks: number; lifeTicks: number }
 export interface PassState { chargeTicks: number; needTicks: number; windowTicks: number | null }
 export interface ScoreEntry { tick: number; side: Side; pts: number; source: ScoreSource }
 
@@ -47,7 +55,7 @@ export interface Scrum { x: number; toX: number; cdTicks: number }
 
 export interface MatchState extends RngHolder {
   tick: number; durationTicks: number; elixir: [number, number]; score: [number, number];
-  units: Unit[]; buildings: Building[]; balls: Ball[]; shells: Shell[]; pass: [PassState, PassState];
+  units: Unit[]; buildings: Building[]; balls: Ball[]; shells: Shell[]; traps: Trap[]; pass: [PassState, PassState];
   scrums: [Scrum, Scrum];
   scoreLog: ScoreEntry[];
   over: { winner: Side | null; reason: 'time' | 'king' } | null;
@@ -57,10 +65,13 @@ export interface MatchState extends RngHolder {
   hands: [Hand, Hand];
 }
 
-export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit' | 'hand' | 'scrum-wait' | 'scrum-edge';
+export type DenyReason = 'over' | 'zone' | 'elixir' | 'not-owner' | 'not-defender' | 'no-unit' | 'no-window' | 'ball-in-flight' | 'occupied' | 'limit' | 'hand' | 'scrum-wait' | 'scrum-edge' | 'no-target';
 export type SimEvent =
   | { type: 'denied'; input: Input; reason: DenyReason }
-  | { type: 'deployed'; side: Side; card: CardKey; id: number }
+  | { type: 'deployed'; side: Side; card: CardKey; /** 생긴 것의 번호. 쓰고 사라지는 카드면 0 */ id: number }
+  /** 작전 지시를 썼다 / 상대(unitId)가 side의 그물을 밟았다 */
+  | { type: 'rallied'; side: Side; x: number; y: number; r: number; unitIds: number[] }
+  | { type: 'netted'; side: Side; unitId: number; x: number; y: number }
   | { type: 'scrumMoved'; side: Side; dir: -1 | 1 }
   | { type: 'switched'; side: Side; unitId: number }
   | { type: 'passWindowOpen' | 'passWindowMissed'; side: Side }

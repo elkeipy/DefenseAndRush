@@ -1,7 +1,11 @@
-export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'bulwark' | BuildingKey;
+export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'bulwark' | 'blocker' | BuildingKey | SpellKey | TrapKey;
 /** 내 진영 칸에 세우는 카드 */
 export type BuildingKey = 'turret' | 'mortar' | 'frost';
-export type UnitKey = Exclude<CardKey, BuildingKey>;
+/** 쓰는 순간 효과가 나고 사라지는 카드 */
+export type SpellKey = 'rally';
+/** 내 진영 바닥에 숨겨 두는 카드 */
+export type TrapKey = 'net';
+export type UnitKey = Exclude<CardKey, BuildingKey | SpellKey | TrapKey>;
 /** 선수 계열 */
 export type Family = 'guard' | 'receiver' | 'lineman';
 /** 경기에 가져가는 카드(match.json의 deck.size장, 서로 다름) */
@@ -54,6 +58,10 @@ export interface UnitCard {
   rollSec: number;
   /** 수비 모드일 때 이 거리 안의 상대 선수가 다른 선수나 건물보다 이 선수를 먼저 노린다 (0 = 없음). 건물만 노리는 선수와 경로·공을 따라 달리는 선수는 끌리지 않는다 */
   tauntPx: number;
+  /** 이 거리 안의 우리 선수(공을 든 선수, 없으면 리시버 계열) 앞에서 함께 달린다. 호위하는 동안에는 공격 모드여도 tauntPx가 듣는다 (0 = 호위하지 않음) */
+  escortPx: number;
+  /** 호위할 때 그 선수보다 이만큼 앞에 선다 */
+  escortAheadPx: number;
 }
 export interface BuildingCard {
   name: string; icon: string; kind: 'building'; cost: number; hp: number; rangePx: number;
@@ -69,7 +77,11 @@ export interface BuildingCard {
   /** 포탄이 떨어지기까지의 시간. 쏜 순간 상대가 있던 자리에 떨어진다 (splashPx가 0이면 쓰지 않는다) */
   flightSec: number;
 }
-export type Card = UnitCard | BuildingCard;
+/** 필드 어디에나 쓰는 카드: radiusPx 안의 우리 선수가 durSec 동안 hasteFrac만큼 빨라진다. 다시 쓰면 시간만 새로 잰다(겹치지 않음) */
+export interface SpellCard { name: string; icon: string; kind: 'spell'; cost: number; radiusPx: number; hasteFrac: number; durSec: number }
+/** 내 진영에 숨겨 두는 카드: 놓고 armSec 뒤부터 lifeSec 동안, radiusPx 안을 처음 밟은 상대를 holdSec 동안 묶고 사라진다 */
+export interface TrapCard { name: string; icon: string; kind: 'trap'; cost: number; radiusPx: number; holdSec: number; armSec: number; lifeSec: number }
+export type Card = UnitCard | BuildingCard | SpellCard | TrapCard;
 
 export interface PassData {
   chargeSec: number; windowSec: number; rechargeSec: number; cost: number; gaugeSec: number; pingPong: boolean;
@@ -90,8 +102,8 @@ export interface Scoring {
 export interface MatchData {
   durationSec: number; hz: number;
   elixir: { start: number; regenSec: number; max: number };
-  /** 한 편이 동시에 둘 수 있는 수: 선수 합계, 방어탑 */
-  limits: { units: number; turrets: number };
+  /** 한 편이 동시에 둘 수 있는 수: 선수 합계, 탑, 함정. 탑과 함정은 넘게 놓으면 가장 오래된 것이 바뀐다 */
+  limits: { units: number; turrets: number; traps: number };
   /** 덱 장수와 손에 드는 장수. 낸 카드는 맨 뒤로 가고 다음 카드가 그 자리에 들어온다 */
   deck: { size: number; hand: number; /** 처음 하는 사람의 덱. 모자란 자리를 채울 때도 이 순서를 쓴다 */ base: CardKey[] };
 }
@@ -156,11 +168,17 @@ export interface AiData {
   scrumSeePx: number;
   /** 엘릭서가 이만큼은 있어야 민다. 공을 든 상대를 막을 때는 보지 않는다 */
   scrumElixir: number;
+  /** 작전 지시, 그물, 블로커를 쓸 만한 때에 생각할 때마다 실제로 쓸 확률 */
+  helpChance: number;
+  /** 엘릭서가 이만큼 차면 이 카드들을 덜 맞는 때라도 써서 손패를 돌린다 */
+  helpDumpElixir: number;
+  /** 공을 든 선수가 없을 때, 우리 공격 선수가 이만큼 모이면 작전 지시를 쓴다 */
+  rallyMin: number;
 }
 export type AiLevel = 'normal' | 'hard' | 'expert';
 
 export interface GameData {
   meta: Meta; field: Field;
-  cards: Record<UnitKey, UnitCard> & Record<BuildingKey, BuildingCard>;
+  cards: Record<UnitKey, UnitCard> & Record<BuildingKey, BuildingCard> & Record<SpellKey, SpellCard> & Record<TrapKey, TrapCard>;
   pass: PassData; scoring: Scoring; match: MatchData; scrum: ScrumData; ai: Record<AiLevel, AiData>;
 }

@@ -103,6 +103,9 @@
     "bulwark": [
       "bulwark"
     ],
+    "blocker": [
+      "blocker"
+    ],
     "qb": [
       "qb"
     ],
@@ -154,6 +157,10 @@
     "bulwark": [
       "chars/bulwark_0.webp",
       "chars/bulwark_1.webp"
+    ],
+    "blocker": [
+      "chars/blocker_0.webp",
+      "chars/blocker_1.webp"
     ]
   },
   "atlas": {
@@ -167,7 +174,8 @@
     "bulldozer": "chars/bulldozer.json",
     "qb": "chars/qb.json",
     "scrum": "chars/scrum.json",
-    "bulwark": "chars/bulwark.json"
+    "bulwark": "chars/bulwark.json",
+    "blocker": "chars/blocker.json"
   },
   "portraits": {
     "guard": "chars/portrait_guard.png",
@@ -179,6 +187,7 @@
     "lineman": "chars/portrait_lineman.png",
     "bulldozer": "chars/portrait_bulldozer.png",
     "qb": "chars/portrait_qb.png",
-    "bulwark": "chars/portrait_bulwark.png"
+    "bulwark": "chars/portrait_bulwark.png",
+    "blocker": "chars/portrait_blocker.png"
   }
 }

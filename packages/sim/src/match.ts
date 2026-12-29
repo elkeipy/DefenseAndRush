@@ -1,12 +1,13 @@
-import type { BuildingKey, CardKey, Deck, GameData } from '@dr/data';
-import { clamp, ticksOf, worldY } from './geom.ts';
+import type { BuildingKey, CardKey, Deck, GameData, SpellKey, TrapKey } from '@dr/data';
+import { clamp, inField, ticksOf, worldY } from './geom.ts';
 import { canThrow, stepBalls, stepDives, stepCarriers, stepPassTimers, throwBall } from './pass.ts';
 import { removeDead, stepBuildings, stepShells, stepSlows, stepUnits } from './combat.ts';
 import { cellBlocked, turretCell } from './grid.ts';
 import { baseDeck, cycle, dealHand } from './deck.ts';
-import { deployFull, towerToSwap } from './limit.ts';
+import { deployFull, towerToSwap, trapToSwap } from './limit.ts';
 import { checkEnd } from './scoring.ts';
 import { moveScrum, newScrum, scrumBlock, stepScrums } from './scrum.ts';
+import { castRally, layTrap, rallied, stepSupport } from './support.ts';
 import { startDir } from './steer.ts';
 import type { Building, Input, MatchState, DenyReason, Side, SimEvent, Unit } from './types.ts';
 
@@ -22,7 +23,7 @@ export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck,
     durationTicks,
     elixir: [data.match.elixir.start, data.match.elixir.start],
     score: [0, 0],
-    units: [], buildings: [], balls: [], shells: [],
+    units: [], buildings: [], balls: [], shells: [], traps: [],
     pass: [0, 1].map(() => ({ chargeTicks: 0, needTicks: ticksOf(data, data.pass.chargeSec), windowTicks: null })) as MatchState['pass'],
     scrums: [newScrum(data), newScrum(data)],
     scoreLog: [],
@@ -61,7 +62,7 @@ export function cleanRoute(data: GameData, card: CardKey, path: unknown): { x: n
   return out;
 }
 
-/** 비용 없이 만든다. 배치와 테스트에서 쓴다. x,y는 절대 좌표. pressed = 누른 자리(자기 엔드라인에서 앞으로 당겨 놓였을 때도 곧장 달리는 방향은 누른 자리에서 잰다). */
+/** 비용 없이 만든다(선수와 탑). 배치와 테스트에서 쓴다. x,y는 절대 좌표. pressed = 누른 자리(자기 엔드라인에서 앞으로 당겨 놓였을 때도 곧장 달리는 방향은 누른 자리에서 잰다). */
 export function spawnUnit(
   s: MatchState, data: GameData, side: Side, card: CardKey, x: number, y: number, route: { x: number; y: number }[] = [], pressed: { x: number; y: number } = { x, y },
 ): Unit | Building {
@@ -74,6 +75,7 @@ export function spawnUnit(
     s.buildings.push(b);
     return b;
   }
+  if (c.kind !== 'unit') throw new Error(`세울 수 없는 카드: ${card}`);
   const u: Unit = {
     id: s.nextId++, side, card, x, y, hp: c.hp, maxHp: c.hp, mode: c.startMode, postX: x, postY: y,
     cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0, route,
@@ -91,9 +93,20 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     if (!s.hands[input.side].slots.includes(input.card)) return deny('hand');
     const sideY = worldY(data, input.side, input.y); // 사이드 0 기준으로 환산
     const inZone = (x: number, sy: number): boolean => x >= 0 && x <= f.width && sy >= f.height / 2 + f.deploy.midMarginPx && sy <= f.height;
+    const card = data.cards[input.card];
+    if (card.kind === 'spell') { // 필드 어디에나 쓴다. 받을 선수가 없으면 헛되이 쓰지 않게 거절한다
+      if (!inField(data, input.x, input.y)) return deny('zone');
+      if (rallied(s, card, input.side, input).length === 0) return deny('no-target');
+      if (s.elixir[input.side] < card.cost) return deny('elixir');
+      s.elixir[input.side] -= card.cost;
+      cycle(s.hands[input.side], input.card);
+      ev.push({ type: 'deployed', side: input.side, card: input.card, id: 0 });
+      castRally(s, data, input.side, input.card as SpellKey, input, ev);
+      return;
+    }
     if (!inZone(input.x, sideY)) return deny('zone');
     if (deployFull(s, data, input.side, input.card)) return deny('limit');
-    const card = data.cards[input.card], gone = towerToSwap(s, data, input.side, input.card);
+    const gone = towerToSwap(s, data, input.side, input.card);
     let x = input.x;
     let y = worldY(data, input.side, Math.min(sideY, f.height - f.deploy.backPx));
     if (card.kind === 'building') { // 방어탑은 칸 중심에만, 같은 편 건물과 겹치지 않게
@@ -109,6 +122,12 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
       ev.push({ type: 'destroyed', side: gone.side, kind: gone.kind, by: null });
     }
     cycle(s.hands[input.side], input.card);
+    if (card.kind === 'trap') {
+      const old = trapToSwap(s, data, input.side, input.card);
+      s.traps = s.traps.filter(t => t !== old);
+      ev.push({ type: 'deployed', side: input.side, card: input.card, id: layTrap(s, data, input.side, input.card as TrapKey, { x, y }).id });
+      return;
+    }
     const made = spawnUnit(s, data, input.side, input.card, x, y, cleanRoute(data, input.card, input.path), input);
     ev.push({ type: 'deployed', side: input.side, card: input.card, id: made.id });
   } else if (input.type === 'switch') {
@@ -143,6 +162,7 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
     for (const side of SIDES) s.elixir[side] = Math.min(data.match.elixir.max, s.elixir[side] + per);
   }
   stepSlows(s, data); // 서리 탑: 이번 틱의 모든 이동에 쓴다
+  stepSupport(s, data, ev); // 작전 지시·그물의 시간과 블로커의 호위 상대
   stepScrums(s, data); // 스크럼 이동과 밀어내기
   stepPassTimers(s, data, ev); // 3. 패스 타이머
   stepBalls(s, data, ev); // 4. 공 비행·착지·캐치

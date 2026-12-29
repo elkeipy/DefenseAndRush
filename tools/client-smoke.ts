@@ -21,7 +21,7 @@ if (dist) {
   const client = join(import.meta.dirname, '..', 'apps', 'client');
   execFileSync(process.execPath, [join(import.meta.dirname, '..', 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--mode', 'development', '--outDir', dist, '--emptyOutDir', '--logLevel', 'warn'], { cwd: client, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'development' } });
 }
-const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
+const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', ogg: 'audio/ogg' };
 
 const FIELD_W = 440; // 논리 필드 크기 (Phaser Scale.FIT)
 const FIELD_H = 720;
@@ -110,19 +110,19 @@ const waitElixir = (n: number) => waitFor(async () => (await st()).elixir >= n, 
 
 /** 메뉴에서 뺄 카드와 그 자리에 넣을 카드 */
 const OUT: CardKey = 'receiver', IN: CardKey = 'rhino', wantDeck = [...baseDeck(gameData).filter(k => k !== OUT), IN].sort().join();
-const isTower = (k: string) => gameData.cards[k as CardKey].kind === 'building';
+const isPlayer = (k: string) => gameData.cards[k as CardKey].kind === 'unit';
 /** 내 손패를 이 넷으로 바꾼다(남은 덱 카드는 뒤에). 손패 순서와 상관없는 장면에서 쓴다. */
 const setHand = async (slots: CardKey[], p = page): Promise<void> => {
   await p.evaluate(want => { const s = (globalThis as unknown as DeckWin).__dr.state, h = s.hands[0]; const rest = [...h.slots, ...h.next].filter(k => !want.includes(k)); s.hands[0] = { slots: want, next: rest }; }, slots as string[]);
   await play(60, p); // 버튼이 바뀔 때까지
 };
 type DeckWin = { __dr: Dr & { decks: string[][]; state: { decks: string[][]; hands: { slots: string[]; next: string[] }[] } }; __game: { textures: { getTextureKeys(): string[] } } };
-const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d.filter(k => !isTower(k)), 'qb', 'scrum'].map(c => `ch_${c}_${side}`)).sort().join();
+const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d.filter(isPlayer), 'qb', 'scrum'].map(c => `ch_${c}_${side}`)).sort().join();
 const PINNED = deckWith(gameData, ['guard', 'receiver', 'lineman', 'turret']);
 const plain = new URL(url).origin + new URL(url).pathname;
 
-// 13~21은 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
-const side = [defenseCards, slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide];
+// 13~22는 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
+const side = [supportCards, defenseCards, slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide];
 const others = Promise.all([0, 1, 2].map(async () => { for (let f = side.shift(); f; f = side.shift()) await f(); })).then(() => null, (e: Error) => e);
 
 await page.goto(url, { timeout: HANG_MS });
@@ -510,6 +510,8 @@ async function phoneDeck(): Promise<void> {
   check('the menu fits a 390×760 phone', !!menuBox && menuBox.y >= 0 && menuBox.y + menuBox.height + 8 <= 760 && menuBox.x >= 0 && menuBox.x + menuBox.width <= 390, JSON.stringify(menuBox));
   const outside = await phone.evaluate(() => { const c = document.querySelector('#end .card')!.getBoundingClientRect(); return [...document.querySelectorAll('#end .card button')].filter(b => { const r = b.getBoundingClientRect(); return r.left < c.left + 6 || r.right > c.right - 6 || r.bottom > c.bottom - 6; }).map(b => b.textContent); });
   check('every menu button stays inside the menu', outside.length === 0, outside.join());
+  const pics = await phone.waitForFunction(n => { const l = [...document.querySelectorAll<HTMLImageElement>('#end button[data-pick] img')]; return l.length === n && l.every(i => i.complete && i.naturalWidth > 0); }, allCards(gameData).length, { timeout: 5000 }).then(() => true, () => false);
+  check('every card in the menu shows its picture', pics);
   await phone.click(`button[data-pick=${IN}]`); // 자리가 없으면 들어가지 않는다
   const fullMsg = await phone.textContent('#end .about');
   await phone.click(`button[data-pick=${OUT}]`);
@@ -552,6 +554,64 @@ async function matchPage(deck: string) {
   await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: LOAD_MS });
   await p.evaluate(() => { const s = (globalThis as unknown as { __dr: Dr }).__dr.state; s.elixir[0] = 10; s.elixir[1] = 0; });
   return p;
+}
+
+// 22. 작전 지시는 뗀 자리의 우리 선수를 빠르게 하고(필드 밖에서 떼면 취소), 그물은 상대를 묶고, 블로커는 리시버를 앞선다. 상대가 숨긴 그물은 그리지 않는다
+async function supportCards(): Promise<void> {
+  const p = await matchPage('rally,net,blocker,receiver');
+  type U = { id: number; side: number; card: string; x: number; y: number; hp: number; maxHp: number; mode: string; haste?: object; held?: number; escort?: number; route: object[] };
+  type W = { __dr: { state: { units: U[]; traps: { side: number; x: number; y: number }[]; buildings: { rangePx: number }[]; elixir: number[]; nextId: number } }; __web: number[] };
+  const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
+  const at = (x: number, y: number): [number, number] => [box.x + x * k, box.y + y * k];
+  const units = () => p.evaluate(() => (globalThis as unknown as W).__dr.state.units.map(u => ({ ...u })));
+  await p.evaluate(() => {
+    const w = globalThis as unknown as W, s = w.__dr.state;
+    s.elixir = [10, 0];
+    for (const b of s.buildings) b.rangePx = 0;
+    const base = { hp: 5000, maxHp: 5000, mode: 'atk', postX: 0, postY: 0, cdTicks: 0, carrier: false, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0 };
+    s.units = [{ ...base, id: s.nextId++, side: 0, card: 'receiver', x: 100, y: 560, route: [{ x: 100, y: 120 }] }, { ...base, id: s.nextId++, side: 1, card: 'lineman', x: 330, y: 400, route: [{ x: 330, y: 640 }] }] as unknown as U[];
+    s.traps = [{ id: s.nextId++, side: 1, card: 'net', x: 250, y: 150, armTicks: 0, lifeTicks: 9000 }] as unknown as W['__dr']['state']['traps'];
+    // 그물 그림이 그려진 자리
+    const sc = (globalThis as unknown as { __game: { scene: { scenes: { web(g: object, x: number, y: number, ...r: number[]): void }[] } } }).__game.scene.scenes[0], web = sc.web.bind(sc);
+    w.__web = [];
+    sc.web = (g, x, y, ...r) => { w.__web.push(Math.round(x)); web(g, x, y, ...r); };
+  });
+  await setHand(['rally', 'net', 'blocker', 'receiver'], p);
+  await p.keyboard.press('3');
+  await p.mouse.click(...at(100, 590));
+  await play(200, p);
+  await setHand(['rally', 'net', 'blocker', 'receiver'], p);
+  await p.keyboard.press('2');
+  await p.mouse.click(...at(330, 480));
+  await play(200, p);
+  await p.evaluate(() => { (globalThis as unknown as W).__dr.state.elixir[0] = 10; });
+  await setHand(['rally', 'net', 'blocker', 'receiver'], p);
+  await p.keyboard.press('1');
+  const run = (await units()).find(u => u.card === 'receiver')!;
+  await p.mouse.move(...at(run.x, run.y));
+  await p.mouse.down();
+  await play(60, p);
+  await p.screenshot({ path: join(out, '22a-rally-aim.png') });
+  await p.mouse.move(box.x - 20, box.y + 100);
+  await p.mouse.up();
+  await play(100, p);
+  const cancelled = (await units()).every(u => !u.haste);
+  const now = (await units()).find(u => u.card === 'receiver')!;
+  await p.mouse.move(...at(now.x, now.y - 10));
+  await p.mouse.down();
+  await p.mouse.up();
+  await waitFor(async () => (await units()).some(u => u.haste), 2000, 20, p);
+  const us = await units(), blocker = us.find(u => u.card === 'blocker');
+  await play(150, p);
+  await p.screenshot({ path: join(out, '22b-rally.png') });
+  const traps = await p.evaluate(() => { const w = globalThis as unknown as W; return { traps: w.__dr.state.traps.map(t => t.side), drawn: [...new Set(w.__web)] }; });
+  await waitFor(async () => (await units()).some(u => u.side === 1 && u.held), 8000, 20, p);
+  const held = (await units()).find(u => u.side === 1);
+  await play(200, p);
+  await p.screenshot({ path: join(out, '22c-net.png') });
+  const res = { cancelled, hasted: us.filter(u => u.haste).map(u => u.card).sort(), escort: blocker?.escort === run.id, held: !!held?.held, ...traps };
+  check('rally, net and blocker work on the field; a hidden enemy net is not drawn', res.cancelled && res.hasted.includes('receiver') && res.escort && res.held && res.traps.includes(1) && res.drawn.includes(330) && !res.drawn.includes(250), JSON.stringify(res));
+  await p.close();
 }
 
 // 21. 서리 탑은 상대를 느리게(푸르게) 하고, 박격포는 표시한 자리에 포탄을 떨어뜨려 여럿을 때리고, 철벽은 상대를 부른다

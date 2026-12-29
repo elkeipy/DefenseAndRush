@@ -46,6 +46,14 @@ const HEADGEAR: Record<NonNullable<Look['extra']>, (g: THREE.Group, r: number) =
   horns(g, r) {
     for (const s of [-1, 1]) { const h = at(cone(0.06, 0.2, BONE), [s * r * 0.98, r * 0.62, 0.02]); h.rotation.z = -s * 0.95; g.add(h); }
   },
+  arrow(g, r) { // 정수리에서 이마로 뻗은 흰 화살표 둘. 위에서 내려다보면 가는 방향이 보인다
+    for (const turn of [0.75, 0.05]) for (const s of [-1, 1]) {
+      const v = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.05, 0.05, 3, 0.015), mat('#f8fafc'));
+      const k = new THREE.Group();
+      v.position.set(s * 0.055, 0, r * 1.03); v.rotation.z = -s * 0.7;
+      k.rotation.x = -turn; k.add(v); g.add(k);
+    }
+  },
   shields(g, r) { // 이마의 금 볏
     const c = at(new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.13, 0.05, 3, 0.02), mat(GOLD, { shiny: true })), [0, r * 0.82, r * 0.72]);
     c.rotation.x = -0.55;

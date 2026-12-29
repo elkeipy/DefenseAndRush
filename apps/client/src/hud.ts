@@ -1,6 +1,6 @@
 // DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
 import type { AiLevel, CardKey, Deck, GameData } from '@dr/data';
-import { allCards, deployCount, deployFull, deployLimit, isDeck, randomDeck, scrumBlock, towerToSwap, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
+import { allCards, deployCount, deployFull, deployLimit, isDeck, randomDeck, scrumBlock, towerToSwap, trapToSwap, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { ScoreGain, passMeter } from './meter.ts';
@@ -28,6 +28,7 @@ export const DENY_TEXT: Record<DenyReason, string> = {
   occupied: '이미 건물이 있습니다',
   limit: '더 배치할 수 없습니다',
   hand: '지금 손에 없는 카드입니다',
+  'no-target': '그 자리에 우리 선수가 없습니다',
   'scrum-wait': '스크럼이 아직 준비되지 않았습니다',
   'scrum-edge': '스크럼을 그쪽으로 더 밀 수 없습니다',
 };
@@ -45,8 +46,10 @@ const PASS_KEY = '5';
 const SCRUM_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 const TOAST_MS = 2200;
 const MARK_PX = 14; // 수치 아님: 카드 버튼 역할 표식 크기
+/** 선수도 탑도 아닌 카드의 그림(직접 그린 SVG) */
+const DRAWN = { rally: 'cards/rally.svg', net: 'cards/net.svg' };
 /** 카드 버튼 그림: 유닛은 캐릭터 초상화(파랑, 정면). */
-const cardIcon = (k: CardKey): { src: string } => ({ src: 'assets/' + ({ ...CHAR.portraits, ...BLD.portraits })[k] }); // 탑: 쿼터뷰 몸체+무기 초상화
+const cardIcon = (k: CardKey): { src: string } => ({ src: 'assets/' + ({ ...CHAR.portraits, ...BLD.portraits, ...DRAWN })[k] }); // 탑: 쿼터뷰 몸체+무기 초상화
 
 /** 아이콘 칸: 그림을 넣고, 불러오지 못하면 이모지로 되돌린다. */
 function iconSpan(icon: { src: string } | string, emoji: string): HTMLSpanElement {
@@ -337,9 +340,9 @@ export class Hud {
       b.disabled = poor || full || !!s.over;
       b.classList.toggle('poor', poor || full);
       b.classList.toggle('full', full);
-      const swap = towerToSwap(s, data, 0, k) !== null; // 놓으면 가장 오래된 탑이 사라진다
+      const swap = (towerToSwap(s, data, 0, k) ?? trapToSwap(s, data, 0, k)) !== null; // 놓으면 가장 오래된 탑이나 함정이 사라진다
       b.classList.toggle('swap', swap);
-      const cnt = swap ? '교체' : `${deployCount(s, data, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
+      const cnt = swap ? '교체' : data.cards[k].kind === 'spell' ? '' : `${deployCount(s, data, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
       if (box.textContent !== cnt) box.textContent = cnt;
       b.classList.toggle('sel', this.selected === k);
     }

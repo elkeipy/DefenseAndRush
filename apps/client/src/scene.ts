@@ -1,8 +1,8 @@
 // 세로 필드 렌더링. 바탕(field.ts)·그림(SpriteLayer)·오버레이(Graphics) 층으로 나눠 그린다.
 // 그림이 없는(로딩 실패) 대상은 예전 도형으로 대신 그린다.
 import Phaser from 'phaser';
-import type { BuildingCard, UnitCard } from '@dr/data';
-import { canThrow, cellBlocked, mid, qbPos, towerToSwap, turretCell, worldY, type Side } from '@dr/sim';
+import type { BuildingCard, CardKey, UnitCard } from '@dr/data';
+import { canThrow, cellBlocked, mid, qbPos, rallied, towerToSwap, turretCell, worldY, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
 import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, straightEnd, type RouteDraw } from './input.ts';
@@ -41,6 +41,8 @@ const COLORS = {
 };
 const BLD_ICON: Record<BldKind, string> = { king: '👑', tower: '🗼', turret: '🏹', mortar: '🎯', frost: '🧊' };
 const ICE = 0x9be7ff; // 수치 아님: 서리 색
+const HASTE = 0xfde047; // 수치 아님: 빨라진 선수의 표시 색
+const NET = { color: 0xfff3c4, ink: 0x120d0b, spokes: 8, r: 15 } as const; // 수치 아님: 그물 색, 줄 수, 묶인 선수를 덮는 크기
 const SHELL = { arc: 120, r: 7 } as const; // 수치 아님: 박격포탄이 솟는 높이와 크기
 
 export class FieldScene extends Phaser.Scene {
@@ -60,6 +62,8 @@ export class FieldScene extends Phaser.Scene {
   private lastState: unknown = null;
   /** 리시버 경로 그리기 중: 배치 지점과 지금까지 남긴 점 */
   private routeDraw: RouteDraw | null = null;
+  /** 누른 채 자리를 고르는 중인 카드(작전 지시·그물). 손을 뗀 자리에 쓰고, 필드 밖에서 떼면 취소한다 */
+  private placing: CardKey | null = null;
   /** 마지막 포인터 위치(방어탑 칸 미리보기) */
   private hover: { x: number; y: number } | null = null;
   private pool: Phaser.GameObjects.Text[] = [];
@@ -150,12 +154,12 @@ export class FieldScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p.worldX, p.worldY));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p.worldX, p.worldY));
     const up = (p: Phaser.Input.Pointer): void => {
-      if ((p.event as Event | undefined)?.type === 'touchcancel') { this.hud.aim = null; return; } // 터치 취소는 조준 취소
+      if ((p.event as Event | undefined)?.type === 'touchcancel') { this.hud.aim = null; this.placing = null; return; } // 터치 취소는 조준 취소
       this.onUp(p.worldX, p.worldY);
     };
     this.input.on('pointerup', up);
-    this.input.on('pointerupoutside', up);
-    const cancel = (): void => { this.hud.aim = null; this.routeDraw = null; };
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => { if (this.placing) this.placing = null; else up(p); }); // 밖에서 떼면 좌표가 마지막 안쪽 자리로 온다: 자리를 고르던 카드는 취소
+    const cancel = (): void => { this.hud.aim = null; this.routeDraw = null; this.placing = null; };
     this.game.canvas.addEventListener('pointercancel', cancel);
     window.addEventListener('blur', cancel);
     this.controller.on(ev => {
@@ -188,10 +192,13 @@ export class FieldScene extends Phaser.Scene {
 
   private onDown(x: number, y: number): void {
     const c = this.controller, hud = this.hud;
+    this.hover = { x, y };
     const r = classifyTap(c.state, c.data, hud.selected, hud.passMode, x, y);
     const sel = hud.selected ? c.data.cards[hud.selected] : null;
     if (r.kind === 'deploy' && sel?.kind === 'unit' && sel.routeMaxPts > 0) {
       this.routeDraw = { x, y, card: hud.selected!, pts: [] }; // 경로 카드: 놓을 때 배치한다
+    } else if (r.kind === 'deploy' && (sel?.kind === 'spell' || sel?.kind === 'trap')) {
+      this.placing = hud.selected; // 손가락으로 자리를 맞춘 뒤 떼면 쓴다
     } else if (r.kind === 'deploy') {
       c.queue({ type: 'deploy', side: 0, card: hud.selected!, x, y });
       hud.selected = null; // 성공·거절과 무관하게 선택 해제
@@ -225,6 +232,14 @@ export class FieldScene extends Phaser.Scene {
 
   private onUp(x: number, y: number): void {
     if (this.routeDraw) { this.finishRoute(x, y); return; }
+    if (this.placing) {
+      const card = this.placing;
+      this.placing = null;
+      if (this.hud.selected !== card) return; // 그 사이 다른 카드를 골랐거나 Esc로 풀었다
+      this.controller.queue({ type: 'deploy', side: 0, card, x, y });
+      this.hud.selected = null;
+      return;
+    }
     const a = this.hud.aim;
     if (!a) return;
     this.hud.aim = null;
@@ -336,13 +351,61 @@ export class FieldScene extends Phaser.Scene {
     this.g.lineStyle(2, ok ? 0x4ade80 : 0xef4444, 0.9).strokeRect(cell.x - t / 2, cell.y - t / 2, t, t);
   }
 
+  /** 작전 지시·그물을 고른 중: 닿는 범위와, 작전 지시를 받을 우리 선수. */
+  private drawPlacing(): void {
+    const c = this.controller, k = this.hud.selected, card = k && c.data.cards[k], h = this.hover;
+    if (!card || !h || (card.kind !== 'spell' && card.kind !== 'trap')) return;
+    const { g } = this, f = c.data.field, spell = card.kind === 'spell';
+    const got = spell ? rallied(c.state, card, 0, h) : [];
+    const ok = spell ? got.length > 0 : h.y >= f.height / 2 + f.deploy.midMarginPx;
+    g.fillStyle(ok ? HASTE : 0xef4444, 0.18).fillCircle(h.x, h.y, card.radiusPx);
+    g.lineStyle(3, ok ? HASTE : 0xef4444, 0.9).strokeCircle(h.x, h.y, card.radiusPx);
+    for (const u of got) { const p = this.sprites.drawn(u.id) ?? u; g.lineStyle(3, 0xffffff, 0.95).strokeCircle(p.x, p.y, 15); } // 수치 아님: 받을 선수 표시 크기
+  }
+
+  /** 그물 모양: 방사형 줄과 두 겹 고리. */
+  private web(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, alpha: number): void {
+    const at = (i: number, k: number): { x: number; y: number } => { const a = (i / NET.spokes) * 2 * Math.PI; return { x: x + Math.cos(a) * r * k, y: y + Math.sin(a) * r * k }; };
+    for (const [w, col] of [[4, NET.ink], [1.6, NET.color]] as const) { // 수치 아님: 먹선 위에 밝은 줄
+      g.lineStyle(w, col, alpha);
+      for (let i = 0; i < NET.spokes; i++) {
+        const p = at(i, 1), q = at(i + 1, 1), m = at(i, 0.55), n = at(i + 1, 0.55);
+        g.lineBetween(x, y, p.x, p.y); g.lineBetween(p.x, p.y, q.x, q.y); g.lineBetween(m.x, m.y, n.x, n.y);
+      }
+    }
+  }
+
+  /** 내가 숨긴 그물(작동 전에는 흐리게). 상대가 숨긴 그물은 그리지 않는다. */
+  private drawTraps(): void {
+    const { data, state: s } = this.controller;
+    for (const t of s.traps) if (t.side === 0) this.web(this.under, t.x, t.y, data.cards[t.card].radiusPx, t.armTicks > 0 ? 0.35 : 0.9);
+  }
+
+  /** 빨라진 선수 뒤로 흐르는 줄과, 묶인 선수를 덮은 그물. */
+  private drawStatus(): void {
+    const { g, under: ug } = this;
+    for (const u of this.controller.state.units) {
+      const p = this.sprites.drawn(u.id) ?? u;
+      if (u.haste) {
+        const a = this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), dx = Math.sin(a), dy = -Math.cos(a);
+        ug.lineStyle(2, HASTE, 0.9).strokeCircle(p.x, p.y, 13);
+        for (const [side, off] of [[-7, 0], [0, 5], [7, 0]]) { // 수치 아님: 세 줄의 옆 간격과 길이 차이
+          const k = 12 + off + 4 * Math.sin(this.time.now / 60 + side); // 수치 아님: 떨리며 흐르는 줄
+          const x = p.x - dy * side, y = p.y + dx * side - 6;
+          g.lineStyle(3, HASTE, 0.85).lineBetween(x - dx * k, y - dy * k, x - dx * (k + 10), y - dy * (k + 10));
+        }
+      }
+      if (u.held) this.web(g, p.x, p.y - 8, NET.r, 0.95);
+    }
+  }
+
   /** 세울 탑이 닿는 범위(박격포는 못 쏘는 안쪽까지). */
   private drawReach(card: BuildingCard, at: { x: number; y: number }): void {
     this.g.lineStyle(2, card.slowFrac > 0 ? ICE : 0xffffff, 0.7).strokeCircle(at.x, at.y, card.rangePx);
     if (card.minRangePx > 0) this.g.lineStyle(1, 0xf87171, 0.7).strokeCircle(at.x, at.y, card.minRangePx);
   }
 
-  /** 서리 탑이 느리게 만드는 둘레와, 버티고 선 철벽이 상대를 부르는 둘레(발밑 층). */
+  /** 서리 탑이 느리게 만드는 둘레와, 버티고 선 철벽이나 호위 중인 블로커가 상대를 부르는 둘레(발밑 층). */
   private drawAuras(): void {
     const { data, state: s } = this.controller, ug = this.under;
     for (const b of s.buildings) {
@@ -352,7 +415,7 @@ export class FieldScene extends Phaser.Scene {
     }
     for (const u of s.units) {
       const r = (data.cards[u.card] as UnitCard).tauntPx;
-      if (r <= 0 || u.mode !== 'def') continue;
+      if (r <= 0 || (u.mode !== 'def' && u.escort === undefined)) continue;
       const p = this.sprites.drawn(u.id) ?? u;
       ug.lineStyle(2, u.side === 0 ? COLORS.meCard : COLORS.foeCard, 0.45).strokeCircle(p.x, p.y, r);
     }
@@ -460,6 +523,7 @@ export class FieldScene extends Phaser.Scene {
     }
 
     this.drawAuras();
+    this.drawTraps();
     for (const side of [0, 1] as Side[]) this.drawScrum(side);
     this.drawShells();
 
@@ -498,7 +562,7 @@ export class FieldScene extends Phaser.Scene {
         sg.lineStyle(1, 0x111111, 1).strokeCircle(p.x, p.y, card.r);
         this.label(u.carrier ? '🏈' : card.icon, p.x, p.y + 1, card.r + 2);
       } else {
-        this.roleMark(card.family, u.side, p, card.r, this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), card.family === 'guard' && u.mode === 'atk');
+        this.roleMark(card.family, u.side, p, card.r, this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), card.startMode === 'def' && u.mode === 'atk');
       }
       if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, drawn ? (card.r + 2) * UNIT_SIZE : card.r + 2);
       if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, drawn ? (card.r + 6) * UNIT_SIZE : card.r + 6);
@@ -515,7 +579,9 @@ export class FieldScene extends Phaser.Scene {
       if (!this.sprites.hasBall(b.id)) sg.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14 + h / 10, 8 + h / 20);
     }
 
+    this.drawStatus();
     this.drawTurretGrid();
+    this.drawPlacing();
     this.drawRoutes();
     this.drawAim();
 

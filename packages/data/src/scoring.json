@@ -1,5 +1,5 @@
 {
   "passPtsPerYard": 0.5, "runPtsPerYard": 1, "touchdown": 20, "tower": 30, "tackle": 5, "longPassYards": 40, "longPassMult": 1.3,
   "finalSec": 30, "finalMult": 1, "comebackCheckSec": 30, "upsetCheckSec": 60,
-  "hp": { "on": true, "catchPerYard": 7, "catchKingMult": 0.25, "runPerYard": 0, "tdKing": 600, "tdTower": 300 }
+  "hp": { "on": true, "catchPerYard": 6, "catchKingMult": 0.25, "runPerYard": 0, "tdKing": 600, "tdTower": 300 }
 }

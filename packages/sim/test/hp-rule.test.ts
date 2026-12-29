@@ -8,7 +8,7 @@ import { analyzeMatch } from '../src/stats.ts';
 import type { Ball, Building, MatchState, SimEvent, Side, Unit } from '../src/types.ts';
 import { gameData } from './helpers.ts';
 
-const H = { on: true, catchPerYard: 7, catchKingMult: 0.25, runPerYard: 0, tdKing: 600, tdTower: 300 };
+const H = { on: true, catchPerYard: 6, catchKingMult: 0.25, runPerYard: 0, tdKing: 600, tdTower: 300 };
 const rule = (more: object = {}): GameData => applyOverride(gameData, { scoring: { hp: { ...H, ...more } } });
 const at = (s: MatchState, side: Side, x: number): Building => s.buildings.find(b => b.side === side && b.kind !== 'card' && b.x === x)!;
 const lost = (b: Building): number => b.maxHp - b.hp;

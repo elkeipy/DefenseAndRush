@@ -92,6 +92,13 @@ export function moveScrum(s: MatchState, data: GameData, side: Side, dir: -1 | 1
   events.push({ type: 'scrumMoved', side, dir });
 }
 
+/** 벽 속에 있는 선수를 앞이나 뒤로 내보낸다: 절반을 넘게 지나왔으면 통과, 아니면 되밀린다. */
+export function pushOut(k: Block | null, u: Pt & { side: Side }): void {
+  if (!k || !inside(k, u)) return;
+  const passed = (u.y - (k.t + k.b) / 2) * forward(u.side) > 0;
+  u.y = passed === (u.side === 1) ? k.b : k.t;
+}
+
 /** 스크럼을 미끄러뜨리고, 벽에 걸린 상대를 밀어낸다. 옆줄에 끼면 절반을 넘게 지나온 쪽은 통과, 아니면 되밀린다. */
 export function stepScrums(s: MatchState, data: GameData): void {
   for (const side of SIDES) {
@@ -104,8 +111,7 @@ export function stepScrums(s: MatchState, data: GameData): void {
       if (u.side !== foe || u.hp <= 0 || u.dive || !inside(k, u)) continue;
       const x = moved < 0 ? k.l : k.r;
       if (moved !== 0 && Math.abs(x - u.x) <= max + EPS && x >= 0 && x <= k.width) { u.x = x; continue; }
-      const passed = (u.y - (k.t + k.b) / 2) * forward(foe) > 0;
-      u.y = passed === (foe === 1) ? k.b : k.t;
+      pushOut(k, u);
     }
   }
 }

@@ -1,7 +1,7 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { followRoute, predictPos, unitSpeed } from './combat.ts';
 import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
-import { advance, blockFor } from './scrum.ts';
+import { advance, blockFor, pushOut } from './scrum.ts';
 import { random } from './rng.ts';
 import { addPoints, addScore, blast, blastNearest, elixirMult, finalMult } from './scoring.ts';
 import type { Ball, DenyReason, MatchState, Side, SimEvent, Unit } from './types.ts';
@@ -99,6 +99,7 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
         : addScore(s, data, ball.side, yards * data.scoring.passPtsPerYard * long, 'pass', events);
     }
     events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce, dive, roll });
+    if (dive) pushOut(blockFor(s, data, u.side), u); // 받은 자리는 그대로 세고, 벽 위였으면 옆으로 내려선다
     return;
   }
   if (ball.bounce < pp.bounces.distPx.length) {

@@ -1,7 +1,7 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { dist, ticksOf } from './geom.ts';
 import { addScore, noteDamage } from './scoring.ts';
-import { blockFor, inside, walk, type Block } from './scrum.ts';
+import { blockFor, inside, pushOut, walk, type Block } from './scrum.ts';
 import { runStep } from './steer.ts';
 import { escortSpot } from './support.ts';
 import type { Building, MatchState, Side, SimEvent, Unit } from './types.ts';
@@ -93,6 +93,7 @@ export function stepUnits(s: MatchState, data: GameData, events: SimEvent[]): vo
     if (u.dive) { // 몸을 날리는 동안에는 다른 행동을 하지 않는다
       if (u.dive.left > 0) { u.x += u.dive.dx; u.y += u.dive.dy; u.dive.left--; continue; }
       delete u.dive;
+      pushOut(k, u); // 벽 위에서 끝난 다이빙
     }
     if (u.mode === 'def' && c.defDecayPerSec > 0) { // 자리를 지키는 동안 체력이 준다
       u.hp -= c.defDecayPerSec / data.match.hz;

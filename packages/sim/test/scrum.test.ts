@@ -94,6 +94,18 @@ describe('sliding', () => {
   });
 });
 
+// 다이빙은 벽 위를 난다. 벽 위에서 끝나면 그 틱에 바로 앞이나 뒤로 내려선다.
+test.each([['catching', true, 8], ['missing', false, 8], ['catching', true, -8], ['missing', false, -8]])('a dive that ends over the wall (%s) lands beside it at once', (_n, ball, dy) => {
+  const s = quiet(), k = blockFor(s, data, 0)!, y = (k.t + k.b) / 2 + dy, u = put(s, 0, 'receiver', W / 2, y);
+  u.dive = { left: ball ? 1 : 0, dx: 0, dy: 0 };
+  if (ball) s.balls = [{ id: 999, side: 0, x0: W / 2, y0: 706, x1: W / 2, y1: y, t: 9, T: 10, bounce: 0, qbY: 706 }];
+  const ev = stepMatch(s, data, []);
+  expect(ev.some(e => e.type === 'caught')).toBe(ball);
+  expect(u.dive).toBeUndefined();
+  expect(inside(k, u)).toBe(false);
+  expect(dy < 0 ? u.y <= k.t : u.y >= k.b).toBe(true); // 절반을 넘게 지나왔으면 앞쪽, 아니면 뒤쪽
+});
+
 test('bot matches: scrums move, nobody ever stands in a wall, no rejected scrum input', () => {
   let moved = 0;
   for (let seed = 1; seed <= 6; seed++) {

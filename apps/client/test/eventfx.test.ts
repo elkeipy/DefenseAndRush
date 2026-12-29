@@ -50,12 +50,12 @@ function setup(units: U[], finish = true) {
 const caught = (pts: number, intercepted = false, dive = false): SimEvent => ({ type: 'caught', side: 0, unitId: 1, catcherSide: intercepted ? 1 : 0, yards: 10, pts, intercepted, bounces: 0, dive, roll: false });
 
 describe('catch', () => {
-  it('shows CATCH +N and makes the catcher reach for it', () => {
+  it('shows CATCH and makes the catcher reach for it', () => {
     const { scene, sprites, fx, c } = setup([mk(1)]);
     const grabs: number[] = [];
     sprites.grab = (id: number) => { grabs.push(id); };
     fx.onEvent(caught(5), c);
-    expect(scene.texts.map(t => t.s)).toContain('CATCH +5');
+    expect(scene.texts.map(t => t.s)).toContain('CATCH');
     expect(grabs).toEqual([1]);
   });
   it('a diving catch is called out, and the dive animation starts when the player leaps', () => {
@@ -66,7 +66,7 @@ describe('catch', () => {
     fx.onEvent({ type: 'dive', side: 0, unitId: 1 }, c);
     expect(dives).toEqual([[1, 3, 0]]);
     fx.onEvent(caught(5, false, true), c);
-    expect(DIVE_WORDS.map(w => `${w} +5`)).toContain(scene.texts.at(-1)!.s);
+    expect(DIVE_WORDS).toContain(scene.texts.at(-1)!.s);
     fx.onEvent(caught(0, true, true), c);
     expect(scene.texts.map(t => t.s)).toContain('DIVING INT!');
   });
@@ -86,24 +86,73 @@ describe('catch', () => {
     DIVE_WORDS.forEach((_, i) => { rnd.mockReturnValue((i + 0.5) / DIVE_WORDS.length); fx.onEvent(caught(5, false, true), c); });
     rnd.mockRestore();
     const said = scene.texts.map(t => t.s);
-    for (const w of ['Diving catch!', 'What a diving catch!', 'What a move~', 'Diving grab!']) expect(said).toContain(`${w} +5`);
+    for (const w of ['Diving catch!', 'What a diving catch!', 'What a move~', 'Diving grab!']) expect(said).toContain(w);
   });
   it('interceptions read INT!', () => {
     const { scene, fx, c } = setup([mk(1)]);
     fx.onEvent(caught(5, true), c);
-    expect(scene.texts.map(t => t.s)).toContain('INT! +5');
+    expect(scene.texts.map(t => t.s)).toContain('INT!');
+  });
+});
+
+describe('blast', () => {
+  const king = { id: 50, side: 1, kind: 'king', x: 220, y: 52, r: 24, hp: 2000, maxHp: 2400 };
+  const blast = (source: 'pass' | 'td', toId = 50): SimEvent => ({ type: 'blast', side: 0, toId, x: 100, y: 300, dmg: 199.6, source });
+  const run = (evs: SimEvent[], buildings: unknown[], before: unknown[] = buildings, finish = true) => {
+    const scene = fakeScene(finish), sprites = new SpriteLayer(scene as never), heard: string[] = [], fx = new Fx(scene as never, sprites, n => { heard.push(n); });
+    sprites.sync(ctl([mk(1)], before), 0);
+    for (const e of evs) fx.onEvent(e, ctl([mk(1)], buildings));
+    return { scene, fx, heard };
+  };
+  it('a catch throws fire at the tower: the damage shows there as a whole number, with an explosion', () => {
+    const { scene, fx, heard } = run([blast('pass')], [king]);
+    expect(scene.texts.map(t => t.s)).toEqual(['-200']);
+    expect(heard).toContain('blast');
+    expect(fx.count).toBe(0);
+  });
+  it('the tower only blows up once the fire has arrived', () => {
+    const { scene } = run([blast('pass')], [king], [king], false);
+    expect(scene.texts).toHaveLength(0);
+  });
+  it('a tower this very blast destroyed explodes at once where it stood', () => {
+    const { scene } = run([blast('pass')], [], [king], false);
+    expect(scene.texts.map(t => t.s)).toEqual(['-200']);
+  });
+  it('a touchdown blows up all three', () => {
+    const three = [50, 51, 52].map(id => ({ ...king, id }));
+    const { scene } = run(three.map(b => blast('td', b.id)), three);
+    expect(scene.texts.filter(t => t.s === '-200')).toHaveLength(3);
+  });
+  it('an unknown building is ignored', () => {
+    expect(run([blast('pass', 99)], [], []).scene.texts).toHaveLength(0);
+  });
+});
+
+describe('sub-out after a touchdown', () => {
+  it('the scorer leaves with a cheer, not as a fallen player', () => {
+    const scene = fakeScene(), sprites = new SpriteLayer(scene as never), heard: string[] = [], fx = new Fx(scene as never, sprites, n => { heard.push(n); });
+    sprites.sync(ctl([mk(1), mk(2)]), 0); sprites.sync(ctl([mk(1), mk(2)]), MOTION.DROP_MS);
+    fx.onEvent({ type: 'touchdown', side: 0, unitId: 1 }, ctl([mk(2)]));
+    heard.length = 0;
+    fx.onSync(sprites.sync(ctl([mk(2)]), MOTION.DROP_MS + 16));
+    expect(heard).not.toContain('down');
+    expect(scene.texts.map(t => t.s)).toContain('교체 아웃');
+    fx.onSync(sprites.sync(ctl([]), MOTION.DROP_MS + 32)); // 다른 선수는 그대로 쓰러진다
+    expect(heard).toContain('down');
+    expect(scene.texts.filter(t => t.s === '교체 아웃')).toHaveLength(1);
+    expect(fx.count).toBe(0);
   });
 });
 
 describe('tackle', () => {
-  it('a tackled (already removed) carrier pops the ball and shows TACKLE +N of the tackling side', () => {
+  it('a tackled (already removed) carrier pops the ball and shows TACKLE of the tackling side', () => {
     const { scene, sprites, fx } = setup([mk(1)]);
     // 실제 순서: 시뮬 틱이 유닛을 지우고 사건을 낸 뒤, 다음 프레임 sync가 그림을 지운다
     const c2 = ctl([]);
     const before = scene.images.length;
-    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 3, by: 1, pts: 5 }, c2);
+    fx.onEvent({ type: 'tackled', side: 0, unitId: 1, runPts: 3, by: 1, pts: 0 }, c2);
     fx.onSync(sprites.sync(c2, MOTION.DROP_MS + 16));
-    expect(scene.texts.map(t => t.s)).toContain('TACKLE +5');
+    expect(scene.texts.map(t => t.s)).toContain('TACKLE');
     const ball = scene.images.slice(before).find(i => i.texture === undefined || (i as unknown as { texture: { key: string } }).texture.key === 'ball');
     expect(ball).toBeTruthy();
     expect(ball!.calls.some(c => c[0] === 'destroy')).toBe(true);

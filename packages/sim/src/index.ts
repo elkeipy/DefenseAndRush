@@ -6,7 +6,7 @@ export { deployCount, deployFull, deployLimit, towerToSwap, trapToSwap } from '.
 export { allCards, baseDeck, cardsOf, deckWith, deckWithout, handFor, isDeck, randomDeck } from './deck.ts';
 export { rallied } from './support.ts';
 export { turretCell, cellBlocked } from './grid.ts';
-export { finalMult, addScore, checkEnd } from './scoring.ts';
+export { finalMult, elixirMult, addScore, hpLeader, checkEnd } from './scoring.ts';
 export { mid, worldY, forward, pastMidYd, qbPos, dist, clamp, inField, ticksOf } from './geom.ts';
 export { around, blockFor, scrumBlock } from './scrum.ts';
 export type {

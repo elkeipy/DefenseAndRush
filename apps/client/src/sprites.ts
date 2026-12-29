@@ -87,7 +87,7 @@ interface BallSpr { img: Phaser.GameObjects.Image | null; bounce: number; x1: nu
 /** 이번 프레임에 사라진 대상과 공 착지점. Fx가 효과를 낸다. */
 export interface SyncResult {
   /** 사라진 유닛: 마지막 위치·그림 키·회전·배율(쓰러지는 잔상용) */
-  removedUnits: (Pt & { key: string; ang: number; scale: number; char?: string; side: Side; dir: number; flip: boolean })[];
+  removedUnits: (Pt & { id: number; key: string; ang: number; scale: number; char?: string; side: Side; dir: number; flip: boolean })[];
   /** 이번 프레임에 그림이 생긴 유닛 위치(배치 먼지) */
   spawned: Pt[];
   /** 달리는 리시버의 발밑 먼지 자국 */
@@ -147,7 +147,7 @@ export class SpriteLayer {
       e.img.destroy(); e.carry?.destroy();
       this.units.delete(id);
       const lp = this.last.get(id);
-      if (lp) out.removedUnits.push({ x: e.x, y: e.y, key: e.img.texture.key, ang: e.rot, scale: e.scale, char: e.char ?? undefined, side: e.side, dir: e.dir, flip: e.flip });
+      if (lp) out.removedUnits.push({ id, x: e.x, y: e.y, key: e.img.texture.key, ang: e.rot, scale: e.scale, char: e.char ?? undefined, side: e.side, dir: e.dir, flip: e.flip });
       this.last.delete(id);
     }
     for (const u of s.units) {

@@ -122,7 +122,7 @@ const PINNED = deckWith(gameData, ['guard', 'receiver', 'lineman', 'turret']);
 const plain = new URL(url).origin + new URL(url).pathname;
 
 // 13~22는 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
-const side = [supportCards, defenseCards, slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide];
+const side = [supportCards, defenseCards, slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide, towerBlasts];
 const others = Promise.all([0, 1, 2].map(async () => { for (let f = side.shift(); f; f = side.shift()) await f(); })).then(() => null, (e: Error) => e);
 
 await page.goto(url, { timeout: HANG_MS });
@@ -291,11 +291,12 @@ const thrown = (await thrownBy0()) > before;
 check('thrown event (side 0)', thrown);
 await setSpeed(20);
 
-// 남은 시간 알림: 30초에 안내, 10초부터 큰 숫자가 초마다 바뀐다
+// 남은 시간 알림: 60초와 30초에 엘릭서 배율 안내, 10초부터 큰 숫자가 초마다 바뀐다
 // 글자는 실제 시간으로 바뀌므로 페이지 안에서 나온 글자를 모두 적어 둔다. 터치다운이 나오면 숫자가 위로 비키므로 그동안 필드를 비운다
 await setSpeed(1);
 await calm();
-const leftTo = (sec: number) => page.evaluate(n => { const s = (globalThis as unknown as { __dr: { state: { tick: number; durationTicks: number; units: unknown[]; balls: unknown[]; elixir: number[] } } }).__dr.state; s.units = []; s.balls = []; s.elixir[1] = 0; s.tick = Math.round(s.durationTicks - n * 20); }, sec);
+const leftTo = (sec: number) => page.evaluate(n => { const s = (globalThis as unknown as { __dr: { state: { tick: number; durationTicks: number; units: unknown[]; balls: unknown[]; elixir: number[]; buildings: { hp: number; maxHp: number }[] } } }).__dr.state; s.units = []; s.balls = []; for (const b of s.buildings) b.hp = b.maxHp; // 본진이 먼저 무너져 끝나지 않게
+   s.elixir[1] = 0; s.tick = Math.round(s.durationTicks - n * 20); }, sec);
 const countText = (): Promise<string> => page.evaluate(() => { const e = document.getElementById('count')!; return e.hidden ? '' : e.innerText; });
 await page.evaluate(() => {
   const w = globalThis as unknown as { __cues: string[] }, e = document.getElementById('count')!;
@@ -303,8 +304,13 @@ await page.evaluate(() => {
   new MutationObserver(() => { if (!e.hidden) w.__cues.push(e.textContent ?? ''); }).observe(e, { attributes: true, childList: true });
 });
 const cue = (re: RegExp, ms: number) => waitFor(async () => (await page.evaluate(() => (globalThis as unknown as { __cues: string[] }).__cues)).find(t => re.test(t.trim())) ?? null, ms, 20);
+await leftTo(60.3);
+const notice2 = await cue(/2배/, 3000);
+await play(500);
+await shot('3a-elixir2');
+const mark2 = await page.textContent('#elixir-x');
 await leftTo(30.3);
-const notice = await cue(/30초/, 3000);
+const notice = await cue(/3배/, 3000);
 await play(500);
 await shot('3b-final30');
 await leftTo(10.2);
@@ -323,7 +329,7 @@ const mid3 = await page.evaluate(async () => {
 });
 await shot('3d-count3');
 check('countdown sits in the middle of the field and stays small', Math.abs(mid3.dx) < 4 && Math.abs(mid3.dy) < 4 && mid3.tall < 0.25, JSON.stringify(mid3));
-check('30s notice and a big 10s countdown', !!notice && /2배/.test(notice) && !!ten && !!nine, JSON.stringify({ notice, ten, nine }));
+check('elixir ×2 at 60 s, ×3 at 30 s, then a big 10s countdown', !!notice2 && /60초/.test(notice2) && mark2 === '×2' && !!notice && /30초/.test(notice) && !!ten && !!nine, JSON.stringify({ notice2, mark2, notice, ten, nine }));
 await setSpeed(20);
 
 // 6. 경기 종료 대기
@@ -333,7 +339,8 @@ const objEnd = await objCount();
 await play(300);
 await shot('4-end');
 const s = await st();
-check('end screen lists tower and tackle points', /타워 \d+ · 태클 \d+/.test((await page.textContent('#end')) ?? ''));
+const endText = (await page.textContent('#end')) ?? '';
+check('end screen lists broken towers, HP left and damage, in whole numbers', /부순 옆 타워\d\d/.test(endText) && /남은 타워 HP\d+/.test(endText) && /패스로 준 피해\d+터치다운 피해\d+선수·탑이 준 피해\d+/.test(endText) && !/\d\.\d/.test(endText.replace(s.ver, '').replace(/버전.*|\S*· 밸런스.*/, '')), endText);
 check('balanceVersion', typeof s.ver === 'string' && s.ver.length > 0 && ((await page.textContent('#end')) ?? '').includes(s.ver), s.ver);
 
 // 7. 다시 하기
@@ -459,6 +466,7 @@ const tdShow = page.evaluate(() => new Promise<{ ms: number; text: string; throu
       requestAnimationFrame(() => { if (td.hidden) return; const r = document.querySelector('#game canvas')!.getBoundingClientRect(); through = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.tagName; });
     } else if (td.hidden && at) done({ ms: performance.now() - at, text, through });
   }).observe(td, { attributes: true });
+  for (const b of (s as unknown as { buildings: { hp: number; maxHp: number }[] }).buildings) b.hp = b.maxHp;
   Object.assign(s.units[0], { carrier: true, route: [], y: 28 });
   setTimeout(() => done(null), 30_000);
 }));
@@ -467,7 +475,7 @@ await waitFor(tdUp, 2000, 30);
 await page.waitForTimeout(1200);
 await shot('7-touchdown');
 const td = await tdShow;
-check('touchdown show stays up over two seconds, lets input through, then clears', !!td && td.ms > 2000 && td.through === 'CANVAS' && /\+\d+/.test(td.text) && !!(await waitFor(async () => !(await tdUp()) && Math.abs((await zoomNow()) - (await resNow())) < 0.01, 4000)), JSON.stringify(td));
+check('touchdown show stays up over two seconds, lets input through, then clears', !!td && td.ms > 2000 && td.through === 'CANVAS' && /피해 \d+(?!\.)/.test(td.text) && !!(await waitFor(async () => !(await tdUp()) && Math.abs((await zoomNow()) - (await resNow())) < 0.01, 4000)), JSON.stringify(td));
 
 console.log(`배율 처음 ${baseZoom}, 지금 ${await resNow()}, 카메라 ${await zoomNow()}`);
 
@@ -736,7 +744,7 @@ async function brokenSheet(): Promise<void> {
   await p.close();
 }
 
-// 19. 태클: 수비수는 더 가까운 적을 두고 공 든 상대에게 가서 쓰러뜨리고, 우리 편 점수가 5점 오른다
+// 19. 태클: 수비수는 더 가까운 적을 두고 공 든 상대에게 가서 쓰러뜨린다(점수는 없다)
 async function tackle(): Promise<void> {
   const p = await matchPage('guard');
   await p.keyboard.press('1');
@@ -758,7 +766,7 @@ async function tackle(): Promise<void> {
   await play(150, p);
   await p.screenshot({ path: join(out, '19-tackle.png') });
   const r = await p.evaluate(() => { const w = globalThis as unknown as W; return { tk: w.__tk, log: w.__dr.state.scoreLog.filter(e => e.source === 'tackle') }; });
-  check('a guard goes for the ball carrier and the tackle pays its side', r.tk?.by === 0 && r.tk.pts === gameData.scoring.tackle && r.log.length === 1 && r.log[0].side === 0, JSON.stringify(r));
+  check('a guard goes for the ball carrier and brings it down, without points', r.tk?.by === 0 && r.log.length === 0, JSON.stringify(r));
   await p.close();
 }
 
@@ -770,6 +778,66 @@ else console.log('ok no console/page errors');
 await browser.close();
 if (dist) rmSync(dist, { recursive: true, force: true }); // 위에서 만든 임시 빌드
 process.exit(failed ? 1 : 0);
+
+/** 23. 타워 폭발(휴대폰): 받으면 가까운 탑의 HP가 줄고, 그 한 방에 부서지면 부순 탑 수가 오르고, 터치다운하면 세 곳이 모두 줄며 득점자는 바로 사라진다. */
+async function towerBlasts(): Promise<void> {
+  const p = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  p.on('pageerror', e => errors.push(`blast pageerror: ${e.message}`));
+  await p.goto(`${plain}?speed=1&deck=receiver&foe=guard`, { timeout: HANG_MS });
+  await p.waitForFunction(() => !!(globalThis as unknown as { __dr?: Dr }).__dr);
+  await p.click('button[data-level=normal]');
+  type B = { side: number; kind: string; x: number; hp: number; rangePx: number };
+  type W = { __dr: { state: { tick: number; units: Record<string, unknown>[]; balls: unknown[]; buildings: B[]; nextId: number; elixir: number[] } }; __heard: string[] };
+  await waitFor(() => p.evaluate(() => (globalThis as unknown as W).__dr.state.tick > 5), LOAD_MS, 50, p);
+  /** 우리 리시버 하나를 (x, y)에 두고, ball이면 바로 앞에 떨어질 공을, 아니면 공을 들려 준다 */
+  const scene = (x: number, y: number, ball: boolean) => p.evaluate(([x, y, ball]) => {
+    const s = (globalThis as unknown as W).__dr.state;
+    for (const b of s.buildings) b.rangePx = 1;
+    s.elixir = [0, 0];
+    s.units = [{ id: s.nextId++, side: 0, card: 'receiver', x, y, hp: 1e6, maxHp: 1e6, mode: 'atk', route: [], postX: x, postY: y, cdTicks: 99, carrier: !ball, runStartYd: 0, runPts: 0, runYd: 0, runRaw: 0 }];
+    s.balls = ball ? [{ id: s.nextId++, side: 0, x0: 220, y0: 706, x1: x, y1: y - 8, t: 0, T: 8, bounce: 0, qbY: 706 }] : [];
+  }, [x, y, ball] as const);
+  const hud = () => p.evaluate(() => ({ foe: [...document.querySelectorAll('#hps-foe em')].map(e => e.textContent), me: [...document.querySelectorAll('#hps-me em')].map(e => e.textContent), broken: document.getElementById('broken-me')!.textContent, lead: document.querySelector('.who.me')!.classList.contains('lead') }));
+  const { towers, king } = gameData.field, full = [towers.hp, king.hp, towers.hp].map(String);
+  check('the top bar starts with the full HP of all three', (await hud()).foe.join() === full.join(), JSON.stringify(await hud()));
+
+  await scene(110, 330, true);
+  await waitFor(async () => (await hud()).foe[0] !== full[0], 3000, 20, p);
+  await play(90, p);
+  await p.screenshot({ path: join(out, '23-blast-fly.png') });
+  await play(230, p);
+  await p.screenshot({ path: join(out, '23-blast-hit.png') });
+  const hit = await hud();
+  check('a catch costs only the nearest tower HP, shown as whole numbers', Number(hit.foe[0]) < towers.hp && /^\d+$/.test(hit.foe[0]!) && hit.foe[1] === full[1] && hit.foe[2] === full[2] && hit.lead, JSON.stringify(hit));
+
+  await play(1500, p);
+  await p.evaluate(() => { const s = (globalThis as unknown as W).__dr.state; s.buildings.find(b => b.side === 1 && b.kind === 'tower' && b.x < 220)!.hp = 20; });
+  await scene(110, 330, true);
+  const fell = await waitFor(async () => { const h = await hud(); return h.broken === '1' && h; }, 3000, 20, p);
+  await play(120, p);
+  await p.screenshot({ path: join(out, '23-tower-down.png') });
+  check('a catch that finishes a tower counts it as broken', !!fell && fell.foe[0] === '✕', JSON.stringify(fell));
+
+  await play(1500, p);
+  await p.evaluate(() => { const s = (globalThis as unknown as W).__dr.state, t = s.buildings.find(b => b.side === 1 && b.x > 220)!; s.buildings.push({ ...t, id: s.nextId++, x: 90 } as unknown as B); }); // 세 곳이 다 서 있는 화면을 본다
+  await play(300, p);
+  const was = (await hud()).foe.map(Number);
+  await scene(300, 28, false);
+  await waitFor(() => p.evaluate(() => !document.getElementById('td')!.hidden), 3000, 10, p);
+  const left = await p.evaluate(() => (globalThis as unknown as W).__dr.state.units.filter(u => u.side === 0).length);
+  await play(330, p);
+  await p.screenshot({ path: join(out, '23-touchdown-blasts.png') });
+  const now = (await hud()).foe.map(Number), { tdTower, tdKing } = gameData.scoring.hp;
+  check('a touchdown costs all three HP and the scorer is gone at once', left === 0 && was.map((v, i) => v - now[i]).join() === [tdTower, tdKing, tdTower].join(), JSON.stringify({ left, was, now }));
+  await play(3500, p);
+  // 끝 화면(휴대폰)
+  await p.evaluate(() => { const s = (globalThis as unknown as W).__dr.state; s.buildings.find(b => b.side === 1 && b.kind === 'king')!.hp = 20; });
+  await scene(220, 100, true);
+  await waitFor(() => p.evaluate(() => !document.getElementById('end')!.hidden), 4000, 50, p);
+  await play(600, p);
+  await p.screenshot({ path: join(out, '23-end.png') });
+  await p.close();
+}
 
 /** 20. 스크럼: ▶ 버튼과 ← 키로 밀리고, 미는 동안과 재사용 대기 중에는 버튼이 꺼진다. 휴대폰 폭에서도 버튼이 화면 안에 있다. */
 async function scrumSlide(): Promise<void> {

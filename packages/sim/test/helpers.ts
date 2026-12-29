@@ -3,8 +3,12 @@ import { allCards } from '../src/deck.ts';
 import { createMatch, stepMatch } from '../src/match.ts';
 import type { Building, Input, MatchState, SimEvent } from '../src/types.ts';
 
+/** 이전 점수제(scoring.hp.on = false). 규칙은 코드에 남아 있고, 이동·패스·전투 테스트가 그 값으로 잰다.
+ * 실제 게임의 타워 HP 승부는 hp-rule.test.ts, 엘릭서 배율은 elixir-boost.test.ts가 본다. */
+export const POINTS_RULE = { scoring: { hp: { on: false }, finalMult: 2 }, match: { elixir: { boosts: [], boostPass: false } } };
+
 /** 스크럼 없는 필드: 이동·패스·전투 규칙만 따로 본다. 스크럼은 scrum.test.ts가 본다. */
-export const gameData = applyOverride(real, { scrum: { widthPx: 0 } });
+export const gameData = applyOverride(real, { ...POINTS_RULE, scrum: { widthPx: 0 } });
 
 /** 모든 카드를 늘 손에 들게 한다: 순서와 상관없이 배치 규칙만 볼 때. 손패는 deck.test.ts가 본다.
  * AI가 맡는 사이드 1에서는 때를 보아 내는 돕는 카드를 뺀다(support-cards.test.ts가 본다). */

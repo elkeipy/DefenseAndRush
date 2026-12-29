@@ -18,9 +18,9 @@ function burst(k: number): string {
 const BURST = `<svg class="burst" viewBox="-100 -64 200 128"><defs><pattern id="td-dots" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="2.5" cy="2.5" r="1.3"/></pattern></defs>`
   + `<polygon class="edge" points="${burst(1)}"/><polygon class="fill" points="${burst(0.86)}"/><polygon fill="url(#td-dots)" points="${burst(0.86)}"/></svg>`;
 
-export function touchdownHtml(pts: number): string {
+export function touchdownHtml(dmg: number): string {
   const letters = [...WORD].map((c, i) => `<b style="--i:${i}" data-c="${c}">${c}</b>`).join('');
-  return `${BURST}<i class="flash"></i><div class="word">${letters}</div><div class="pts">+${pts}</div>`;
+  return `${BURST}<i class="flash"></i><div class="word">${letters}</div><div class="pts">타워 피해 ${Math.round(dmg)}</div>`;
 }
 
 export class TouchdownShow {
@@ -29,11 +29,11 @@ export class TouchdownShow {
 
   constructor(el: HTMLElement) { this.el = el; }
 
-  play(side: Side, pts: number): void {
+  play(side: Side, dmg: number): void {
     this.clear();
     void this.el.offsetWidth; // 연달아 나와도 애니메이션을 처음부터
     this.el.className = side === 0 ? 'me' : 'foe';
-    this.el.innerHTML = touchdownHtml(pts);
+    this.el.innerHTML = touchdownHtml(dmg);
     this.el.hidden = false;
     this.timer = setTimeout(() => this.clear(), SHOW_MS[side]);
   }

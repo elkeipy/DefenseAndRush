@@ -97,11 +97,27 @@ export interface Scoring {
   /** 공을 든 상대를 쓰러뜨린 편이 받는 점수 */
   tackle: number;
   longPassYards: number; longPassMult: number; finalSec: number; finalMult: number; comebackCheckSec: number;
+  /** 점수 대신 본진 건물 셋(킹·옆 타워 둘)의 HP로 겨룬다. on이 false면 예전 점수제 */
+  hp: {
+    on: boolean;
+    /** 패스를 받으면 받은 자리에서 가장 가까운 상대 본진 건물이 던진 야드마다 잃는 HP(장거리·막판 배율이 붙는다) */
+    catchPerYard: number;
+    /** 공을 들고 가운데선을 넘어 달린 야드마다 가장 가까운 건물이 잃는 HP (0 = 전진 피해 없음) */
+    runPerYard: number;
+    /** 터치다운하면 킹 타워와 옆 타워들이 각각 잃는 HP */
+    tdKing: number; tdTower: number;
+  };
 }
 
 export interface MatchData {
   durationSec: number; hz: number;
-  elixir: { start: number; regenSec: number; max: number };
+  elixir: {
+    start: number; regenSec: number; max: number;
+    /** 남은 시간이 leftSec 이하면 엘릭서가 mult배로 찬다(겹치면 가장 큰 배율). 비어 있으면 늘 같다 */
+    boosts: { leftSec: number; mult: number }[];
+    /** 패스 충전도 같은 배율로 빨라진다 */
+    boostPass: boolean;
+  };
   /** 한 편이 동시에 둘 수 있는 수: 선수 합계, 탑, 함정. 탑과 함정은 넘게 놓으면 가장 오래된 것이 바뀐다 */
   limits: { units: number; turrets: number; traps: number };
   /** 덱 장수와 손에 드는 장수. 낸 카드는 맨 뒤로 가고 다음 카드가 그 자리에 들어온다 */

@@ -1,4 +1,4 @@
-// HUD 표시 값 계산: 패스 충전·기회, 점수 상승. DOM·Phaser 없음.
+// HUD 표시 값 계산: 패스 충전·기회, 본진 HP. DOM·Phaser 없음.
 import type { GameData } from '@dr/data';
 import type { MatchState, Side } from '@dr/sim';
 
@@ -10,9 +10,23 @@ export interface PassMeter {
   secs: number;
 }
 
+/** 충전을 마칠 때까지 남은 틱. 가는 길에 배율(match.elixir.boosts)이 오르는 것까지 셈한다. */
+function chargeWait(s: MatchState, data: GameData, need: number): number {
+  const { boosts, boostPass } = data.match.elixir;
+  if (!boostPass) return need;
+  let left = s.durationTicks - s.tick, wait = 0;
+  for (;;) {
+    const marks = boosts.map(b => ({ at: b.leftSec * data.match.hz, mult: b.mult }));
+    const mult = Math.max(1, ...marks.filter(m => left <= m.at).map(m => m.mult)), next = Math.max(0, ...marks.filter(m => m.at < left).map(m => m.at));
+    const span = left - next;
+    if (next <= 0 || need <= span * mult) return wait + need / mult;
+    need -= span * mult; wait += span; left = next;
+  }
+}
+
 export function passMeter(s: MatchState, data: GameData, side: Side): PassMeter {
   const p = s.pass[side], hz = data.match.hz, open = p.windowTicks !== null;
-  const left = open ? p.windowTicks! : p.needTicks - p.chargeTicks;
+  const left = open ? p.windowTicks! : chargeWait(s, data, p.needTicks - p.chargeTicks);
   const frac = open ? left / (data.pass.windowSec * hz) : p.chargeTicks / p.needTicks;
   return {
     state: !open ? 'charging' : s.elixir[side] < data.pass.cost ? 'elixir' : 'ready',
@@ -21,19 +35,18 @@ export function passMeter(s: MatchState, data: GameData, side: Side): PassMeter 
   };
 }
 
-export const GAIN_MS = 1200; // 수치 아님: "+N"을 보여 주는 시간
+export interface TowerCell { hp: number; frac: number }
 
-/** 짧은 사이에 오른 점수를 합쳐 "+N"으로 보여 준다(런 점수는 1점씩 온다). */
-export class ScoreGain {
-  private last = 0;
-  private gain = 0;
-  private until = 0;
+/** 한 편의 본진 셋을 화면 순서(왼쪽 옆 타워, 킹, 오른쪽 옆 타워)로. 부서진 곳은 HP 0으로 남는다. */
+export function towerCells(s: MatchState, data: GameData, side: Side): TowerCell[] {
+  const f = data.field, spots = [...f.towers.positions.map(p => ({ x: p.x, max: f.towers.hp, kind: 'tower' })), { x: f.king.x, max: f.king.hp, kind: 'king' }].sort((a, b) => a.x - b.x);
+  return spots.map(p => {
+    const hp = Math.max(0, s.buildings.find(b => b.side === side && b.kind === p.kind && b.x === p.x)?.hp ?? 0);
+    return { hp: Math.ceil(hp), frac: hp / p.max }; // 살아 있으면 0으로 보이지 않게 올린다
+  });
+}
 
-  feed(score: number, nowMs: number): { gain: number; bumped: boolean } {
-    const d = score - this.last;
-    this.last = score;
-    if (d < 0 || nowMs >= this.until) this.gain = 0;
-    if (d > 0) { this.gain += d; this.until = nowMs + GAIN_MS; }
-    return { gain: this.gain, bumped: d > 0 };
-  }
+/** side가 부순 상대 옆 타워 수 */
+export function towersBroken(s: MatchState, data: GameData, side: Side): number {
+  return data.field.towers.positions.length - s.buildings.filter(b => b.side !== side && b.kind === 'tower' && b.hp > 0).length;
 }

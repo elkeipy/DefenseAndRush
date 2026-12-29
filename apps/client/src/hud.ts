@@ -1,9 +1,9 @@
 // DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
 import type { AiLevel, CardKey, Deck, GameData } from '@dr/data';
-import { allCards, deployCount, deployFull, deployLimit, isDeck, randomDeck, scrumBlock, towerToSwap, trapToSwap, type DenyReason, type MatchSummary, type Side } from '@dr/sim';
+import { allCards, deployCount, deployFull, deployLimit, elixirMult, hpLeader, isDeck, randomDeck, scrumBlock, towerToSwap, trapToSwap, type DenyReason, type MatchState, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
-import { ScoreGain, passMeter } from './meter.ts';
+import { passMeter, towerCells, towersBroken } from './meter.ts';
 import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
 import { markerSvg } from './look.ts';
 import { CHAR } from './chars.ts';
@@ -45,6 +45,7 @@ const PASS_KEY = '5';
 /** 스크럼 단축키 */
 const SCRUM_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 const TOAST_MS = 2200;
+const LOW_HP = 0.35; // 수치 아님: 타워 HP 칸이 주황으로 바뀌는 비율
 const MARK_PX = 14; // 수치 아님: 카드 버튼 역할 표식 크기
 /** 선수도 탑도 아닌 카드의 그림(직접 그린 SVG) */
 const DRAWN = { rally: 'cards/rally.svg', net: 'cards/net.svg' };
@@ -89,11 +90,11 @@ export class Hud {
   onDecks: () => void = () => {};
   private readonly opts: HudOpts;
   private toastTimer = 0;
-  private readonly gains = [new ScoreGain(), new ScoreGain()];
+  private readonly broken = [0, 0];
 
   private readonly sfx: Sfx;
   private readonly td = new TouchdownShow(el('td'));
-  private tdPts = 0;
+  private tdDmg = 0;
   private readonly clock = new ClockShow(el('count'));
   private readonly cue: ClockCue;
   private readonly gate = new StartGate<AiLevel>(level => this.restart(level));
@@ -101,7 +102,7 @@ export class Hud {
   constructor(controller: MatchController, sfx: Sfx, opts: HudOpts) {
     this.c = controller;
     this.opts = opts;
-    this.cue = new ClockCue(controller.data.scoring.finalSec);
+    this.cue = new ClockCue(controller.data.match.elixir.boosts);
     this.sfx = sfx;
     const mute = el<HTMLButtonElement>('mute');
     const showMute = (): void => { mute.textContent = sfx.muted ? '🔇' : '🔊'; mute.title = sfx.muted ? '소리 켜기 (M)' : '소리 끄기 (M)'; };
@@ -145,8 +146,8 @@ export class Hud {
       if (ev.type === 'denied' && ev.input.side === 0) {
         this.toast(ev.reason === 'limit' && ev.input.type === 'deploy' ? limitText(this.c.data, ev.input.card) : DENY_TEXT[ev.reason]);
       }
-      else if (ev.type === 'score' && ev.source === 'td') this.tdPts = ev.pts; // 바로 뒤에 touchdown 사건이 온다
-      else if (ev.type === 'touchdown') this.td.play(ev.side, this.tdPts);
+      else if (ev.type === 'blast' && ev.source === 'td') this.tdDmg += ev.dmg; // 세 곳의 폭발 바로 뒤에 touchdown 사건이 온다
+      else if (ev.type === 'touchdown') { this.td.play(ev.side, this.tdDmg); this.tdDmg = 0; }
       else if (ev.type === 'over') this.showEnd();
     });
     el('end').addEventListener('click', e => {
@@ -296,6 +297,7 @@ export class Hud {
     this.c.paused = false;
     this.dealHand();
     this.td.clear();
+    this.tdDmg = 0;
     this.clock.clear();
     this.selected = null;
     this.aim = null;
@@ -308,20 +310,20 @@ export class Hud {
     if (!sum) return;
     this.clock.clear();
     const end = el('end');
-    end.innerHTML = endHtml(sum, this.c.state.balanceVersion, this.c.ai.level);
+    end.innerHTML = endHtml(sum, this.c.state, this.c.data, this.c.ai.level);
     end.hidden = false;
   }
 
   update(): void {
     const c = this.c, s = c.state, data: GameData = c.data, hz = data.match.hz;
     const left = Math.max(0, (s.durationTicks - s.tick) / hz);
-    this.score(1, 'foe');
-    this.score(0, 'me');
+    this.towers(1, 'foe');
+    this.towers(0, 'me');
     el('time').textContent = mmss(left);
     const cue = s.over ? null : this.cue.feed(left);
     if (cue) {
-      this.clock.play(cue, data.scoring.finalSec, data.scoring.finalMult);
-      this.sfx.play(cue.kind === 'final' ? 'finalCall' : cue.n <= 3 ? 'tickLast' : 'tick'); // 수치 아님: 마지막 3초는 높은 소리
+      this.clock.play(cue, data.match.elixir.boostPass);
+      this.sfx.play(cue.kind === 'boost' ? 'finalCall' : cue.n <= 3 ? 'tickLast' : 'tick'); // 수치 아님: 마지막 3초는 높은 소리
     }
     el('time').classList.toggle('hurry', left <= data.scoring.finalSec && !s.over);
     el('final').hidden = !(left <= data.scoring.finalSec && !s.over);
@@ -332,6 +334,10 @@ export class Hud {
     const e = s.elixir[0];
     (el('elixir').firstElementChild as HTMLElement).style.width = `${(e / data.match.elixir.max) * 100}%`;
     el('elixir-n').textContent = e.toFixed(1);
+    const mult = s.over ? 1 : elixirMult(s, data), x = el('elixir-x');
+    x.hidden = mult <= 1;
+    if (mult > 1) x.textContent = `×${mult}`;
+    el('elixir').classList.toggle('boost', mult > 1);
     for (const b of this.cardBar.querySelectorAll<HTMLButtonElement>('button[data-card]')) {
       const k = b.dataset.card as CardKey;
       const poor = e < data.cards[k].cost;
@@ -358,13 +364,21 @@ export class Hud {
     this.passBtn.classList.toggle('ready', block === null && !this.passMode);
   }
 
-  /** 점수와 방금 오른 "+N". 오를 때마다 숫자가 튄다. */
-  private score(side: Side, who: 'me' | 'foe'): void {
-    const n = this.c.state.score[side], box = el(`score-${who}`);
-    const g = this.gains[side].feed(n, performance.now());
-    box.textContent = String(n);
-    el(`gain-${who}`).textContent = g.gain > 0 ? `+${g.gain}` : '';
-    if (g.bumped) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); } // 다시 재생
+  /** 본진 셋의 남은 HP와 이 편이 부순 상대 옆 타워 수. 부술 때마다 숫자가 튀고, 앞선 편은 테두리가 빛난다. */
+  private towers(side: Side, who: 'me' | 'foe'): void {
+    const s = this.c.state, data = this.c.data, n = towersBroken(s, data, side), box = el(`broken-${who}`);
+    if (box.textContent !== String(n)) box.textContent = String(n);
+    if (n > this.broken[side]) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); } // 다시 재생
+    this.broken[side] = n;
+    towerCells(s, data, side).forEach((t, i) => {
+      const cell = el(`hps-${who}`).children[i] as HTMLElement, label = cell.lastElementChild!, text = t.hp > 0 ? String(t.hp) : '✕';
+      if (label.textContent === text) return;
+      label.textContent = text;
+      (cell.firstElementChild as HTMLElement).style.width = `${t.frac * 100}%`;
+      cell.classList.toggle('down', t.hp <= 0);
+      cell.classList.toggle('low', t.hp > 0 && t.frac < LOW_HP);
+    });
+    box.closest('.who')!.classList.toggle('lead', hpLeader(s) === side);
   }
 
   /** 상대 패스: 평소엔 작은 띠, 던질 수 있을 때만 빨갛게. */
@@ -400,6 +414,7 @@ function menuHtml(data: GameData): string {
   <button data-level="hard" class="hard">${LEVEL_NAME.hard}</button>
   <button data-level="expert" class="expert">${LEVEL_NAME.expert}</button>
   </div>
+  <p class="tip">패스를 받으면 가까운 타워가, 터치다운하면 셋 다 터집니다</p>
   <p class="tip">매우 어려움: 수비를 피해 달리고 내 패스를 가로챕니다</p>
   <p class="tip">◀ ▶ 로 스크럼을 밀어 상대가 지나올 틈을 바꾸세요</p>
   <div class="load"><i></i><span></span></div>
@@ -407,16 +422,21 @@ function menuHtml(data: GameData): string {
 </div>`;
 }
 
-function endHtml(sum: MatchSummary, balanceVersion: string, level: AiLevel): string {
+function endHtml(sum: MatchSummary, s: MatchState, data: GameData, level: AiLevel): string {
   const title = sum.winner === 0 ? '🏆 승리!' : sum.winner === 1 ? '패배' : '무승부';
   const why = sum.reason === 'king' ? '본진 파괴' : '시간 종료';
-  const ps = sum.pass[0], src = sum.bySource[0];
+  const ps = sum.pass[0];
+  const row = (name: string, k: 'pass' | 'td' | 'tower'): string => `<tr><td>${name}</td>${sum.bySource.map(b => `<td>${Math.round(b[k])}</td>`).join('')}</tr>`;
+  const hp = (side: Side): number => towerCells(s, data, side).reduce((a, t) => a + t.hp, 0);
   return `<div class="card">
   <h2>${title}</h2>
-  <p class="why">${why} · ${sum.score[0]} : ${sum.score[1]} · 난이도 ${LEVEL_NAME[level]}</p>
-  <p class="pass">시도 ${ps.thrown} · 캐치 ${ps.caught} · 가로채기 당함 ${ps.intercepted} · 실패 ${ps.failed}</p>
-  <p class="src">패스 ${src.pass} · 전진 ${src.run} · 터치다운 ${src.td} · 타워 ${src.tower} · 태클 ${src.tackle}</p>
-  <p class="ver">${BUILD} · 밸런스 ${balanceVersion}</p>
+  <p class="why">${why} · 난이도 ${LEVEL_NAME[level]}</p>
+  <table class="vs"><tr><th></th><th>나</th><th>상대</th></tr>
+  <tr><td>부순 옆 타워</td><td>${towersBroken(s, data, 0)}</td><td>${towersBroken(s, data, 1)}</td></tr>
+  <tr><td>남은 타워 HP</td><td>${hp(0)}</td><td>${hp(1)}</td></tr>
+  ${row('패스로 준 피해', 'pass')}${row('터치다운 피해', 'td')}${row('선수·탑이 준 피해', 'tower')}</table>
+  <p class="pass">내 패스: 시도 ${ps.thrown} · 캐치 ${ps.caught} · 뺏김 ${ps.intercepted} · 실패 ${ps.failed}</p>
+  <p class="ver">${BUILD} · 밸런스 ${s.balanceVersion}</p>
   <button data-action="restart">다시 하기</button>
   <button data-action="menu" class="sub">덱·난이도 바꾸기</button>
 </div>`;

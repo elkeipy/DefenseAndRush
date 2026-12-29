@@ -5,7 +5,7 @@ import { removeDead, stepBuildings, stepShells, stepSlows, stepUnits } from './c
 import { cellBlocked, turretCell } from './grid.ts';
 import { baseDeck, cycle, dealHand } from './deck.ts';
 import { deployFull, towerToSwap, trapToSwap } from './limit.ts';
-import { checkEnd } from './scoring.ts';
+import { checkEnd, elixirMult } from './scoring.ts';
 import { moveScrum, newScrum, scrumBlock, stepScrums } from './scrum.ts';
 import { castRally, layTrap, rallied, stepSupport } from './support.ts';
 import { startDir } from './steer.ts';
@@ -158,7 +158,7 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
   for (const input of inputs) handleInput(s, data, input, ev);
   // 2. 엘릭서
   if (!s.over) {
-    const per = 1 / (data.match.elixir.regenSec * data.match.hz);
+    const per = elixirMult(s, data) / (data.match.elixir.regenSec * data.match.hz);
     for (const side of SIDES) s.elixir[side] = Math.min(data.match.elixir.max, s.elixir[side] + per);
   }
   stepSlows(s, data); // 서리 탑: 이번 틱의 모든 이동에 쓴다

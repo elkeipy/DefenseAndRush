@@ -1,7 +1,7 @@
 import type { GameData } from './types.ts';
 
 // 값 종류: pos = 0보다 큼, unit = 0~1, nonneg = 0 이상, num = 유한한 수, str = 비어 있지 않은 문자열, bool = 참/거짓
-type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'family' | 'buildingKind' | 'spellKind' | 'trapKind';
+type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'family' | 'buildingKind' | 'spellKind' | 'trapKind' | 'boostList';
 interface Schema { [key: string]: Leaf | Schema | { each: Schema } }
 
 const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'pos' } as const;
@@ -52,8 +52,9 @@ const schema: Schema = {
   scoring: {
     passPtsPerYard: 'pos', runPtsPerYard: 'pos', touchdown: 'pos', tower: 'pos', tackle: 'nonneg', longPassYards: 'pos',
     longPassMult: 'pos', finalSec: 'pos', finalMult: 'pos', comebackCheckSec: 'pos',
+    hp: { on: 'bool', catchPerYard: 'nonneg', runPerYard: 'nonneg', tdKing: 'nonneg', tdTower: 'nonneg' },
   },
-  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos' }, limits: { units: 'pos', turrets: 'pos', traps: 'pos' }, deck: { size: 'pos', hand: 'pos', base: 'cardList' } },
+  match: { durationSec: 'pos', hz: 'pos', elixir: { start: 'nonneg', regenSec: 'pos', max: 'pos', boosts: 'boostList', boostPass: 'bool' }, limits: { units: 'pos', turrets: 'pos', traps: 'pos' }, deck: { size: 'pos', hand: 'pos', base: 'cardList' } },
   scrum: { men: 'pos', widthPx: 'nonneg', depthPx: 'pos', clearPx: 'nonneg', y: 'pos', stepPx: 'pos', speed: 'pos', cost: 'nonneg', coolSec: 'pos' },
   ai: { normal: aiLevel, hard: aiLevel, expert: aiLevel },
 };
@@ -86,6 +87,13 @@ function checkLeaf(kind: Leaf, v: unknown, path: string, root: Record<string, un
     case 'bounceList':
       if (!Array.isArray(v)) errs.push(`${path}: 목록이어야 함 (비어 있으면 튀지 않음)`);
       else v.forEach((x, i) => num(x, `${path}[${i}]`, 'pos'));
+      break;
+    case 'boostList':
+      if (!Array.isArray(v)) errs.push(`${path}: 목록이어야 함 (비어 있으면 늘 같은 속도)`);
+      else v.forEach((b, i) => {
+        if (!isObj(b)) errs.push(`${path}[${i}]: 객체여야 함`);
+        else for (const k of ['leftSec', 'mult']) num(b[k], `${path}[${i}].${k}`, 'pos');
+      });
       break;
     case 'posList':
       if (!Array.isArray(v) || v.length === 0) errs.push(`${path}: 비어 있지 않은 목록이어야 함`);

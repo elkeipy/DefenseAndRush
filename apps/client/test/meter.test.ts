@@ -1,8 +1,8 @@
-// 패스 표시(버튼·QB 고리·상대 띠)와 점수 상승 표시 계산.
+// 패스 표시(버튼·QB 고리·상대 띠)와 본진 HP 표시 계산.
 import { describe, expect, it } from 'vitest';
 import { gameData as data } from '@dr/data';
-import { createMatch } from '@dr/sim';
-import { GAIN_MS, ScoreGain, passMeter } from '../src/meter.ts';
+import { createMatch, stepMatch } from '@dr/sim';
+import { passMeter, towerCells, towersBroken } from '../src/meter.ts';
 
 const hz = data.match.hz;
 describe('passMeter', () => {
@@ -23,21 +23,28 @@ describe('passMeter', () => {
     s.pass[0].windowTicks = hz;
     expect(passMeter(s, data, 0).state).toBe('elixir');
   });
+  it.each([[70, 20], [62, 10], [35, 20], [20, 20], [100, 5]])('with %i s left and %i s of charge to go, the countdown is the real wait through the boosts', (left, need) => {
+    const s = createMatch(data, { seed: 1 }), p = s.pass[0];
+    s.tick = s.durationTicks - left * hz;
+    p.chargeTicks = p.needTicks - need * hz;
+    const said = passMeter(s, data, 0).secs;
+    let ticks = 0;
+    while (p.windowTicks === null) { stepMatch(s, data, []); ticks++; }
+    expect(Math.abs(said - ticks / hz)).toBeLessThanOrEqual(1);
+  });
 });
 
-describe('ScoreGain', () => {
-  it('adds up points that arrive close together, then clears', () => {
-    const g = new ScoreGain();
-    expect(g.feed(0, 0)).toEqual({ gain: 0, bumped: false });
-    expect(g.feed(3, 100)).toEqual({ gain: 3, bumped: true });
-    expect(g.feed(3, 150)).toEqual({ gain: 3, bumped: false });
-    expect(g.feed(4, 200)).toEqual({ gain: 4, bumped: true });
-    expect(g.feed(4, 200 + GAIN_MS)).toEqual({ gain: 0, bumped: false });
-    expect(g.feed(6, 300 + GAIN_MS)).toEqual({ gain: 2, bumped: true });
+describe('tower HP display', () => {
+  it('lists left tower, king, right tower as whole numbers', () => {
+    const s = createMatch(data, { seed: 1 }), k = s.buildings.find(b => b.side === 1 && b.kind === 'king')!;
+    k.hp = 0.4; // 살아 있으면 0으로 보이지 않는다
+    expect(towerCells(s, data, 1).map(c => c.hp)).toEqual([data.field.towers.hp, 1, data.field.towers.hp]);
+    expect(towerCells(s, data, 0).map(c => c.frac)).toEqual([1, 1, 1]);
   });
-  it('a restart (score drops) shows nothing', () => {
-    const g = new ScoreGain();
-    g.feed(9, 0);
-    expect(g.feed(0, 10)).toEqual({ gain: 0, bumped: false });
+  it('a broken tower stays in its place with 0 HP and counts for the other side', () => {
+    const s = createMatch(data, { seed: 1 });
+    s.buildings = s.buildings.filter(b => !(b.side === 1 && b.x === data.field.towers.positions[0].x));
+    expect(towerCells(s, data, 1).map(c => c.hp > 0)).toEqual([false, true, true]);
+    expect([towersBroken(s, data, 0), towersBroken(s, data, 1)]).toEqual([1, 0]);
   });
 });

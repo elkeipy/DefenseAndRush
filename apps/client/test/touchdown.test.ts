@@ -9,10 +9,10 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('touchdown show', () => {
-  it('spells TOUCHDOWN! letter by letter and shows the points', () => {
-    const html = touchdownHtml(20);
+  it('spells TOUCHDOWN! letter by letter and shows the damage as a whole number', () => {
+    const html = touchdownHtml(1199.6);
     expect([...html.matchAll(/data-c="(.)"/g)].map(m => m[1]).join('')).toBe('TOUCHDOWN!');
-    expect(html).toContain('+20');
+    expect(html).toContain('타워 피해 1200');
   });
   it('sits on a comic burst, not on striped sun rays', () => {
     const html = touchdownHtml(20), css = readFileSync(join(import.meta.dirname, '..', 'src', 'style.css'), 'utf8');

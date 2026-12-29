@@ -8,6 +8,8 @@ export interface MatchSummary {
   winner: Side | null; reason: 'time' | 'king' | null; score: [number, number];
   bySource: [Record<ScoreSource, number>, Record<ScoreSource, number>];
   pass: [PassStats, PassStats]; comeback: ComebackClass;
+  /** 편마다 부순 옆 타워 수, 먼저 부순 편(없거나 같은 틱이면 null), 끝난 틱 */
+  towersDown: [number, number]; firstTower: Side | null; endTick: number;
 }
 
 const sources: ScoreSource[] = ['pass', 'run', 'td', 'tower', 'tackle'];
@@ -28,9 +30,16 @@ export function analyzeMatch(s: MatchState, events: SimEvent[], data: GameData):
     }
   }
 
+  const towersDown: [number, number] = [0, 0];
+  let firstTower: Side | null = null;
+  for (const e of events) if (e.type === 'destroyed' && e.kind === 'tower' && e.by !== null) {
+    if (towersDown[0] + towersDown[1] === 0) firstTower = e.by;
+    towersDown[e.by]++;
+  }
+
   return {
     winner: s.over?.winner ?? null, reason: s.over?.reason ?? null,
-    score: [s.score[0], s.score[1]], bySource, pass, comeback: classify(s, data),
+    score: [s.score[0], s.score[1]], bySource, pass, comeback: classify(s, data), towersDown, firstTower, endTick: s.tick,
   };
 }
 
@@ -47,8 +56,11 @@ function classify(s: MatchState, data: GameData): ComebackClass {
     swing[i] += e.pts;
     if (e.source !== 'tower' && e.source !== 'tackle') passSwing[i] += e.pts;
   }
-  if (before[0] === before[1]) return 'tied-at-check';
-  const leader: Side = before[0] > before[1] ? 0 : 1;
+  const falls = [0, 0]; // HP 규칙: 그때까지 부순 옆 타워가 먼저다
+  for (const f of s.falls ?? []) if (f.tick < checkTick) falls[f.side]++;
+  const lead = falls[0] - falls[1] || before[0] - before[1];
+  if (lead === 0) return 'tied-at-check';
+  const leader: Side = lead > 0 ? 0 : 1;
   if (leader === winner) return 'held';
   return (passSwing[0] - passSwing[1]) >= (swing[0] - swing[1]) / 2 ? 'comeback' : 'other-reversal';
 }

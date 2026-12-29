@@ -11,9 +11,15 @@
     <div id="app">
       <div id="top">
         <div id="scoreline">
-          <span class="who foe"><small>상대</small><b id="score-foe">0</b><em id="gain-foe"></em></span>
+          <div class="who foe">
+            <div class="cnt"><small>상대</small><span>부순 탑 <b id="broken-foe">0</b></span></div>
+            <div class="hps" id="hps-foe"><span><i></i><em></em></span><span class="king"><i></i><em></em></span><span><i></i><em></em></span></div>
+          </div>
           <span id="clock"><span id="time">3:00</span><span id="final" hidden>🔥</span></span>
-          <span class="who me"><b id="score-me">0</b><small>나</small><em id="gain-me"></em></span>
+          <div class="who me">
+            <div class="cnt"><small>나</small><span>부순 탑 <b id="broken-me">0</b></span></div>
+            <div class="hps" id="hps-me"><span><i></i><em></em></span><span class="king"><i></i><em></em></span><span><i></i><em></em></span></div>
+          </div>
         </div>
         <div id="foeline">
           <div class="band" id="pass-foe"><i></i><span>상대 패스</span></div>
@@ -25,7 +31,7 @@
         <div id="scrumline">
           <button type="button" data-scrum="-1" aria-label="스크럼을 왼쪽으로"><i></i><span>◀</span><b></b></button>
           <div id="next"></div>
-          <div id="elixir"><i></i><span id="elixir-n">5.0</span></div>
+          <div id="elixir"><i></i><span id="elixir-n">5.0</span><b id="elixir-x" hidden></b></div>
           <button type="button" data-scrum="1" aria-label="스크럼을 오른쪽으로"><i></i><b></b><span>▶</span></button>
         </div>
         <div id="cards"></div>

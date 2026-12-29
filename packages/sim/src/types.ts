@@ -58,6 +58,8 @@ export interface MatchState extends RngHolder {
   units: Unit[]; buildings: Building[]; balls: Ball[]; shells: Shell[]; traps: Trap[]; pass: [PassState, PassState];
   scrums: [Scrum, Scrum];
   scoreLog: ScoreEntry[];
+  /** HP 규칙(scoring.hp)에서 옆 타워가 부서진 때와 부순 편 */
+  falls?: { tick: number; side: Side }[];
   over: { winner: Side | null; reason: 'time' | 'king' } | null;
   nextId: number; balanceVersion: string;
   /** 편마다 고른 덱 */
@@ -82,6 +84,8 @@ export type SimEvent =
   | { type: 'passFailed'; side: Side; why: 'stopped' | 'out' }
   | { type: 'score'; side: Side; pts: number; source: ScoreSource }
   | { type: 'touchdown'; side: Side; unitId: number }
+  /** HP 규칙: 공을 받거나 들고 간 자리(x, y)에서 터져 상대 본진 건물 toId가 dmg를 잃었다 */
+  | { type: 'blast'; side: Side; toId: number; x: number; y: number; dmg: number; source: 'pass' | 'run' | 'td' }
   | { type: 'tackled'; side: Side; unitId: number; runPts: number; /** 쓰러뜨린 편과 그 편이 받은 점수 */ by: Side | null; pts: number }
   | { type: 'hit'; side: Side; fromId: number; toId: number; dmg: number; /** 떨어진 포탄에 맞음(날아오는 그림은 따로 그렸다) */ splash?: true }
   /** 박격포가 (x1, y1)로 쐈다 / 포탄이 떨어졌다 */

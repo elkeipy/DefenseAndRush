@@ -1,10 +1,9 @@
-import { gameData } from '@dr/data';
 import { describe, expect, test } from 'vitest';
 import { addScore } from '../src/scoring.ts';
 import { createMatch, spawnUnit } from '../src/match.ts';
 import { stepCarriers } from '../src/pass.ts';
 import type { Unit } from '../src/types.ts';
-import { king, newMatch, stepN } from './helpers.ts';
+import { gameData, king, newMatch, stepN } from './helpers.ts';
 
 test('final 30s doubles pass/run/td but not tower', () => {
   const s = newMatch(); s.tick = s.durationTicks - 600;

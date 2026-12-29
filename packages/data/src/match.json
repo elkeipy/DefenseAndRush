@@ -1,1 +1,1 @@
-{"durationSec":180,"hz":20,"elixir":{"start":5,"regenSec":1.4,"max":10},"deck":{"size":8,"hand":4,"base":["guard","bulwark","receiver","acro","lineman","turret","mortar","frost"]},"limits":{"units":5,"turrets":2,"traps":1}}
+{"durationSec":180,"hz":20,"elixir":{"start":5,"regenSec":1.4,"max":10,"boosts":[{"leftSec":60,"mult":2},{"leftSec":30,"mult":3}],"boostPass":true},"deck":{"size":8,"hand":4,"base":["guard","bulwark","receiver","acro","lineman","turret","mortar","frost"]},"limits":{"units":5,"turrets":2,"traps":1}}

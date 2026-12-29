@@ -1,6 +1,6 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { dist, ticksOf } from './geom.ts';
-import { addScore } from './scoring.ts';
+import { addScore, noteDamage } from './scoring.ts';
 import { blockFor, inside, walk, type Block } from './scrum.ts';
 import { runStep } from './steer.ts';
 import { escortSpot } from './support.ts';
@@ -13,11 +13,12 @@ const isBuilding = (t: Target): t is Building => 'kind' in t;
 
 export function hit(s: MatchState, data: GameData, attacker: { id: number; side: Side }, target: Target, dmg: number, events: SimEvent[], splash = false): void {
   const wasAlive = target.hp > 0;
+  if (isBuilding(target)) noteDamage(s, data, attacker.side, target, dmg, 'tower');
   target.hp -= dmg;
   events.push({ type: 'hit', side: attacker.side, fromId: attacker.id, toId: target.id, dmg, ...(splash ? { splash } : {}) });
   if (wasAlive && target.hp <= 0) {
     target.killedBy = attacker.side;
-    if (isBuilding(target) && target.kind === 'tower') addScore(s, data, attacker.side, data.scoring.tower, 'tower', events);
+    if (isBuilding(target) && target.kind === 'tower' && !data.scoring.hp.on) addScore(s, data, attacker.side, data.scoring.tower, 'tower', events);
   }
 }
 
@@ -162,7 +163,7 @@ export function removeDead(s: MatchState, data: GameData, events: SimEvent[]): v
   for (const u of s.units) {
     if (u.hp > 0 || !u.carrier) continue;
     const by = u.killedBy ?? null;
-    const pts = by !== null && data.scoring.tackle > 0 ? addScore(s, data, by, data.scoring.tackle, 'tackle', events) : 0;
+    const pts = by !== null && data.scoring.tackle > 0 && !data.scoring.hp.on ? addScore(s, data, by, data.scoring.tackle, 'tackle', events) : 0;
     events.push({ type: 'tackled', side: u.side, unitId: u.id, runPts: u.runPts, by, pts });
   }
   s.units = s.units.filter(u => u.hp > 0);

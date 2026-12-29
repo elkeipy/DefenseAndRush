@@ -1,9 +1,8 @@
 // 막는 재미: 수비수가 타워 옆에서 버티기, 공 든 상대 먼저 노리기, 태클 점수.
-import { gameData as data } from '@dr/data';
 import { describe, expect, test } from 'vitest';
 import { spawnUnit } from '../src/match.ts';
 import type { MatchState, Unit } from '../src/types.ts';
-import { newMatch, stepN } from './helpers.ts';
+import { gameData as data, newMatch, stepN } from './helpers.ts';
 
 const hz = data.match.hz;
 const mk = (s: MatchState, side: 0 | 1, card: 'guard' | 'rhino' | 'cheetah' | 'lineman' | 'receiver', x: number, y: number): Unit => spawnUnit(s, data, side, card, x, y) as Unit;

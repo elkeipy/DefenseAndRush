@@ -77,8 +77,8 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
         <li>내 진영에 수비 건물·수비 캐릭터를 두면서 <b>동시에 공격</b></li>
         <li><b>엘릭서 하나</b>를 수비에 쓸지 공격에 쓸지 매 순간 선택</li>
         <li>수비 캐릭터를 <b>탭하면 공격으로 전환</b> (되돌릴 수 없음)</li>
-        <li>패스가 충전되면 <b>쿼터백이 공을 던져</b> 내 공격수가 받으면 큰 점수, 상대가 받으면 역습</li>
-        <li>건물 파괴 점수 + 패스·전진·터치다운 점수 합산, <b>본진 파괴 시 즉시 승리</b></li>
+        <li>패스가 충전되면 <b>쿼터백이 공을 던져</b> 내 공격수가 받으면 가까운 상대 탑이 폭발하고, 상대가 받으면 역습</li>
+        <li>패스와 터치다운으로 상대 탑 셋의 HP를 깎고, <b>본진 파괴 시 즉시 승리</b>. 시간이 끝나면 옆 탑을 더 부순 쪽(같으면 HP가 많은 쪽)</li>
       </ul>
     </div>
     <div class="card">
@@ -96,8 +96,8 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
         <li>✅ 동시 진행, 위·아래 진영, 공유 자원, 탭으로 공격 전환</li>
         <li>✅ 체력만 사용(별도 스태미나 없음), 공을 들면 느려짐(역할마다 다름)</li>
         <li>✅ 건물 파괴도 승패에 포함</li>
-        <li>✅ 패스는 어렵지만 점수가 크고, 역전의 찬스가 되는 것이 재미 포인트</li>
-        <li>✅ 장거리 보너스 ×1.3, 마지막 30초 패스·전진·터치다운 점수 ×2</li>
+        <li>✅ 패스는 어렵지만 피해가 크고, 역전의 찬스가 되는 것이 재미 포인트</li>
+        <li>✅ 장거리 보너스 ×1.3, 60초 남으면 엘릭서와 패스 충전 ×2, 30초 남으면 ×3</li>
         <li>✅ 패스 간격 20초 (30초는 느슨해서 줄임)</li>
         <li>✅ 동시에 둘 수 있는 수: 선수 합쳐서 5명, 방어탑 2개</li>
         <li>✅ 리시버는 끌어서 그린 경로대로 달리고, 아슬아슬한 공은 다이빙으로 잡음</li>
@@ -132,7 +132,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   <h3 style="margin-top:16px">v2 기준 레퍼런스 비교</h3>
   <table>
     <tr><th>게임</th><th>가져올 것</th><th>다르게 할 것</th></tr>
-    <tr><td>Clash Royale</td><td>위·아래 진영, 엘릭서, 3분, 본진 파괴 즉시 승리</td><td>왕관 대신 <b>점수 합산</b>, 패스로 점수를 얻는 두 번째 승리 경로</td></tr>
+    <tr><td>Clash Royale</td><td>위·아래 진영, 엘릭서, 3분, 본진 파괴 즉시 승리</td><td>탑 셋의 HP로 겨루되, <b>패스로 탑을 치는</b> 두 번째 승리 경로</td></tr>
     <tr><td>Kingdom Rush</td><td>방어 건물로 막는 손맛</td><td>고정 슬롯 대신 내 진영의 원하는 칸에 배치(2개까지), 건물은 시간이 지나면 약해짐</td></tr>
     <tr><td>Rush Royale 등 (일반 지식)</td><td>카드형 디펜스가 성립한다는 증거</td><td>자동 전투가 아닌 직접 조준(패스)</td></tr>
     <tr><td class="muted">(차별점)</td><td colspan="2">"실시간 전투 중 쿼터백 패스를 직접 조준하고, 캐치·가로채기로 판이 뒤집히는" 구조는 이번 조사에서 뚜렷한 선행작을 확인하지 못함 → 차별점이자 검증되지 않은 리스크</td></tr>
@@ -159,7 +159,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
 │  🗼        👑        🗼   │ 상대 방어탑 2 + 본진
 │      🛡   🏹   🛡         │ 상대 수비 캐릭터·건물
 │   🏃→         ←🦬        │
-│━━━━━━━━ 가운데선 ━━━━━━━━│ ← 전진 점수는 여기를 넘은 뒤부터
+│━━━━━━━━ 가운데선 ━━━━━━━━│ ← 양쪽 진영의 경계
 │        🏃      🏈        │ 내 볼 캐리어 (느려짐)
 │      🛡   🏹    ╲        │
 │  🗼        👑     ╲  🗼   │ 내 방어탑 2 + 본진
@@ -176,7 +176,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
         <li>20초마다 패스가 충전되면 10초 안에 쿼터백이 던진다(엘릭서 3)</li>
         <li>캐치하면 볼 캐리어가 되어 느려진 채 상대 엔드존으로 달린다(그린 경로가 남았으면 경로 먼저)</li>
         <li>상대가 받으면 가로채기 → 상대가 그대로 역습</li>
-        <li>3분 뒤 점수가 높은 쪽 승리. 본진을 부수면 즉시 승리</li>
+        <li>3분 뒤 옆 탑을 더 부순 쪽, 같으면 탑 HP가 많은 쪽 승리. 본진을 부수면 즉시 승리</li>
       </ol>
     </div>
   </div>
@@ -189,7 +189,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
       <tr><td>매치 구조</td><td>공수 교대, 4쿼터, 4다운에 10야드</td><td>3분 동안 동시 진행</td></tr>
       <tr><td>필드</td><td>가로 1레인 + 고정 타워 슬롯 8곳</td><td>위·아래 진영, 내 진영에 직접 배치(방어탑은 칸 단위)</td></tr>
       <tr><td>공격</td><td>다운마다 플레이콜(런/패스/블리츠/트릭)</td><td>카드 배치 + 수비 캐릭터 전환 + 쿼터백 패스</td></tr>
-      <tr><td>승패</td><td>터치다운 7점 등 미식축구 점수</td><td>패스·전진·터치다운 + 건물 파괴 점수, 본진 파괴 즉시 승리</td></tr>
+      <tr><td>승패</td><td>터치다운 7점 등 미식축구 점수</td><td>패스·터치다운으로 탑 HP 깎기, 본진 파괴 즉시 승리</td></tr>
       <tr><td>바뀐 이유</td><td colspan="2">사용자 의도는 처음부터 "수비와 공격이 동시에 진행되는 방식"이었고, v1은 이를 잘못 해석한 설계였음</td></tr>
     </table></details>
 </section>
@@ -203,7 +203,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   <table>
     <tr><th>루프</th><th>길이</th><th>플레이어가 하는 일</th><th>보상</th></tr>
     <tr><td>마이크로</td><td>수 초</td><td>카드 배치, 리시버 경로 그리기, 수비 캐릭터 전환, 패스 조준</td><td>유닛 처치, 캐치, 건물 피해</td></tr>
-    <tr><td>패스 사이클</td><td>약 20~30초</td><td>충전 동안 공격수를 올려 두고, 창이 열리면 타이밍 맞춰 던지기</td><td>패스·전진·터치다운 점수</td></tr>
+    <tr><td>패스 사이클</td><td>약 20~30초</td><td>충전 동안 공격수를 올려 두고, 창이 열리면 타이밍 맞춰 던지기</td><td>탑 폭발, 터치다운</td></tr>
     <tr><td>매치</td><td>3분</td><td>엘릭서 분배, 막판 30초 승부</td><td>승패</td></tr>
     <tr><td>메타</td><td>일/주</td><td>카드 수집·덱 구성 (MVP 범위 밖)</td><td>새 전술</td></tr>
   </table>
@@ -219,9 +219,9 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   <table>
     <tr><th>건물</th><th>체력</th><th>사거리</th><th>피해/초</th><th>파괴 시</th></tr>
     <tr><td>👑 본진</td><td>2400</td><td>140</td><td>40</td><td><b>즉시 승리</b></td></tr>
-    <tr><td>🗼 방어탑 ×2</td><td>1300</td><td>135</td><td>34</td><td>+30점</td></tr>
+    <tr><td>🗼 방어탑 ×2</td><td>1300</td><td>135</td><td>34</td><td>옆 탑 하나 앞섬</td></tr>
   </table>
-  <p class="muted">방어탑 ×2는 처음부터 서 있는 옆 타워이고, 카드로 짓는 방어탑(🏹)과 다릅니다. 카드 방어탑은 부숴도 점수가 없습니다.</p>
+  <p class="muted">방어탑 ×2는 처음부터 서 있는 옆 타워이고, 카드로 짓는 방어탑(🏹)과 다릅니다. 카드 방어탑은 승패에 들어가지 않습니다.</p>
   <h3 style="margin-top:14px">추가 후보 (아직 게임에 없음)</h3>
   <ul style="padding-left:20px;margin:.3em 0">
     <li>캐치 특화 타이트엔드: 캐치 영역 넓고 공을 들어도 덜 느려짐, 대신 비쌈</li>
@@ -269,34 +269,30 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
 </section>
 
 <!-- 7. 경제 -->
-<section class="pane" data-title="7 엘릭서·점수" id="p-econ">
+<section class="pane" data-title="7 엘릭서·피해" id="p-econ">
   <h2>엘릭서 예산</h2>
-  <p class="muted">충전 1.4초에 1, 시작 5, 최대 10, 패스 1회 3. 3분(180초) 동안 받는 엘릭서를 어디에 쓰는지 조절해 보세요.</p>
+  <p class="muted">충전 1.4초에 1(60초 남으면 2배, 30초 남으면 3배), 시작 5, 최대 10, 패스 1회 3. 3분(180초) 동안 받는 엘릭서를 어디에 쓰는지 조절해 보세요.</p>
   <div class="row">
     <label>패스 횟수 <input type="range" id="b-pass" min="0" max="8" step="1" value="5"> <b id="b-pass-v"></b></label>
     <label>수비 비중 <input type="range" id="b-def" min="0" max="100" step="5" value="45"> <b id="b-def-v"></b></label>
   </div>
   <div class="grid g4" id="budget"></div>
-  <h2 style="margin-top:18px">점수 계산기</h2>
-  <p class="muted">패스 거리 점수는 쿼터백부터, 전진 점수는 <b>가운데선을 넘은 뒤부터만</b> 셉니다. 게이지를 가득 채우면 상대 쪽 끝(약 96야드)까지 날아갑니다.</p>
+  <h2 style="margin-top:18px">피해 계산기</h2>
+  <p class="muted">패스 거리는 쿼터백부터 셉니다. 공을 들고 달리는 것만으로는 피해가 없습니다. 게이지를 가득 채우면 상대 쪽 끝(약 96야드)까지 날아갑니다.</p>
   <div class="row">
     <label>패스 거리 <input type="range" id="s-py" min="0" max="96" value="45"> <b id="s-py-v"></b></label>
-    <label>가운데선 넘은 전진 <input type="range" id="s-ry" min="0" max="50" value="12"> <b id="s-ry-v"></b></label>
     <label class="chk"><input type="checkbox" id="s-td"> 터치다운</label>
-    <label class="chk"><input type="checkbox" id="s-fin"> 마지막 30초</label>
     <label class="chk"><input type="checkbox" id="s-int"> 가로채기로 얻은 공</label>
   </div>
   <div class="grid g4" id="score-out"></div>
   <table style="margin-top:12px">
-    <tr><th>점수원</th><th>값 (가설)</th><th>장거리 ×1.3</th><th>마지막 30초 ×2</th></tr>
-    <tr><td>패스 거리</td><td>0.5점/야드 (던진 쪽이 받았을 때만)</td><td>40야드 이상</td><td>적용</td></tr>
-    <tr><td>전진</td><td>1점/야드, 가운데선 넘은 뒤부터</td><td>—</td><td>적용</td></tr>
-    <tr><td>터치다운</td><td>+20</td><td>—</td><td>적용</td></tr>
-    <tr><td>옆 타워 파괴</td><td>+30</td><td>—</td><td>미적용</td></tr>
-    <tr><td>태클 (공 든 상대를 쓰러뜨림)</td><td>+5</td><td>—</td><td>적용</td></tr>
-    <tr><td>본진 파괴</td><td>즉시 승리</td><td>—</td><td>—</td></tr>
+    <tr><th>피해</th><th>값 (가설)</th><th>장거리 ×1.3</th></tr>
+    <tr><td>패스 받기</td><td>HP 4/야드, 받은 자리에서 가장 가까운 탑 하나 (던진 쪽이 받았을 때만)</td><td>40야드 이상</td></tr>
+    <tr><td>터치다운</td><td>쿼터백 타워 HP 600, 옆 탑 둘 300씩. 득점한 선수는 교체 아웃</td><td>—</td></tr>
+    <tr><td>전진 · 태클</td><td>피해 없음</td><td>—</td></tr>
+    <tr><td>본진 파괴</td><td>즉시 승리</td><td>—</td></tr>
   </table>
-  <div class="note warn">마지막 30초에 45야드 패스를 잡으면 한 번에 +59점, 터치다운까지 하면 +40점이 더해집니다. 옆 타워(+30)보다 훨씬 큽니다. 의도한 "역전의 찬스"이며, 보통 AI끼리 200판을 돌리면 패스로 역전된 판이 22.1%로 목표(15~30%) 안입니다. 점수 비중은 패스 49.7% · 전진 32.7% · 태클 9.9% · 타워 5.5% · 터치다운 2.2%. 사람 기준 크기는 플레이테스트로 정해야 합니다.</div>
+  <div class="note warn">45야드 패스를 받으면 탑 하나가 HP 234를 잃고(옆 탑 1300의 18%), 터치다운은 셋을 합쳐 1200을 깎습니다. 막판에는 피해가 아니라 기회가 늘어납니다(엘릭서와 패스 충전 ×2, ×3). 보통 AI끼리 400판에서 패스로 역전된 판은 11.3%(어려움 19.1%, 매우 어려움 15.0%)로, 보통은 목표(15~30%)보다 낮습니다. 깎은 HP의 출처는 패스 52.4% · 선수와 탑 32.2% · 터치다운 15.3%. 사람 기준 크기는 플레이테스트로 정해야 합니다.</div>
 </section>
 
 <!-- 8. 타임라인 -->
@@ -341,7 +337,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   <details><summary>지금까지 확인한 것 / 아직 모르는 것</summary>
     <ul style="padding-left:20px">
       <li>✅ 규칙은 자동 테스트로, 화면 조작은 실제 브라우저를 움직이는 스모크로 확인</li>
-      <li>✅ 봇 대결로 밸런스 측정: 보통끼리 승률 50.5 / 49.0%, 패스로 역전된 판 23.6%, 캐치율 약 40%, 가로채기 약 21%</li>
+      <li>✅ 봇 대결로 밸런스 측정: 보통끼리 승률 51.5 / 48.5%, 패스로 역전된 판 11.3%, 캐치율 약 47%, 가로채기 약 24%</li>
       <li>✅ 개발 중 직접 해 보며 패스 조작, 패스 간격, 난이도, 연출을 고침</li>
       <li>❓ <b>여러 사람의 플레이테스트 기록 없음.</b> 사람 기준 캐치 성공률, 조준 난이도, 엘릭서 분배 고민은 더 확인해야 함</li>
       <li>❓ 실제 휴대폰에서의 프레임 속도는 재지 않음</li>
@@ -394,7 +390,7 @@ iframe{width:100%;height:1000px;border:1px solid var(--border,#ddd);border-radiu
   <div class="grid g4">
     <div class="card"><div class="muted">"한 번 더" 비율</div><div class="kpi">&gt; 60%</div></div>
     <div class="card"><div class="muted">패스 캐치 성공률 (사람)</div><div class="kpi">30~50%</div><div class="muted">어렵지만 해볼 만한 수준 · 보통 봇 약 40%, 사람은 미측정</div></div>
-    <div class="card"><div class="muted">패스로 역전된 판 비율</div><div class="kpi">15~30%</div><div class="muted">너무 높으면 앞 2분이 무의미 · 보통 봇 측정 23.6%</div></div>
+    <div class="card"><div class="muted">패스로 역전된 판 비율</div><div class="kpi">15~30%</div><div class="muted">너무 높으면 앞 2분이 무의미 · 보통 봇 측정 11.3%</div></div>
     <div class="card"><div class="muted">매치 완주율</div><div class="kpi">&gt; 85%</div></div>
   </div>
 </section>
@@ -427,7 +423,7 @@ pick($('mk-btns'),[
 pick($('ten-btns'),[
  {name:'엘릭서: 수비냐 공격이냐',d:'엘릭서는 하나뿐입니다. 방어탑을 세우면 막기 쉬워지지만 공격수가 줄고, 패스도 3을 씁니다. 패스 창이 열렸을 때 엘릭서가 없으면 기회를 그냥 흘려보냅니다.'},
  {name:'수비수 전환: 지금 뺄까',d:'수비 캐릭터를 탭하면 공격에 가담하지만 되돌릴 수 없습니다. 내 진영이 비는 위험을 지고 공격 숫자를 늘리는 결정입니다. 수비수는 가로채기 요원이기도 해서, 빼면 상대 패스를 끊을 손도 줄어듭니다.'},
- {name:'패스: 언제, 누구에게',d:'충전 후 10초 창 안에서 타이밍을 고릅니다. 리시버가 깊이 들어갈 때까지 기다리면 장거리(×1.3)가 되지만, 창을 놓치거나 상대 수비수 근처에 떨어지면 가로채기 역습을 맞습니다. 마지막 30초에는 패스·전진·터치다운·태클 점수가 2배라 판이 뒤집힐 수 있습니다.'}
+ {name:'패스: 언제, 누구에게',d:'충전 후 10초 창 안에서 타이밍을 고릅니다. 리시버가 깊이 들어갈 때까지 기다리면 장거리(×1.3)가 되지만, 창을 놓치거나 상대 수비수 근처에 떨어지면 가로채기 역습을 맞습니다. 마지막 60초부터는 엘릭서와 패스 충전이 2배, 30초부터는 3배라 판이 뒤집힐 수 있습니다.'}
 ],it=>{$('ten-detail').innerHTML='<h3>'+it.name+'</h3><p>'+it.d+'</p>'});
 
 /* ---------- 4. 루프 ---------- */
@@ -440,7 +436,7 @@ pick($('ten-btns'),[
    {id:'throw',x:700,y:170,t:'조준 & 던지기',d:'패스 버튼(5)을 누른 뒤, 방향을 잡고 누르고 있으면 파워 게이지가 왕복합니다. 떼는 순간의 게이지만큼 날아갑니다. 포물선과 도착 위치가 미리 보입니다.',c:'#ca8a04'},
    {id:'catch',x:480,y:170,t:'캐치 / 가로채기 / 튐',d:'낙하 원에 닿는 유닛 중 리시버 우선, 같으면 가까운 쪽이 잡습니다. 리시버는 살짝 먼 공에 다이빙합니다. 아무도 못 잡으면 3번까지 튑니다. 상대가 잡으면 역습.',c:'#dc2626'},
    {id:'run',x:260,y:170,t:'볼 캐리어 전진',d:'공을 들면 역할에 따라 느려진 채 상대 엔드존으로 달립니다. 리시버는 그린 경로가 남았으면 그 길을 먼저 달립니다. 체력이 0이 되면 끝. 가운데선을 넘은 뒤부터 1점/야드.',c:'#16a34a'},
-   {id:'score',x:40,y:170,t:'점수 / 승패',d:'패스·전진·터치다운·방어탑 파괴 점수를 합산합니다. 3분 후 높은 쪽 승리, 본진 파괴는 즉시 승리.',c:'#be185d'}];
+   {id:'score',x:40,y:170,t:'탑 HP / 승패',d:'패스와 터치다운, 선수의 공격이 상대 탑 셋의 HP를 깎습니다. 3분 후 옆 탑을 더 부순 쪽(같으면 HP가 많은 쪽) 승리, 본진 파괴는 즉시 승리.',c:'#be185d'}];
   let s='<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#888"/></marker></defs>';
   const W=160,H=60,link=(a,b)=>{const A=N.find(n=>n.id===a),B=N.find(n=>n.id===b);let x1,y1,x2,y2;
     if(A.y===B.y){if(B.x>A.x){x1=A.x+W;x2=B.x}else{x1=A.x;x2=B.x+W}y1=y2=A.y+H/2}else{x1=A.x+W/2;x2=B.x+W/2;y1=A.y+(B.y>A.y?H:0);y2=B.y+(B.y>A.y?0:H)}
@@ -472,32 +468,33 @@ const CARDS=[
 
 /* ---------- 7. 예산 · 점수 ---------- */
 function budget(){
-  const np=+$('b-pass').value,df=+$('b-def').value/100,total=5+180/1.4,pass=np*3,rest=Math.max(0,total-pass);
+  const np=+$('b-pass').value,df=+$('b-def').value/100,total=5+(120+30*2+30*3)/1.4,pass=np*3,rest=Math.max(0,total-pass);
   $('b-pass-v').textContent=np+'회';$('b-def-v').textContent=Math.round(df*100)+'%';
   const k=[['3분 총 엘릭서','약 '+Math.round(total)],['패스에 사용',pass+' ('+Math.round(pass/total*100)+'%)'],['수비에','약 '+Math.round(rest*df)+' → 방어탑 '+Math.floor(rest*df/4)+'개 또는 수비수 '+Math.floor(rest*df/3)+'명'],['공격에','약 '+Math.round(rest*(1-df))+' → 리시버 '+Math.floor(rest*(1-df)/3)+'명 또는 라인맨 '+Math.floor(rest*(1-df)/5)+'명']];
   $('budget').innerHTML=k.map(x=>'<div class="card"><div class="muted">'+x[0]+'</div><div class="kpi" style="font-size:17px">'+x[1]+'</div></div>').join('');
 }
 function score(){
-  const py=+$('s-py').value,ry=+$('s-ry').value,td=$('s-td').checked,fin=$('s-fin').checked,it=$('s-int').checked,f=fin?2:1,long=py>=40;
-  $('s-py-v').textContent=py+'야드';$('s-ry-v').textContent=ry+'야드';
-  const pp=it?0:Math.round(py*.5*(long?1.3:1)*f),rp=ry*f,tp=td?20*f:0;
-  const o=[['패스 거리',it?'0 (가로챈 공)':pp+(long?' 🚀':'')],['전진',rp],['터치다운',tp],['합계',pp+rp+tp]];
-  $('score-out').innerHTML=o.map((x,i)=>'<div class="card"'+(i===3?' style="border-color:var(--primary,#2563eb)"':'')+'><div class="muted">'+x[0]+'</div><div class="kpi">'+x[1]+'</div>'+(i===3?'<div class="muted">방어탑 '+((pp+rp+tp)/15).toFixed(1)+'개 분량</div>':'')+'</div>').join('');
+  const py=+$('s-py').value,td=$('s-td').checked,it=$('s-int').checked,long=py>=40;
+  $('s-py-v').textContent=py+'야드';
+  const pp=it?0:Math.round(py*4*(long?1.3:1)),tp=td?1200:0;
+  const o=[['패스 (가까운 탑)',it?'0 (가로챈 공)':pp+(long?' 🚀':'')],['터치다운 (600+300+300)',tp],['합계',pp+tp]];
+  $('score-out').innerHTML=o.map((x,i)=>'<div class="card"'+(i===2?' style="border-color:var(--primary,#2563eb)"':'')+'><div class="muted">'+x[0]+'</div><div class="kpi">'+x[1]+'</div>'+(i===2?'<div class="muted">옆 탑 '+((pp+tp)/1300).toFixed(1)+'개 분량</div>':'')+'</div>').join('');
 }
-['b-pass','b-def'].forEach(i=>$(i).oninput=budget);['s-py','s-ry','s-td','s-fin','s-int'].forEach(i=>$(i).oninput=score);budget();score();
+['b-pass','b-def'].forEach(i=>$(i).oninput=budget);['s-py','s-td','s-int'].forEach(i=>$(i).oninput=score);budget();score();
 
 /* ---------- 8. 패스 타임라인 ---------- */
 function timeline(){
   const k=+$('t-k').value,miss=k>=10;$('t-k-v').textContent=miss?'안 던짐(창 놓침)':k+'초 뒤';
   let t=0,need=20,segs=[],n=0,fin=0;
-  while(t<180){const open=t+need;if(open>=180){segs.push({a:t,b:180,c:'#9ca3af',l:'충전'});break}
+  const wait=from=>{let x=from,c=0;while(c<20&&x<180){c+=.05*(x>=150?3:x>=120?2:1);x+=.05}return c<20?999:x-from}; // 막판에는 충전이 2배, 3배
+  while(t<180){need=Math.round(wait(t)*10)/10;const open=t+need;if(open>=180){segs.push({a:t,b:180,c:'#9ca3af',l:'충전'});break}
     segs.push({a:t,b:open,c:'#9ca3af',l:'충전 '+need+'초'});
-    if(miss){const close=Math.min(180,open+10);segs.push({a:open,b:close,c:'#ef4444',l:'놓침'});t=close;need=20}
-    else{const th=Math.min(180,open+k);segs.push({a:open,b:Math.max(th,open+1.2),c:'#eab308',l:'🏈'});if(th<180){n++;if(th>=150)fin++}t=th;need=20}}
+    if(miss){const close=Math.min(180,open+10);segs.push({a:open,b:close,c:'#ef4444',l:'놓침'});t=close}
+    else{const th=Math.min(180,open+k);segs.push({a:open,b:Math.max(th,open+1.2),c:'#eab308',l:'🏈'});if(th<180){n++;if(th>=150)fin++}t=th}}
   const pct=x=>x/180*100;
   $('tl').innerHTML='<div style="position:absolute;left:'+pct(150)+'%;top:0;bottom:0;right:0;background:#f9731633"></div>'+
     segs.map(s=>'<div class="seg" style="left:'+pct(s.a)+'%;width:'+pct(s.b-s.a)+'%;top:26px;background:'+s.c+'" title="'+Math.round(s.a)+'~'+Math.round(s.b)+'초">'+s.l+'</div>').join('')+
-    '<div style="position:absolute;left:'+pct(150)+'%;top:4px;font-size:11px;padding-left:4px">🔥 ×2</div>';
+    '<div style="position:absolute;left:'+pct(150)+'%;top:4px;font-size:11px;padding-left:4px">🔥 ×3</div><div style="position:absolute;left:'+pct(120)+'%;top:4px;font-size:11px;padding-left:4px">×2</div>';
   $('tl-kpi').innerHTML=[['3분 동안 패스',n+'회'],['그중 마지막 30초',fin+'회'],['패스 엘릭서',n*3]].map(x=>'<div class="card"><div class="muted">'+x[0]+'</div><div class="kpi">'+x[1]+'</div></div>').join('');
 }
 $('t-k').oninput=timeline;timeline();
@@ -512,7 +509,7 @@ $('proto-reload').onclick=()=>{$('proto').srcdoc='';loadProto()};
 (function(){
   const N=[
    {x:20,y:30,t:'클라이언트',s:'Phaser · 입력 · 조준 UI',d:'렌더링과 입력만 담당. 패스는 "방향 + 떼는 순간의 게이지 값"을 입력으로 보냅니다.'},
-   {x:250,y:30,t:'시뮬 코어',s:'순수 TS · 고정 틱',d:'양 진영 전투, 패스 비행·튐·캐치 판정, 점수를 같은 코드로 계산(packages/sim, 1초에 20번). 화면 코드에 의존하지 않아 서버에서도 그대로 쓸 수 있습니다.'},
+   {x:250,y:30,t:'시뮬 코어',s:'순수 TS · 고정 틱',d:'양 진영 전투, 패스 비행·튐·캐치 판정, 탑 피해를 같은 코드로 계산(packages/sim, 1초에 20번). 화면 코드에 의존하지 않아 서버에서도 그대로 쓸 수 있습니다.'},
    {x:480,y:30,t:'Colyseus 서버',s:'예정 · 서버 권위형',d:'아직 만들지 않았습니다. 입력만 받아 시뮬을 진행. 패스 정확도가 지연에 민감하므로 입력 시각 보정 방식이 Phase 2 핵심 과제.'},
    {x:710,y:30,t:'데이터',s:'카드·규칙 JSON',d:'게임 수치는 전부 packages/data의 JSON에 있습니다. 코드를 고치지 않고 바꾸며, 게임에 묶어서 배포합니다.'},
    {x:250,y:150,t:'AI 상대',s:'카드·전환·패스',d:'보통·어려움·매우 어려움 3단계. 사람과 같은 입력만 냅니다. 봇끼리 수백 판을 돌려 밸런스를 재는 데도 씁니다.'},
@@ -541,12 +538,12 @@ $('proto-reload').onclick=()=>{$('proto').srcdoc='';loadProto()};
 (function(){
   const R=[
    {r:'모바일에서 카드 배치·수비수 탭·패스 조준이 한 화면에서 겹쳐 조작이 버거움',s:'med',m:'패스 버튼을 켜야만 조준되게 분리(적용 완료). 휴대폰에서 여러 사람이 해 보고 확인'},
-   {r:'막판 패스 한 번(×2, ×1.3)이 3분 동안의 플레이를 무의미하게 만듦',s:'high',m:'봇 시뮬 측정값 23.6%로 목표 15~30% 안(보통끼리). 사람 플레이테스트 뒤 배율·패스 점수 조정'},
+   {r:'먼저 탑을 부순 쪽이 그대로 이겨 뒤집기 어려움',s:'high',m:'봇 측정에서 먼저 부순 편이 90.5% 이김(보통끼리), 패스 역전 11.3%로 목표 15~30%보다 낮음. 사람 플레이테스트 뒤 막판 배율·패스 피해 조정'},
    {r:'가로채기가 실력보다 운으로 느껴짐',s:'med',m:'캐치 영역을 던질 때 항상 표시(적용 완료), 리시버 우선 규칙으로 예측 가능성 확보'},
    {r:'클래시 로얄과 너무 비슷해 보임',s:'high',m:'만화책 그림체와 캐치·다이빙·터치다운 연출로 구분(적용 완료). 첫 화면·튜토리얼도 패스 장면 중심으로'},
    {r:'PvP 지연이 패스 정확도를 해침',s:'med',m:'"던진 순간의 방향·게이지 값"만 서버로 보내는 입력 모델, 지연 보정 실험'},
    {r:'휴대폰에서 느리거나 불러오는 시간이 김',s:'med',m:'다 받은 뒤 시작하는 불러오기 화면, 느리면 화면 배율 낮추기(적용 완료). 실제 기기 측정은 남음'},
-   {r:'추격 보너스 없이 일방적인 판이 늘어남',s:'low',m:'사용자 결정(공평함 우선) 유지. 대신 마지막 30초 ×2가 역전 장치 역할'}];
+   {r:'추격 보너스 없이 일방적인 판이 늘어남',s:'low',m:'사용자 결정(공평함 우선) 유지. 대신 막판 엘릭서·패스 충전 ×2, ×3이 역전 장치 역할'}];
   let f='all';const L={high:['높음','bad'],med:['중간','warn'],low:['낮음','ok']};
   const draw=()=>{$('risk-t').innerHTML='<tr><th>리스크</th><th>수준</th><th>대응</th></tr>'+R.filter(x=>f==='all'||x.s===f).map(x=>'<tr><td>'+x.r+'</td><td><span class="tag '+L[x.s][1]+'">'+L[x.s][0]+'</span></td><td>'+x.m+'</td></tr>').join('')};
   pick($('risk-f'),[{name:'전체',k:'all'},{name:'높음',k:'high'},{name:'중간',k:'med'},{name:'낮음',k:'low'}],it=>{f=it.k;draw()});

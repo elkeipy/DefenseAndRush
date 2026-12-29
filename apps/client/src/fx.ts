@@ -1,5 +1,5 @@
 // 짧은 효과: 포탄(포구 불꽃·포물선·착탄 충격파), 파편·피해 숫자, 캐치 폭발(순간 확대), 사망 잔상·연기, 착지·배치·발밑 먼지, 포탑 회전,
-// 사건 글자(CATCH/DIVING/INT/TACKLE), 터치다운(색종이 비·불꽃놀이·득점자 확대·느린 화면. 큰 글자는 touchdown.ts), 화면 흔들림.
+// 사건 글자(CATCH/DIVING/INT/TACKLE), 타워 폭발(패스는 불덩이가 날아가 터지고, 터치다운은 세 곳이 차례로), 득점자 교체 아웃, 터치다운(색종이 비·불꽃놀이·득점자 확대·느린 화면. 큰 글자는 touchdown.ts), 화면 흔들림.
 // 효과 오브젝트는 Tween이 끝나면 파괴한다. clear()는 남은 효과를 모두 파괴한다(다시 하기).
 import type Phaser from 'phaser';
 import type { SimEvent } from '@dr/sim';
@@ -62,7 +62,7 @@ const FIREWORK = { n: 12, r: 74, ms: 700 } as const; // 수치 아님: 불꽃 �
 const CONFETTI_COLORS = [0xfde047, 0x60a5fa, 0xf87171, 0x4ade80, 0xffffff]; // 수치 아님: 색종이 색
 const BALL_POP_PX = 26; // 수치 아님: 태클 때 공이 튀어나가는 거리
 const BALL_POP_MS = 380; // 수치 아님: 태클 공 표시 시간
-const SHAKE = { catch: [160, 0.006], td: [420, 0.012], foeTd: [260, 0.006], tower: [180, 0.006], king: [420, 0.014] } as const; // 수치 아님: 화면 흔들림 [ms, 세기]
+const SHAKE = { catch: [160, 0.006], td: [420, 0.012], foeTd: [260, 0.006], blast: [170, 0.006], tower: [180, 0.006], king: [420, 0.014] } as const; // 수치 아님: 화면 흔들림 [ms, 세기]
 export const MAX_LIVE = 200; // 수치 아님: 동시에 살아 있는 효과 상한(넘으면 새 효과를 건너뜀)
 const FIRE = [0xff7a1a, 0xffd23f, 0xffffff] as const; // 수치 아님: 불덩이 바깥·가운데·심 색
 const SMOKE_COLOR = 0xe5e7eb; // 수치 아님: 연기 색(어두우면 잔디에 묻힌다)
@@ -74,6 +74,8 @@ const POW = { points: 14, inner: 0.62, layers: [[66, INK], [60, 0xe3262e], [44, 
 const TEXT_COLOR = ['#fde047', '#fca5a5'] as const; // 수치 아님: 사건 글자 색 [나, 상대]
 
 const RALLY_COLOR = 0xfde047; // 수치 아님: 작전 지시 고리 색
+const BLAST = { catchR: 46, flyMs: 220, arc: 34, r: 44, sparks: 12, dmgPx: 24, holdMs: 500, tdGapMs: 140 } as const; // 수치 아님: 캐치 폭발 반지름, 불덩이가 타워까지 나는 시간·높이, 타워 폭발 반지름·파편, 피해 숫자 크기·머무는 시간, 터치다운 폭발 사이 간격
+const SUB_MS = 800; // 수치 아님: 득점자가 교체되어 나가는 연출 시간
 const FADE = { value: 0, ease: 'Cubic.easeIn' }; // 밝게 유지되다가 끝에서 꺼진다
 
 type Pt = { x: number; y: number };
@@ -85,6 +87,11 @@ export class Fx {
   private live = new Set<Obj>();
   /** 그림이 아닌 Tween 대상(늦게 시작하는 불꽃, 터치다운 카메라) */
   private plain = new Set<object>();
+
+  /** 터치다운하고 교체될 선수: 쓰러지는 잔상 대신 손을 흔들며 나간다 */
+  private subs = new Set<number>();
+  /** 이번 터치다운에서 지금까지 터뜨린 타워 수 */
+  private tdBlasts = 0;
 
   private readonly play: (name: SoundName) => void;
 
@@ -125,8 +132,8 @@ export class Fx {
       const word = ev.intercepted ? (ev.dive ? 'DIVING INT!' : 'INT!') : ev.dive ? DIVE_WORDS[Math.floor(Math.random() * DIVE_WORDS.length)] : 'CATCH', mine = ev.catcherSide === 0;
       this.catchBurst(p, ev.catcherSide);
       if (ev.dive) this.dust(p, 8, 26); // 수치 아님: 바닥에 미끄러지는 먼지
-      const W = c.data.field.width, half = (word.length + 4) * (mine ? CATCH_PX : TEXT_PX) * 0.36; // 수치 아님: 글자 폭 어림. 화면 밖으로 잘리지 않게
-      this.pop({ x: Math.min(W - half, Math.max(half, p.x)), y: p.y }, ev.pts > 0 ? `${word} +${ev.pts}` : word, ev.catcherSide, mine ? CATCH_PX : TEXT_PX, ev.dive ? POP_HOLD.dive : POP_HOLD.catch);
+      const W = c.data.field.width, half = (word.length + 1) * (mine ? CATCH_PX : TEXT_PX) * 0.36; // 수치 아님: 글자 폭 어림. 화면 밖으로 잘리지 않게
+      this.pop({ x: Math.min(W - half, Math.max(half, p.x)), y: p.y }, word, ev.catcherSide, mine ? CATCH_PX : TEXT_PX, ev.dive ? POP_HOLD.dive : POP_HOLD.catch);
       if (!ev.intercepted && ev.yards >= c.data.scoring.longPassYards) this.banner({ x: c.data.field.width / 2, y: c.data.field.height / 2 }, 'LONG PASS!', ev.catcherSide);
       if (mine && !c.state.over) {
         this.shake(SHAKE.catch);
@@ -139,13 +146,16 @@ export class Fx {
       if (!u?.dive) return;
       this.sprites.dive(u.id, u.dive.dx, u.dive.dy, this.scene.time.now);
       this.dust(c.pos(u.id, u.x, u.y), 6, 16); // 수치 아님: 박차고 뛰는 먼지
-    } else if (ev.type === 'tackled') {
+    } else if (ev.type === 'blast') this.onBlast(ev, c);
+    else if (ev.type === 'tackled') {
       const p = this.unitPos(c, ev.unitId);
       if (!p) return;
       this.ballPop(p, ev.side);
-      this.text(p, ev.pts > 0 ? `TACKLE +${ev.pts}` : 'TACKLE', ev.by ?? ev.side); // 쓰러뜨린 편의 색과 점수
+      this.text(p, 'TACKLE', ev.by ?? ev.side); // 쓰러뜨린 편의 색
     } else if (ev.type === 'touchdown') {
       const f = c.data.field, mine = ev.side === 0;
+      this.subs.add(ev.unitId);
+      this.tdBlasts = 0;
       this.sprites.cheer(ev.side, ev.unitId, this.scene.time.now);
       if (mine) {
         this.confetti(f.width, f.height);
@@ -155,7 +165,7 @@ export class Fx {
       this.shake(mine ? SHAKE.td : SHAKE.foeTd);
       if (mine) {
         c.slowMo(...TD_SLOW);
-        this.closeUp(this.unitPos(c, ev.unitId) ?? { x: f.width / 2, y: 0 }, f.width, f.height);
+        this.closeUp({ x: f.width / 2, y: 0 }, f.width, f.height); // 가운데로 다가가 터지는 세 타워가 모두 보이게
       }
     }
   }
@@ -163,6 +173,7 @@ export class Fx {
   /** SpriteLayer.sync 결과로 잔상, 연기, 파괴 폭발, 먼지를 낸다. */
   onSync(r: SyncResult): void {
     for (const p of r.removedUnits) {
+      if (this.subs.delete(p.id)) { this.subOut(p); continue; }
       this.ghost(p);
       this.play('down');
       this.smoke({ x: p.x, y: p.y - CHEST_PX }, 12 * UNIT_SIZE, SMOKE_MS); // 수치 아님: 연기 크기
@@ -186,8 +197,56 @@ export class Fx {
     for (const o of this.plain) this.scene.tweens.killTweensOf(o);
     this.closing?.end();
     this.plain.clear();
+    this.subs.clear();
+    this.tdBlasts = 0;
     this.scene.cameras.main.setZoom(this.res());
     this.scene.cameras.main.resetFX(); // 다시 하기 직전에 시작된 흔들림(왕 타워 파괴)도 멈춘다
+  }
+
+  /** 타워 폭발. 패스: 받은 자리가 터지고 불덩이가 타워로 날아가 터진다. 터치다운: 세 곳이 차례로 터진다. */
+  private onBlast(ev: Extract<SimEvent, { type: 'blast' }>, c: MatchController): void {
+    const b = c.state.buildings.find(v => v.id === ev.toId), foot: Pt | undefined = b ?? this.sprites.lastPos(ev.toId);
+    if (!foot) return;
+    const to = { x: foot.x, y: ((this.sprites.bldTop(ev.toId) ?? foot.y) + foot.y) / 2 }, over = !!c.state.over; // 탑 중간 높이
+    const boom = (): void => {
+      this.fireball(to, BLAST.r, BOOM_MS);
+      this.ring(to, SPARK_COLOR, BLAST.r * 1.5, 5, RING_MS * 1.6); // 수치 아님: 충격파 크기
+      this.sparks(to, -Math.PI / 2, BLAST.sparks, SPARK_COLOR);
+      this.smoke(to, BLAST.r * 0.4, BOOM_MS); // 수치 아님: 연기 크기
+      this.sprites.flash(ev.toId);
+      this.sprites.knock(ev.toId, ev, this.scene.time.now);
+      this.play('blast');
+      const o = this.label({ x: to.x, y: to.y + 4 }, `-${Math.round(ev.dmg)}`, ev.side, BLAST.dmgPx); // 수치 아님: 숫자 자리
+      if (o) this.scene.tweens.add({ targets: o, y: to.y - 18, alpha: 0, delay: BLAST.holdMs, duration: TEXT_MS, ease: 'Cubic.easeIn', onComplete: () => this.done(o) }); // 수치 아님: 떠오르는 높이
+    };
+    if (ev.source === 'td') {
+      const n = this.tdBlasts++;
+      if (n === 0) boom(); else this.later(n * BLAST.tdGapMs, boom);
+      return;
+    }
+    const from = { x: ev.x, y: ev.y - CHEST_PX };
+    this.fireball(from, BLAST.catchR * (ev.side === 0 ? 1 : 0.7), BOOM_MS, UNDER_UNIT); // 선수를 가리지 않게 뒤에. 수치 아님: 상대 것은 작게
+    this.ring(from, FIRE[0], BLAST.catchR * 1.8, 5, RING_MS * 1.6); // 수치 아님: 폭발 고리
+    this.play('boom');
+    const land = (): void => { boom(); if (!over) this.shake(SHAKE.blast); };
+    if (!b) { land(); return; } // 이 한 방에 부서졌으면 무너지는 순간에 맞춰 바로 터진다
+    this.comet(from, to, land);
+  }
+
+  /** 불덩이가 꼬리를 끌며 from에서 to로 날아간다. */
+  private comet(from: Pt, to: Pt, land: () => void): void {
+    if (this.full()) { land(); return; }
+    const o = this.track(this.scene.add.circle(from.x, from.y, 10, FIRE[1]).setStrokeStyle(4, FIRE[0], 1).setDepth(DEPTH.fx)); // 수치 아님: 불덩이 크기
+    let next = 0;
+    this.scene.tweens.add({
+      targets: o, scale: 1.4, duration: BLAST.flyMs, ease: 'Linear', // 수치 아님: 다가갈수록 커진다
+      onUpdate: (tw: Phaser.Tweens.Tween) => {
+        const f = tw.progress, at = { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f - ballHeight(f, BLAST.arc) };
+        o.setPosition(at.x, at.y);
+        if (f >= next) { next = f + TRAIL_STEP / 2; this.blob(at, FIRE[0], 9, 1, 0.3, POP_MS, 0.8); this.blob(at, FIRE[1], 5, 1, 0.3, POP_MS, 0.9); } // 수치 아님: 꼬리 크기
+      },
+      onComplete: () => { this.done(o); land(); },
+    });
   }
 
   private onHit(ev: Extract<SimEvent, { type: 'hit' }>, c: MatchController): void {
@@ -346,10 +405,10 @@ export class Fx {
   }
 
   /** 불덩이: 주황 → 노랑 → 흰 심 순서로 겹치고, 안쪽일수록 먼저 꺼진다. r = 가장 퍼졌을 때 반지름. */
-  private fireball(p: Pt, r: number, ms: number): void {
-    this.blob(p, FIRE[0], r, 0.4, 1, ms, 0.9); // 수치 아님: 층마다 크기·시간·투명도
-    this.blob(p, FIRE[1], r * 0.7, 0.4, 1, ms * 0.8, 1); // 수치 아님: 가운데 층
-    this.blob(p, FIRE[2], r * 0.4, 0.6, 1, ms * 0.6, 1); // 수치 아님: 흰 심
+  private fireball(p: Pt, r: number, ms: number, depth: number = DEPTH.fx): void {
+    this.blob(p, FIRE[0], r, 0.4, 1, ms, 0.9, p, depth); // 수치 아님: 층마다 크기·시간·투명도
+    this.blob(p, FIRE[1], r * 0.7, 0.4, 1, ms * 0.8, 1, p, depth); // 수치 아님: 가운데 층
+    this.blob(p, FIRE[2], r * 0.4, 0.6, 1, ms * 0.6, 1, p, depth); // 수치 아님: 흰 심
   }
 
   /** 연기: 세 덩이가 흩어지며 위로 오른다. */
@@ -384,6 +443,22 @@ export class Fx {
     this.scene.tweens.add({
       targets: o, alpha: 0, duration: FALL_MS, ease: 'Cubic.easeIn',
       onUpdate: (tw: Phaser.Tweens.Tween) => { o.setFrame(base + Math.min(die.frames - 1, Math.floor(tw.progress * die.frames))); },
+      onComplete: () => this.done(o),
+    });
+  }
+
+  /** 교체 아웃: 득점한 선수가 뛰며 기뻐하다 떠올라 사라진다. */
+  private subOut(p: SyncResult['removedUnits'][number]): void {
+    this.text({ x: p.x, y: Math.max(TEXT_RISE_PX * 2, p.y) }, '교체 아웃', p.side); // 수치 아님: 화면 위로 잘리지 않게
+    const o = this.make(p.char ?? p.key, p);
+    if (!o) return;
+    o.setDepth(DEPTH.unit).setScale(p.scale);
+    const cheer = CHAR.anims.cheer, base = p.dir * CHAR.perDir + cheer.start;
+    if (p.char) o.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx).setFlipX(p.flip).setFrame(base);
+    else o.setRotation(p.ang);
+    this.scene.tweens.add({
+      targets: o, alpha: 0, duration: SUB_MS, ease: 'Cubic.easeIn',
+      onUpdate: (tw: Phaser.Tweens.Tween) => { if (p.char) o.setFrame(base + (Math.floor((tw.progress * SUB_MS * cheer.fps) / 1000) % cheer.frames)); }, // 수치 아님: ms → 초
       onComplete: () => this.done(o),
     });
   }

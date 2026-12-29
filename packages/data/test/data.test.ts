@@ -3,7 +3,7 @@ import { gameData, validateGameData, applyOverride } from '../src/index.ts';
 
 test('default data passes and carries the version', () => {
   expect(() => validateGameData(structuredClone(gameData))).not.toThrow();
-  expect(gameData.meta.balanceVersion).toBe('2026.12.29-e');
+  expect(gameData.meta.balanceVersion).toBe('2026.12.29-f');
 });
 test('values match the spec tables', () => {
   expect(gameData.cards.receiver).toMatchObject({ cost: 3, hp: 170, speed: 66, catchPx: 24, catchRank: 2, divePx: 12, carrySpeedMult: 0.8, startMode: 'atk' });
@@ -11,12 +11,12 @@ test('values match the spec tables', () => {
   expect(gameData.cards.guard).toMatchObject({ cost: 3, hp: 420, startMode: 'def', aggroPx: 105, leashPx: 140, catchPx: 17, divePx: 0 });
   expect(gameData.cards.turret).toMatchObject({ kind: 'building', cost: 4, hp: 650, rangePx: 125, decayPerSec: 9 });
   expect(gameData.pass).toMatchObject({ chargeSec: 20, windowSec: 10, rechargeSec: 20, cost: 3, minThrowPx: 60, maxThrowPx: 740, fallPx: 14, diveSec: 0.3 });
-  expect(gameData.scoring).toMatchObject({ passPtsPerYard: 0.5, runPtsPerYard: 1, touchdown: 20, tower: 30, tackle: 5, longPassYards: 40, longPassMult: 1.3, finalSec: 30, finalMult: 2 });
+  expect(gameData.scoring).toMatchObject({ passPtsPerYard: 0.5, runPtsPerYard: 1, touchdown: 20, tower: 30, tackle: 5, longPassYards: 40, longPassMult: 1.3, finalSec: 30, finalMult: 1, hp: { on: true, catchPerYard: 4, runPerYard: 0, tdKing: 600, tdTower: 300 } });
   expect(gameData.cards.guard).toMatchObject({ defDecayPerSec: 5, routeMaxPts: 0 });
   expect(gameData.cards.receiver).toMatchObject({ defDecayPerSec: 0, routeMaxPts: 24 });
   expect(gameData.cards.lineman).toMatchObject({ defDecayPerSec: 0, routeMaxPts: 0 });
   expect(gameData.field.tilePx).toBe(40);
-  expect(gameData.match).toEqual({ durationSec: 180, hz: 20, elixir: { start: 5, regenSec: 1.4, max: 10 }, limits: { units: 5, turrets: 2, traps: 1 }, deck: { size: 8, hand: 4, base: ['guard', 'bulwark', 'receiver', 'acro', 'lineman', 'turret', 'mortar', 'frost'] } });
+  expect(gameData.match).toEqual({ durationSec: 180, hz: 20, elixir: { start: 5, regenSec: 1.4, max: 10, boosts: [{ leftSec: 60, mult: 2 }, { leftSec: 30, mult: 3 }], boostPass: true }, limits: { units: 5, turrets: 2, traps: 1 }, deck: { size: 8, hand: 4, base: ['guard', 'bulwark', 'receiver', 'acro', 'lineman', 'turret', 'mortar', 'frost'] } });
   expect(gameData.cards.bulwark).toMatchObject({ family: 'guard', cost: 4, hp: 800, dmg: 12, tauntPx: 90, startMode: 'def' });
   expect(gameData.cards.mortar).toMatchObject({ cost: 4, hp: 650, rangePx: 170, minRangePx: 50, dmg: 45, rateSec: 2.2, splashPx: 45, flightSec: 1, slowFrac: 0 });
   expect(gameData.cards.frost).toMatchObject({ cost: 3, hp: 600, rangePx: 130, dmg: 18, slowFrac: 0.4, splashPx: 0 });
@@ -50,9 +50,9 @@ test('applyOverride merges partially, validates, marks version once', () => {
   const o = applyOverride(gameData, { pass: { cost: 4 } });
   expect(o.pass.cost).toBe(4);
   expect(o.pass.chargeSec).toBe(20);
-  expect(o.meta.balanceVersion).toBe('2026.12.29-e+override');
+  expect(o.meta.balanceVersion).toBe('2026.12.29-f+override');
   expect(gameData.pass.cost).toBe(3);
-  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.29-e+override');
+  expect(applyOverride(o, { pass: { cost: 5 } }).meta.balanceVersion).toBe('2026.12.29-f+override');
   expect(applyOverride(gameData, { pass: { bounces: { distPx: [10, 10, 10] } } }).pass.bounces.distPx).toEqual([10, 10, 10]);
 });
 test('applyOverride rejects unknown keys and bad values', () => {

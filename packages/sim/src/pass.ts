@@ -3,7 +3,7 @@ import { followRoute, predictPos, unitSpeed } from './combat.ts';
 import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { advance, blockFor } from './scrum.ts';
 import { random } from './rng.ts';
-import { addPoints, addScore, finalMult } from './scoring.ts';
+import { addPoints, addScore, blast, blastNearest, elixirMult, finalMult } from './scoring.ts';
 import type { Ball, DenyReason, MatchState, Side, SimEvent, Unit } from './types.ts';
 
 const SIDES: Side[] = [0, 1];
@@ -31,10 +31,11 @@ export function canThrow(s: MatchState, data: GameData, side: Side): DenyReason 
 }
 
 export function stepPassTimers(s: MatchState, data: GameData, events: SimEvent[]): void {
+  const speed = data.match.elixir.boostPass ? elixirMult(s, data) : 1;
   for (const side of SIDES) {
     const p = s.pass[side];
     if (p.windowTicks === null) {
-      p.chargeTicks++;
+      p.chargeTicks += speed;
       if (p.chargeTicks >= p.needTicks) {
         p.windowTicks = ticksOf(data, data.pass.windowSec);
         events.push({ type: 'passWindowOpen', side });
@@ -93,8 +94,9 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     let yards = 0, pts = 0;
     if (!intercepted) { // 인터셉트는 야드·점수 없음(0으로 보고)
       yards = Math.max(0, (ball.qbY - u.y) * forward(ball.side) * -1) / data.field.pxPerYard;
-      const base = yards * data.scoring.passPtsPerYard * (yards >= data.scoring.longPassYards ? data.scoring.longPassMult : 1);
-      pts = addScore(s, data, ball.side, base, 'pass', events);
+      const hp = data.scoring.hp, long = yards >= data.scoring.longPassYards ? data.scoring.longPassMult : 1;
+      pts = hp.on ? blastNearest(s, data, ball.side, u, yards * hp.catchPerYard * long, 'pass', events)
+        : addScore(s, data, ball.side, yards * data.scoring.passPtsPerYard * long, 'pass', events);
     }
     events.push({ type: 'caught', side: ball.side, unitId: u.id, catcherSide: u.side, yards, pts, intercepted, bounces: ball.bounce, dive, roll });
     return;
@@ -129,7 +131,10 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
     advance(k, data, u.side, u, left);
     // 야드마다 그 시점의 배율로 소수 점수를 누적하고, 반올림한 누적값과 이미 준 점수의 차이만 준다.
     const yd = Math.floor(Math.max(0, pastMidYd(data, u.side, u.y) - u.runStartYd));
-    if (yd > u.runYd) {
+    if (yd > u.runYd && data.scoring.hp.on) {
+      u.runPts += blastNearest(s, data, u.side, u, (yd - u.runYd) * data.scoring.hp.runPerYard, 'run', events);
+      u.runYd = yd;
+    } else if (yd > u.runYd) {
       u.runRaw += (yd - u.runYd) * data.scoring.runPtsPerYard * finalMult(s, data);
       u.runYd = yd;
       const owed = Math.round(u.runRaw) - u.runPts;
@@ -140,8 +145,11 @@ export function stepCarriers(s: MatchState, data: GameData, events: SimEvent[]):
     }
     const inEnd = u.side === 0 ? u.y <= f.endzonePx : u.y >= f.height - f.endzonePx;
     if (inEnd) {
-      addScore(s, data, u.side, data.scoring.touchdown, 'td', events);
+      const hp = data.scoring.hp;
+      if (hp.on) for (const b of s.buildings) { if (b.side !== u.side && b.kind !== 'card') blast(s, data, u.side, u, b, b.kind === 'king' ? hp.tdKing : hp.tdTower, 'td', events); }
+      else addScore(s, data, u.side, data.scoring.touchdown, 'td', events);
       events.push({ type: 'touchdown', side: u.side, unitId: u.id });
+      if (hp.on) { s.units = s.units.filter(v => v !== u); continue; } // 득점한 선수는 교체되어 나간다
       u.carrier = false;
       delete u.roll;
       u.route = []; // 터치다운 후 리셋 위치에서는 남은 경로를 버린다

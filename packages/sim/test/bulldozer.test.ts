@@ -16,7 +16,7 @@ const setup = (x = 100, y = 260) => {
 
 describe('bulldozer', () => {
   test('is a slower lineman that ignores players, smashes buildings and catches wide', () => {
-    expect(c).toEqual({ ...data.cards.lineman, name: '불도저', icon: '🚜', hp: 750, speed: 24, catchPx: 34, aggroPx: 0, buildingDmgMult: 6 });
+    expect(c).toEqual({ ...data.cards.lineman, name: '불도저', icon: '🚜', hp: 680, speed: 24, catchPx: 34, aggroPx: 0, buildingDmgMult: 5 });
   });
 
   test('aggroPx may be 0 but not negative', () => {
@@ -35,12 +35,12 @@ describe('bulldozer', () => {
     expect(before - nearest()).toBeCloseTo(c.speed, 3);
   });
 
-  test('one blow on a building is 165', () => {
+  test('one blow on a building is 137.5', () => {
     const { s, u } = setup();
     const t = s.buildings.find(b => b.side === 1 && b.kind === 'tower')!;
     u.x = t.x; u.y = t.y + t.r + 20;
     const hits = stepN(s, 1).filter(e => e.type === 'hit' && e.fromId === u.id);
-    expect(hits).toMatchObject([{ toId: t.id, dmg: 165 }]);
+    expect(hits).toMatchObject([{ toId: t.id, dmg: 137.5 }]);
   });
 
   test('a lineman hits it twice as hard, as one of the same family', () => {

@@ -24,7 +24,7 @@ test('deploy near the back is pulled to height - backPx', () => {
 });
 test('not enough elixir is denied and changes nothing', () => {
   const s = newMatch();
-  stepN(s, 1, [{ type: 'deploy', side: 0, card: 'lineman', x: 200, y: 500 }]);
+  stepN(s, 1, [{ type: 'deploy', side: 0, card: 'bulwark', x: 200, y: 500 }]);
   const before = s.elixir[0];
   const ev = stepN(s, 1, [{ type: 'deploy', side: 0, card: 'guard', x: 200, y: 500 }]);
   expect(ev).toContainEqual(expect.objectContaining({ type: 'denied', reason: 'elixir' }));

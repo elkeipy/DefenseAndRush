@@ -8,6 +8,7 @@ export { canKick, kickLanding, kickSpot } from './kick.ts';
 export { rallied } from './support.ts';
 export { turretCell, cellBlocked } from './grid.ts';
 export { finalMult, elixirMult, addScore, hpLeader, runCharge, checkEnd } from './scoring.ts';
+export { atan2, cos, hypot, sin } from './det.ts';
 export { mid, worldY, forward, pastMidYd, qbPos, dist, clamp, inField, ticksOf } from './geom.ts';
 export { around, blockFor, scrumBlock } from './scrum.ts';
 export type {

@@ -1,5 +1,6 @@
 import type { GameData, UnitCard } from '@dr/data';
 import { followRoute, predictPos, unitSpeed } from './combat.ts';
+import { cos, sin } from './det.ts';
 import { clamp, dist, forward, inField, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { advance, blockFor, pushOut } from './scrum.ts';
 import { random } from './rng.ts';
@@ -17,9 +18,9 @@ export function gaugeValue(heldSec: number, pass: GameData['pass']): number {
 export function throwLanding(data: GameData, side: Side, angle: number, power: number): { x: number; y: number } {
   const p = data.pass;
   const q = qbPos(data, side);
-  const ahead = Math.sin(angle) * forward(side), room = worldY(data, side, q.y) - p.fallPx; // 던지는 방향의 전진 비율, 상대 쪽 끝까지 남은 거리
+  const ahead = sin(angle) * forward(side), room = worldY(data, side, q.y) - p.fallPx; // 던지는 방향의 전진 비율, 상대 쪽 끝까지 남은 거리
   const d = Math.min(p.minThrowPx + (p.maxThrowPx - p.minThrowPx) * clamp(power, 0, 1), ahead > 0 ? room / ahead : Infinity);
-  return { x: q.x + Math.cos(angle) * d, y: q.y + Math.sin(angle) * d };
+  return { x: q.x + cos(angle) * d, y: q.y + sin(angle) * d };
 }
 
 export function canThrow(s: MatchState, data: GameData, side: Side): DenyReason | null {
@@ -113,8 +114,8 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     s.balls = s.balls.filter(b => b !== ball);
     s.balls.push({
       id: s.nextId++, side: ball.side, x0: land.x, y0: land.y,
-      x1: clamp(land.x + Math.cos(ang) * d, m.x, data.field.width - m.x),
-      y1: clamp(land.y + Math.sin(ang) * d, m.y, data.field.height - m.y),
+      x1: clamp(land.x + cos(ang) * d, m.x, data.field.width - m.x),
+      y1: clamp(land.y + sin(ang) * d, m.y, data.field.height - m.y),
       t: 0, T: ticksOf(data, pp.bounces.timeSec[ball.bounce]), bounce: ball.bounce + 1, qbY: ball.qbY,
     });
     events.push({ type: 'bounced', side: ball.side, bounce: ball.bounce + 1 });

@@ -1,5 +1,6 @@
 // 돕는 카드: 작전 지시(빨라짐), 그물 함정(묶음), 블로커의 호위 상대 고르기.
 import type { GameData, SpellCard, SpellKey, TrapKey, UnitCard } from '@dr/data';
+import { cos, sin } from './det.ts';
 import { clamp, dist, forward, ticksOf } from './geom.ts';
 import type { MatchState, Side, SimEvent, Trap, Unit } from './types.ts';
 
@@ -62,6 +63,6 @@ export function escortSpot(s: MatchState, data: GameData, u: Unit): Pt | null {
   const w = u.escort !== undefined && s.units.find(v => v.id === u.escort && v.hp > 0);
   if (!w) return null;
   const to = w.route[0], d = to ? dist(w, to) : 0, ahead = (data.cards[u.card] as UnitCard).escortAheadPx;
-  const dir = w.run ? { x: Math.cos(w.run.dir), y: Math.sin(w.run.dir) } : to && d > 0 ? { x: (to.x - w.x) / d, y: (to.y - w.y) / d } : { x: 0, y: forward(w.side) };
+  const dir = w.run ? { x: cos(w.run.dir), y: sin(w.run.dir) } : to && d > 0 ? { x: (to.x - w.x) / d, y: (to.y - w.y) / d } : { x: 0, y: forward(w.side) };
   return { x: clamp(w.x + dir.x * ahead, 0, data.field.width), y: clamp(w.y + dir.y * ahead, 0, data.field.height) };
 }

@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 const SRC = join(import.meta.dirname, '..', 'src');
-// rng.ts와 hash.ts는 해시·난수 상수(FNV, LCG 등)만 담은 재사용 파일이라 파일째 제외한다.
-const EXEMPT = new Set(['rng.ts', 'hash.ts']);
+// rng.ts와 hash.ts는 해시·난수 상수(FNV, LCG 등), det.ts는 수학 함수의 계수만 담은 재사용 파일이라 파일째 제외한다.
+const EXEMPT = new Set(['rng.ts', 'hash.ts', 'det.ts']);
 const ALLOWED = new Set([0, 1, 2, 0.5]);
 const NUM = /(?<![\w.])(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)/g;
 

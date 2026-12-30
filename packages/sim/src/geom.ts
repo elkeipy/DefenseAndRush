@@ -1,4 +1,5 @@
 import type { GameData } from '@dr/data';
+import { hypot } from './det.ts';
 import type { Side } from './types.ts';
 
 export function mid(data: GameData): number { return data.field.height / 2; }
@@ -16,7 +17,7 @@ export function qbPos(data: GameData, side: Side): { x: number; y: number } {
   return { x: data.field.qb.x, y: worldY(data, side, data.field.qb.y) };
 }
 export function dist(a: { x: number; y: number }, b: { x: number; y: number }): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  return hypot(a.x - b.x, a.y - b.y);
 }
 export function clamp(v: number, lo: number, hi: number): number { return Math.max(lo, Math.min(hi, v)); }
 export function inField(data: GameData, x: number, y: number): boolean {

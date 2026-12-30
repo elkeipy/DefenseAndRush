@@ -1,6 +1,7 @@
 // 키커: 쿼터백 옆에서 방향과 게이지로 차고, 떨어진 자리에 닿은 상대 본진 건물이 피해를 입는다.
 // 평소 킥은 약하고, 적진에서 패스를 받으면 다음 한 번이 강하다(pass.ts가 bigKick을 켠다).
 import type { GameData, KickKey } from '@dr/data';
+import { cos, sin } from './det.ts';
 import { clamp, dist, qbPos, ticksOf } from './geom.ts';
 import { cycle } from './deck.ts';
 import { blast } from './scoring.ts';
@@ -17,7 +18,7 @@ export function kickSpot(data: GameData, side: Side): Pt {
 /** 떨어질 자리. 던지기와 달리 필드 끝에서 멈추지 않아 세게 차면 넘어간다. */
 export function kickLanding(data: GameData, side: Side, angle: number, power: number): Pt {
   const c = data.cards.kicker, p = kickSpot(data, side), d = c.minPx + (c.maxPx - c.minPx) * clamp(power, 0, 1);
-  return { x: p.x + Math.cos(angle) * d, y: p.y + Math.sin(angle) * d };
+  return { x: p.x + cos(angle) * d, y: p.y + sin(angle) * d };
 }
 
 export function canKick(s: MatchState, data: GameData, side: Side, card: KickKey): DenyReason | null {

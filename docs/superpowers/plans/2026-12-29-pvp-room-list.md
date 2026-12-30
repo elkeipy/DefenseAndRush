@@ -119,16 +119,16 @@
 **Interfaces:**
 - Produces: `sin(a: number): number`, `cos(a: number): number`, `atan2(y: number, x: number): number`, `hypot(x: number, y: number): number`
 
-- [ ] **Step 1: 실패하는 테스트 작성** (`det.test.ts`)
+- [x] **Step 1: 실패하는 테스트 작성** (`det.test.ts`)
   - `matches Math within 1e-12`: −20~20을 0.001 간격으로 `sin`과 `cos` 비교, 네 사분면과 축 위의 점 1만 개로 `atan2` 비교.
   - `atan2 handles zero`: `atan2(0, 0) === 0`, `atan2(0, -1)`은 `Math.PI`, `atan2(-1, 0)`은 `-Math.PI / 2`.
   - `hypot(3, 4) === 5`.
   - `sim src uses no engine-dependent math`: `packages/sim/src/**/*.ts`에서 `/Math\.(sin|cos|tan|asin|acos|atan2?|hypot|pow|exp|log\w*|cbrt)\b|\*\*(?!\/)/`에 걸리는 줄이 없다(주석 제외).
-- [ ] **Step 2: 실패 확인** — `npx vitest run packages/sim/test/det.test.ts` → FAIL
-- [ ] **Step 3: 구현** — `+ - * /`, `Math.sqrt`, `Math.round`, `Math.floor`, `Math.abs`만 쓴다. sin과 cos는 π/2를 두 조각으로 나눠 구간을 줄인 뒤 fdlibm의 `__kernel_sin`/`__kernel_cos` 다항식을, atan2는 fdlibm의 `atan` 구간과 계수를 쓴다. `hypot`은 `Math.sqrt(x * x + y * y)`. `det.ts`를 `literals.test.ts`의 `EXEMPT`에 넣고, 시뮬의 모든 호출을 바꾼다.
-- [ ] **Step 4: 통과 확인** — `npm test` → 모두 PASS. 특정 시드의 우연에 기댄 기존 테스트가 깨지면 원인을 확인하고, 규칙이 바뀐 것이 아닐 때만 시드를 바꾼다.
-- [ ] **Step 5: 밸런스 확인** — 변경 전후로 `npm run sim -- --games 1000 --seed 820001`. 승률과 역전률 차이가 각각 ±3%p 안이면 통과. 결과는 `TODO.md`의 `## 답변`에 적는다. 게임 수치는 그대로라 `balanceVersion`은 올리지 않는다.
-- [ ] **Step 6: 커밋** — `Make sim math identical across browsers`
+- [x] **Step 2: 실패 확인** — `npx vitest run packages/sim/test/det.test.ts` → FAIL
+- [x] **Step 3: 구현** — `+ - * /`, `Math.sqrt`, `Math.round`, `Math.floor`, `Math.abs`만 쓴다. sin과 cos는 π/2를 두 조각으로 나눠 구간을 줄인 뒤 fdlibm의 `__kernel_sin`/`__kernel_cos` 다항식을, atan2는 fdlibm의 `atan` 구간과 계수를 쓴다. `hypot`은 `Math.sqrt(x * x + y * y)`. `det.ts`를 `literals.test.ts`의 `EXEMPT`에 넣고, 시뮬의 모든 호출을 바꾼다.
+- [x] **Step 4: 통과 확인** — `npm test` → 모두 PASS. 특정 시드의 우연에 기댄 기존 테스트가 깨지면 원인을 확인하고, 규칙이 바뀐 것이 아닐 때만 시드를 바꾼다.
+- [x] **Step 5: 밸런스 확인** — 변경 전후로 `npm run sim -- --games 1000 --seed 820001`. 승률과 역전률 차이가 각각 ±3%p 안이면 통과. 결과는 `TODO.md`의 `## 답변`에 적는다. 게임 수치는 그대로라 `balanceVersion`은 올리지 않는다.
+- [x] **Step 6: 커밋** — `Make sim math identical across browsers`
 
 ### Task 2: 상태 뒤집기
 

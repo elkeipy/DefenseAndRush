@@ -3,6 +3,7 @@ import { predictPos, unitSpeed } from './combat.ts';
 import { rallied } from './support.ts';
 import { kickSpot } from './kick.ts';
 import { canThrow } from './pass.ts';
+import { atan2, cos, sin } from './det.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { handFor } from './deck.ts';
 import { cellBlocked, turretCell } from './grid.ts';
@@ -116,7 +117,7 @@ function kickInput(ai: AiState, s: MatchState, data: GameData): Extract<Input, {
   const foes = s.buildings.filter(b => b.side !== side && b.kind !== 'card' && b.hp > 0);
   const to = foes.filter(b => b.kind === 'tower').sort((a, b) => a.hp - b.hp)[0] ?? foes[0];
   if (!to) return null;
-  const angle = Math.atan2(to.y - from.y, to.x - from.x) + signed(ai) * cfg.kickAngleErrRad, d = dist(from, to) * (1 + signed(ai) * cfg.kickDistErrFrac);
+  const angle = atan2(to.y - from.y, to.x - from.x) + signed(ai) * cfg.kickAngleErrRad, d = dist(from, to) * (1 + signed(ai) * cfg.kickDistErrFrac);
   return { type: 'kick', side, card: 'kicker', angle, power: clamp((d - c.minPx) / (c.maxPx - c.minPx), 0, 1) };
 }
 
@@ -234,7 +235,7 @@ function predict(ai: AiState, s: MatchState, data: GameData, u: MatchState['unit
   let left = unitSpeed(c, u) * sec * cfg.leadFrac;
   const wall = blockFor(s, data, ai.side);
   const straight = (p: Pt): Pt => { const at = { x: p.x, y: p.y }; advance(wall, data, ai.side, at, left); return at; };
-  if (u.run) return { x: clamp(u.x + Math.cos(u.run.dir) * left, 0, data.field.width), y: clamp(u.y + Math.sin(u.run.dir) * left, 0, data.field.height) }; // 곧장 달리는 선수
+  if (u.run) return { x: clamp(u.x + cos(u.run.dir) * left, 0, data.field.width), y: clamp(u.y + sin(u.run.dir) * left, 0, data.field.height) }; // 곧장 달리는 선수
   if (!cfg.predictMove) return straight(u);
   let at: Pt = { x: u.x, y: u.y };
   for (const p of u.route) {
@@ -263,7 +264,7 @@ function throwInput(ai: AiState, s: MatchState, data: GameData): Input | null {
   const lastCall = (s.pass[ai.side].windowTicks ?? 0) <= ticksOf(data, cfg.lastCallSec);
   if (cfg.minThrowYd > 0 && !lastCall && (!targetOpen || best < cfg.minThrowYd)) return null; // 더 깊이 갈 때까지 기다린다
   const aim = predict(ai, s, data, target, flightSec);
-  const angle = Math.atan2(aim.y - q.y, aim.x - q.x) + signed(ai) * cfg.angleErrRad;
+  const angle = atan2(aim.y - q.y, aim.x - q.x) + signed(ai) * cfg.angleErrRad;
   const d = dist(q, aim) * (1 + signed(ai) * cfg.distErrFrac);
   const power = clamp((d - pp.minThrowPx) / (pp.maxThrowPx - pp.minThrowPx), 0, 1);
   return { type: 'throw', side: ai.side, angle, power };

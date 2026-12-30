@@ -228,10 +228,11 @@ check('deploy receiver with a route (hotkey 2 + drag)', !!recv && recv.route > 0
 await setSpeed(20);
 await play(300); // 배치 낙하 연출이 끝난 뒤
 await shot('1c-markers'); // 체력 막대 옆 배지: 방패 = 수비, 칼 = 공격(공격 전환한 수비수도 칼). 색 = 편
-const badges = await page.evaluate(() => {
+const readBadges = () => page.evaluate(() => {
   const w = globalThis as unknown as DeckWin & { __game: { scene: { getScene(k: string): { children: { list: { visible: boolean; texture?: { key: string } }[] } } } } };
   return { got: w.__game.scene.getScene('field').children.list.filter(o => o.visible && o.texture?.key.startsWith('badge_')).map(o => o.texture!.key).sort().join(), want: w.__dr.state.units.map(u => `badge_${u.mode}_${u.side}`).sort().join() };
 });
+const badges = await waitFor(async () => { const b = await readBadges(); return b.got === b.want && b.want.length > 0 ? b : null; }, 2000, 20) ?? await readBadges(); // 방금 쓰러진 선수는 다음 그리기에서 빠진다
 check('every player has a sword or shield badge in its team color', badges.got === badges.want && badges.want.length > 0, JSON.stringify(badges));
 // 캐릭터 시트가 실제로 불러와졌는지(텍스처 존재): 팀마다 덱의 선수 + 쿼터백 + 스크럼
 const sheets = await page.evaluate(() => { const w = globalThis as unknown as DeckWin; return { got: w.__game.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort().join(), decks: w.__dr.state.decks }; });
@@ -507,6 +508,28 @@ async function slowLine(): Promise<void> {
   await slow.close();
 }
 
+// 14a. 터치: 길게 누르면 툴팁만 뜨고 덱은 그대로, 짧게 누르면 넣거나 뺀다
+async function touchTip(): Promise<void> {
+  const p = await newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  p.on('pageerror', e => errors.push(`pageerror(touch): ${e.message}`));
+  await p.goto(plain, { timeout: HANG_MS });
+  await p.waitForSelector('#end button[data-pick]', { timeout: LOAD_MS });
+  const count = () => p.locator('#end button[data-pick].picked').count();
+  const box = (await p.locator('button[data-pick=guard]').boundingBox())!, touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+  const cdp = await p.context().newCDPSession(p), before = await count();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+  const shown = await p.waitForSelector('#tip:not([hidden])', { timeout: 5000 }).then(() => true, () => false);
+  await p.screenshot({ path: join(out, '9d-deck-hold.png') });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(200); // 늦게 오는 클릭까지 본다
+  const held = { shown, hidden: await p.locator('#tip').isHidden(), same: (await count()) === before };
+  await p.tap('button[data-pick=guard]');
+  const tapped = (await count()) === before - 1 && await p.locator('#tip').isHidden();
+  check('a long press shows the tooltip without changing the deck, a tap changes it', held.shown && held.hidden && held.same && tapped, JSON.stringify({ held, tapped }));
+  await p.close();
+}
+await touchTip();
+
 // 14. 덱 고르기(휴대폰 화면, 주소 인자 없음): 카드 하나를 빼고 바로 난이도를 눌러도 그 덱으로 시작한다. 새로고침해도 남는다
 async function phoneDeck(): Promise<void> {
   const phone = await newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
@@ -525,6 +548,17 @@ async function phoneDeck(): Promise<void> {
   check('every menu button stays inside the menu', outside.length === 0, outside.join());
   const pics = await phone.waitForFunction(n => { const l = [...document.querySelectorAll<HTMLImageElement>('#end button[data-pick] img')]; return l.length === n && l.every(i => i.complete && i.naturalWidth > 0); }, allCards(gameData).length, { timeout: 5000 }).then(() => true, () => false);
   check('every card in the menu shows its picture', pics);
+  // 툴팁: 마우스를 올리면 카드마다 화면 안에 뜨고, 벗어나면 사라진다
+  const tips: string[] = [];
+  for (const k of allCards(gameData)) {
+    await phone.hover(`button[data-pick=${k}]`);
+    const t = await phone.evaluate(() => { const b = document.querySelector<HTMLElement>('#tip')!, r = b.getBoundingClientRect(); return { name: b.querySelector('b')?.firstChild?.textContent, ok: !b.hidden && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; });
+    if (!t.ok || t.name !== gameData.cards[k].name) tips.push(`${k} ${JSON.stringify(t)}`);
+  }
+  await phone.hover('button[data-pick=bulldozer]');
+  await phone.screenshot({ path: join(out, '9c-deck-tip.png') });
+  await phone.hover('#end .levels');
+  check('hovering a card shows its tooltip inside the screen, leaving hides it', tips.length === 0 && await phone.locator('#tip').isHidden(), tips.join());
   // 어느 카드의 설명도 메뉴를 늘리거나 칸 밖으로 나가지 않는다. 다 빼고 한 장씩 넣어 본 뒤 되돌린다
   const long = await phone.evaluate(() => {
     const all = [...document.querySelectorAll<HTMLElement>('#end button[data-pick]')], was = all.filter(b => b.classList.contains('picked'));
@@ -536,12 +570,13 @@ async function phoneDeck(): Promise<void> {
   });
   check('every card description fits beside the defenders', long.length === 0, long.join());
   await phone.click(`button[data-pick=${IN}]`); // 자리가 없으면 들어가지 않는다
-  const fullMsg = await phone.textContent('#end .about');
+  const fullMsg = await phone.textContent('#end .count');
+  const fullDesc = await phone.textContent('#end .about');
   await phone.click(`button[data-pick=${OUT}]`);
   const lacking = { n: await phone.textContent('#end .count'), locked: await phone.locator('#end button[data-level]:disabled').count() };
   await phone.screenshot({ path: join(out, '9a-deck-lack.png') });
   await phone.click(`button[data-pick=${IN}]`);
-  check('a full deck takes no more cards, and the match cannot start until eight are picked', /뺄 카드/.test(fullMsg ?? '') && /1장/.test(lacking.n ?? '') && lacking.locked === 3 && (await phone.locator('#end button[data-level]:disabled').count()) === 0, JSON.stringify({ fullMsg, lacking }));
+  check('a full deck takes no more cards, and the match cannot start until eight are picked', /빼세요/.test(fullMsg ?? '') && (fullDesc ?? '').length > 10 && /1장/.test(lacking.n ?? '') && lacking.locked === 3 && (await phone.locator('#end button[data-level]:disabled').count()) === 0, JSON.stringify({ fullMsg, lacking }));
   await phone.screenshot({ path: join(out, '9b-deck-out.png') });
   await phone.click('button[data-level=normal]');
   await phone.waitForFunction(() => (globalThis as unknown as DeckWin).__dr.state.tick > 2, null, { timeout: LOAD_MS }).catch(() => {});

@@ -163,6 +163,19 @@ body {
 #end .about { margin: 0 0 0 4px; font: 500 10.5px/1.3 system-ui, 'Malgun Gothic', sans-serif; text-align: left; word-break: keep-all; }
 #end .about b { display: block; font-size: 12px; }
 #end .deck + h2 { margin-top: 14px; }
+#end .deck button { -webkit-touch-callout: none; }
+/* 덱 고르기 툴팁(tip.ts). 화살표가 카드를 가리킨다 */
+#tip { position: absolute; z-index: 12; width: 232px; padding: 8px 10px 9px; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 4px 0 var(--ink); background: #fffaf0; color: var(--ink); pointer-events: none; }
+#tip[hidden] { display: none; }
+#tip::after { content: ''; position: absolute; left: calc(var(--arrow) - 9px); bottom: -9px; width: 12px; height: 12px; background: #fffaf0; border: solid var(--ink); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+#tip.below::after { bottom: auto; top: -9px; border-width: 3px 0 0 3px; }
+#tip b { display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 1.2; }
+#tip small { padding: 1px 6px; border-radius: 6px; background: var(--c); color: #fff; font-size: 11px; }
+#tip p { margin: 4px 0 7px; font: 500 12.5px/1.4 system-ui, 'Malgun Gothic', sans-serif; word-break: keep-all; }
+#tip dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin: 0; font-size: 12px; }
+#tip dl div { display: flex; justify-content: space-between; white-space: nowrap; }
+#tip dt { color: #6b5b3e; font-weight: 500; }
+#tip dd { margin: 0; font-weight: 900; font-variant-numeric: tabular-nums; }
 #end .menu .why { font-size: 12px; }
 #end .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #end .levels button { margin: 4px 0 0; padding: 10px 2px; font-size: 14px; white-space: nowrap; }

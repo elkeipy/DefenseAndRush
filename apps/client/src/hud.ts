@@ -7,7 +7,8 @@ import { passMeter, towerCells, towersBroken } from './meter.ts';
 import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
 import { CLASSES, CLS_NAME, cardsIn, classOf, clsSvg, type Cls } from './cls.ts';
 import { CHAR } from './chars.ts';
-import { CARD_DESC, saveDeck, toggleCard } from './deck.ts';
+import { CardTip } from './tip.ts';
+import { CARD_DESC, cardStats, saveDeck, toggleCard } from './deck.ts';
 import { BLD } from './bldgs.ts';
 import type { Sfx } from './sound.ts';
 import { ClockCue, ClockShow } from './clock.ts';
@@ -99,6 +100,7 @@ export class Hud {
   private tdDmg = 0;
   private readonly clock = new ClockShow(el('count'));
   private readonly cue: ClockCue;
+  private readonly tip = new CardTip(el('end'), k => tipHtml(this.c.data, k as CardKey));
   private readonly gate = new StartGate<AiLevel>(level => this.restart(level));
 
   constructor(controller: MatchController, sfx: Sfx, opts: HudOpts) {
@@ -155,7 +157,7 @@ export class Hud {
     el('end').addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (b?.dataset.level) { this.gate.pick(b.dataset.level as AiLevel); this.showLoad(); }
-      else if (b?.dataset.pick) { this.pickCard(b.dataset.pick as CardKey); b.blur(); }
+      else if (b?.dataset.pick) { if (!this.tip.wasHeld()) this.pickCard(b.dataset.pick as CardKey); b.blur(); }
       else if (b?.dataset.action === 'restart') this.restart();
       else if (b?.dataset.action === 'menu') this.showMenu();
     });
@@ -211,11 +213,11 @@ export class Hud {
     const box = document.querySelector('#end .about');
     if (box) {
       const name = document.createElement('b');
-      name.textContent = about && !full ? cards[about].name : '';
-      box.replaceChildren(name, full ? '먼저 뺄 카드를 누르세요' : about ? CARD_DESC[about] : '카드를 누르면 넣거나 뺍니다');
+      name.textContent = about ? cards[about].name : '';
+      box.replaceChildren(name, about ? CARD_DESC[about] : `누르면 넣거나 뺍니다. ${matchMedia('(hover: hover)').matches ? '마우스를 올리면' : '길게 누르면'} 자세한 설명이 나옵니다`);
     }
     const n = document.querySelector('#end .count');
-    if (n) { n.textContent = lack > 0 ? `${deck.length}/${size} · ${lack}장 더 고르세요` : `${size}/${size}`; n.classList.toggle('lack', lack > 0); }
+    if (n) { n.textContent = lack > 0 ? `${deck.length}/${size} · ${lack}장 더 고르세요` : full ? `${size}/${size} · 먼저 한 장을 빼세요` : `${size}/${size}`; n.classList.toggle('lack', lack > 0 || full); }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#end button[data-level]')) b.disabled = lack > 0;
   }
 
@@ -261,6 +263,7 @@ export class Hud {
 
   /** 덱·난이도 선택 화면. 고를 때까지 경기를 멈춰 둔다. AI의 덱은 열 때마다 새로 뽑는다. */
   showMenu(): void {
+    this.tip.hide();
     this.c.paused = true;
     const { data } = this.c;
     this.draft = this.c.decks[0];
@@ -309,6 +312,7 @@ export class Hud {
     this.selected = null;
     this.aim = null;
     this.passMode = false;
+    this.tip.hide();
     el('end').hidden = true;
   }
 
@@ -406,6 +410,12 @@ export class Hud {
     b.querySelector('.secs')!.textContent = String(m.secs);
     b.querySelector('.nm')!.textContent = m.state === 'ready' ? '던져!' : m.state === 'elixir' ? '엘릭서 부족' : '패스 충전';
   }
+}
+
+/** 덱 고르기 툴팁: 이름과 클래스, 설명, 수치 */
+function tipHtml(data: GameData, k: CardKey): string {
+  const c = data.cards[k];
+  return `<b>${c.name}<small>${CLS_NAME[classOf(c)]}</small></b><p>${CARD_DESC[k]}</p><dl>${cardStats(data, k).map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }
 
 const MENU_COLS = 6; // 수치 아님: 덱 고르기 한 줄의 칸 수

@@ -27,6 +27,26 @@ export const CARD_DESC: Record<CardKey, string> = {
   net: '숨겨 두면 처음 밟은 상대를 잠깐 묶습니다',
 };
 
+const pct = (frac: number): string => `${Math.round(frac * 100)}%`; // 수치 아님: 비율을 퍼센트로
+
+/** 툴팁에 보여 줄 수치(이름, 값). 첫째는 늘 비용이다. */
+export function cardStats(data: GameData, k: CardKey): [string, string][] {
+  const c = data.cards[k], out: [string, string][] = [['비용', String(c.cost)]];
+  const add = (name: string, v: number | string): void => { out.push([name, String(v)]); };
+  if (c.kind === 'unit') {
+    add('체력', c.hp); add('속도', c.speed);
+    if (c.defSpeed > 0) add('수비 때 속도', c.defSpeed);
+    add('피해', c.dmg); add('공격 간격', `${c.rateSec}초`);
+    if (c.buildingDmgMult !== 1) add('건물 피해', c.dmg * c.buildingDmgMult);
+  } else if (c.kind === 'building') {
+    add('체력', c.hp); add('피해', c.dmg); add('공격 간격', `${c.rateSec}초`); add('사거리', c.rangePx);
+    if (c.slowFrac > 0) add('느려짐', pct(c.slowFrac));
+  } else if (c.kind === 'spell') { add('빨라짐', pct(c.hasteFrac)); add('지속', `${c.durSec}초`); add('반지름', c.radiusPx); }
+  else if (c.kind === 'trap') { add('묶는 시간', `${c.holdSec}초`); add('남는 시간', `${c.lifeSec}초`); add('반지름', c.radiusPx); }
+  else { add('약한 킥', c.dmg); add('강한 킥', c.bigDmg); }
+  return out;
+}
+
 /** 저장된 덱. 깨진 값, 없는 카드, 예전 방식(계열마다 한 명)이면 기본 덱. */
 export function loadDeck(store: Store, data: GameData): Deck {
   try {

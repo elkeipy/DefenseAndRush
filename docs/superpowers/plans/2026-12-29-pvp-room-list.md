@@ -265,7 +265,7 @@ export class Lobby {
 - 대기 방은 30분 동안 드나듦이나 준비가 없으면 닫는다.
 - `main.ts`: `PORT`(기본 3001), `CLIENT_ORIGIN`(쉼표로 구분, 기본 `http://localhost:5173`, 배포에서는 정적 사이트 주소)에 없는 Origin은 거절, `maxPayload` 8KB, 5초마다 ping하고 10초 동안 응답이 없으면 끊는다. `/health`는 `200 ok`.
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `rooms.test.ts`는 가짜 시계와 가짜 `Peer`를 쓴다.
+- [x] **Step 1: 실패하는 테스트 작성** — `rooms.test.ts`는 가짜 시계와 가짜 `Peer`를 쓴다.
   - `parse.test.ts`: 입력 종류(배치·전환·패스·킥·스크럼)마다 정상 메시지 통과. 모르는 `t`, 모르는 `input.type`, 문자열 좌표, `1e999`, 65점 경로, 깨진 JSON은 `null`. `cleanNick(' 민수 ') === '민수'`, 1자와 13자는 `null`.
   - `create, join, ready, start`: 방장 `side 0`, 참가자 `side 1`, 같은 시드와 덱.
   - `two joins at once`: 두 번째는 `full`, 방에는 두 명.
@@ -277,10 +277,10 @@ export class Lobby {
   - `the host leaving a waiting room hands it over`, `leaving mid-match ends it for the other`.
   - `different hashes end the match as desync`, `same final hashes end it as over`, `the room can start again`.
   - `socket.test.ts`: 실제 서버를 빈 포트에 띄워 `ws` 클라이언트 두 개로 시작과 첫 프레임까지 확인. 허용하지 않은 Origin은 연결 거절. `/health`는 200.
-- [ ] **Step 2: 실패 확인** — `npx vitest run apps/server packages/net` → FAIL
-- [ ] **Step 3: 구현** — `npm install ws -w @dr/server`, `npm install -D @types/ws`. 서버는 `@dr/net`과 `ws`만 실행 중에 불러온다(`@dr/sim`은 타입만). 카드나 수치를 바꿔도 서버를 다시 배포하지 않기 위해서다. 덱의 카드 이름은 클라이언트가 `prepare`를 받을 때 `isDeck`으로 확인한다.
-- [ ] **Step 4: 통과 확인** — 같은 명령 → PASS, `npm run server` 후 `curl localhost:3001/health` → `ok`
-- [ ] **Step 5: 커밋** — `Add room server that relays inputs`
+- [x] **Step 2: 실패 확인** — `npx vitest run apps/server packages/net` → FAIL
+- [x] **Step 3: 구현** — `npm install ws -w @dr/server`, `npm install -D @types/ws`. 서버는 `@dr/net`과 `ws`만 실행 중에 불러온다(`@dr/sim`은 타입만). 카드나 수치를 바꿔도 서버를 다시 배포하지 않기 위해서다. 덱의 카드 이름은 클라이언트가 `prepare`를 받을 때 `isDeck`으로 확인한다.
+- [x] **Step 4: 통과 확인** — 같은 명령 → PASS, `npm run server` 후 `curl localhost:3001/health` → `ok`
+- [x] **Step 5: 커밋** — `Add room server that relays inputs`
 
 ### Task 5: 방 목록과 방 화면
 

@@ -1,0 +1,10 @@
+{
+  "name": "@dr/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dr/net": "*",
+    "ws": "^8.23.4"
+  }
+}

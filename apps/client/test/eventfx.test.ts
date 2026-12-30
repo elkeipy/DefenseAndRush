@@ -40,7 +40,7 @@ function fakeScene(finish = true) {
 type U = { id: number; side: 0 | 1; card: string; x: number; y: number; hp: number; maxHp: number; carrier: boolean; mode: string; route: unknown[] };
 const mk = (id: number, side: 0 | 1 = 0, card = 'receiver', x = 100, y = 500): U => ({ id, side, card, x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
 function ctl(units: U[], buildings: unknown[] = [], over: unknown = null): MatchController {
-  return { data, alpha: 0, prev: new Map(), slowMo: () => {}, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings, balls: [], over } } as unknown as MatchController;
+  return { data, alpha: 0, prev: new Map(), slowMo: () => {}, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings, balls: [], kicks: [], decks: [[], []], over } } as unknown as MatchController;
 }
 function setup(units: U[], finish = true) {
   const scene = fakeScene(finish), sprites = new SpriteLayer(scene as never), fx = new Fx(scene as never, sprites), c = ctl(units);

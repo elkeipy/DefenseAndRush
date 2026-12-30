@@ -1,7 +1,7 @@
 import type { GameData } from './types.ts';
 
 // 값 종류: pos = 0보다 큼, unit = 0~1, nonneg = 0 이상, num = 유한한 수, str = 비어 있지 않은 문자열, bool = 참/거짓
-type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'family' | 'buildingKind' | 'spellKind' | 'trapKind' | 'boostList';
+type Leaf = 'pos' | 'unit' | 'num' | 'str' | 'bool' | 'cardList' | 'range' | 'posList' | 'nonneg' | 'bounceList' | 'unitMode' | 'unitKind' | 'family' | 'buildingKind' | 'spellKind' | 'trapKind' | 'kickKind' | 'boostList';
 interface Schema { [key: string]: Leaf | Schema | { each: Schema } }
 
 const building = { hp: 'pos', rangePx: 'pos', dmg: 'pos', rateSec: 'pos', r: 'pos' } as const;
@@ -13,6 +13,10 @@ const unitCard: Schema = {
 };
 const spellCard: Schema = { name: 'str', icon: 'str', kind: 'spellKind', cost: 'pos', radiusPx: 'pos', hasteFrac: 'pos', durSec: 'pos' };
 const trapCard: Schema = { name: 'str', icon: 'str', kind: 'trapKind', cost: 'pos', radiusPx: 'pos', holdSec: 'pos', armSec: 'nonneg', lifeSec: 'pos' };
+const kickCard: Schema = {
+  name: 'str', icon: 'str', kind: 'kickKind', cost: 'pos', dmg: 'pos', bigDmg: 'pos', kingMult: 'nonneg', radiusPx: 'nonneg', spotPx: 'num', minPx: 'pos', maxPx: 'pos',
+  gaugeSec: 'range', flightBaseSec: 'pos', flightPxPerSec: 'pos', arcPx: 'nonneg',
+};
 const buildingCard: Schema = {
   name: 'str', icon: 'str', kind: 'buildingKind', cost: 'pos', hp: 'pos', rangePx: 'pos', dmg: 'nonneg',
   rateSec: 'pos', decayPerSec: 'pos', r: 'pos', slowFrac: 'unit', minRangePx: 'nonneg', splashPx: 'nonneg', flightSec: 'nonneg',
@@ -29,7 +33,7 @@ const aiLevel: Schema = {
   routeEndY: 'nonneg', minThrowYd: 'nonneg', lastCallSec: 'nonneg', predictMove: 'bool',
   routeAvoid: 'nonneg', interceptChance: 'unit', interceptReactSec: 'nonneg',
   pushEverySec: 'range', pushElixir: 'nonneg', pushFollow: 'cardList', pushLagSec: 'nonneg',
-  scrumChance: 'unit', scrumSeePx: 'nonneg', scrumElixir: 'nonneg', helpChance: 'unit', helpDumpElixir: 'nonneg', rallyMin: 'pos',
+  scrumChance: 'unit', scrumSeePx: 'nonneg', scrumElixir: 'nonneg', helpChance: 'unit', helpDumpElixir: 'nonneg', rallyMin: 'pos', kickAngleErrRad: 'nonneg', kickDistErrFrac: 'unit',
 };
 
 const schema: Schema = {
@@ -42,7 +46,7 @@ const schema: Schema = {
     king: { ...xy, ...building },
     towers: { positions: 'posList', ...building },
   },
-  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, rhino: unitCard, cheetah: unitCard, bulldozer: unitCard, hawk: unitCard, acro: unitCard, bulwark: unitCard, blocker: unitCard, turret: buildingCard, mortar: buildingCard, frost: buildingCard, rally: spellCard, net: trapCard },
+  cards: { guard: unitCard, receiver: unitCard, lineman: unitCard, rhino: unitCard, cheetah: unitCard, bulldozer: unitCard, hawk: unitCard, acro: unitCard, bulwark: unitCard, blocker: unitCard, turret: buildingCard, mortar: buildingCard, frost: buildingCard, rally: spellCard, net: trapCard, kicker: kickCard },
   pass: {
     chargeSec: 'pos', windowSec: 'pos', rechargeSec: 'pos', cost: 'pos', gaugeSec: 'pos', pingPong: 'bool',
     minThrowPx: 'pos', maxThrowPx: 'pos', flightBaseSec: 'pos', flightPxPerSec: 'pos', fallPx: 'pos', arcPx: 'pos',
@@ -77,6 +81,7 @@ function checkLeaf(kind: Leaf, v: unknown, path: string, root: Record<string, un
     case 'unitKind': if (v !== 'unit') errs.push(`${path}: 'unit'이어야 함`); break;
     case 'family': if (v !== 'guard' && v !== 'receiver' && v !== 'lineman') errs.push(`${path}: 'guard', 'receiver', 'lineman' 중 하나여야 함`); break;
     case 'buildingKind': if (v !== 'building') errs.push(`${path}: 'building'이어야 함`); break;
+    case 'kickKind': if (v !== 'kick') errs.push(`${path}: 'kick'이어야 함`); break;
     case 'spellKind': if (v !== 'spell') errs.push(`${path}: 'spell'이어야 함`); break;
     case 'trapKind': if (v !== 'trap') errs.push(`${path}: 'trap'이어야 함`); break;
     case 'range':

@@ -2,10 +2,10 @@
 // 그림이 없는(로딩 실패) 대상은 예전 도형으로 대신 그린다.
 import Phaser from 'phaser';
 import type { BuildingCard, CardKey, UnitCard } from '@dr/data';
-import { canThrow, cellBlocked, mid, qbPos, rallied, runCharge, towerToSwap, turretCell, worldY, type Side } from '@dr/sim';
+import { canKick, canThrow, cellBlocked, kickSpot, mid, qbPos, rallied, runCharge, towerToSwap, turretCell, worldY, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import type { Hud } from './hud.ts';
-import { aimPreview, classifyTap, onQb, releaseInput, routeDeploy, straightEnd, type RouteDraw } from './input.ts';
+import { aimPreview, classifyTap, kickAngle, kickGauge, kickGaugeSec, onKicker, onQb, releaseInput, releaseKick, routeDeploy, straightEnd, type RouteDraw } from './input.ts';
 import { ASSETS, ASSET_BASE, BALL_KEY, CHAR_PREFIX, LOOK } from './assets.ts';
 import { passMeter } from './meter.ts';
 import { BLD, bldKind, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
@@ -200,6 +200,8 @@ export class FieldScene extends Phaser.Scene {
       this.routeDraw = { x, y, card: hud.selected!, pts: [] }; // 경로 카드: 놓을 때 배치한다
     } else if (r.kind === 'deploy' && (sel?.kind === 'spell' || sel?.kind === 'trap')) {
       this.placing = hud.selected; // 손가락으로 자리를 맞춘 뒤 떼면 쓴다
+    } else if (r.kind === 'deploy' && sel?.kind === 'kick') {
+      hud.aim = { x, y, startMs: performance.now(), gaugeSec: kickGaugeSec(sel, Math.random()) }; // 게이지 빠르기는 찰 때마다 다르다(표시·조작용 무작위, 시뮬 무관)
     } else if (r.kind === 'deploy') {
       c.queue({ type: 'deploy', side: 0, card: hud.selected!, x, y });
       hud.selected = null; // 성공·거절과 무관하게 선택 해제
@@ -245,6 +247,13 @@ export class FieldScene extends Phaser.Scene {
     if (!a) return;
     this.hud.aim = null;
     const c = this.controller;
+    if (a.gaugeSec !== undefined) {
+      if (this.hud.selected !== 'kicker' || canKick(c.state, c.data, 0, 'kicker') !== null) return;
+      const kick = releaseKick(c.data, x, y, (performance.now() - a.startMs) / 1000, a.gaugeSec);
+      if (kick) { c.queue(kick); this.hud.selected = null; }
+      else this.hud.toast('킥 취소 — 키커 위에서 놓았습니다');
+      return;
+    }
     if (canThrow(c.state, c.data, 0) !== null) return;
     const input = releaseInput(c.data, x, y, (performance.now() - a.startMs) / 1000);
     if (input) { c.queue(input); this.hud.passMode = false; }
@@ -254,11 +263,13 @@ export class FieldScene extends Phaser.Scene {
   private drawAim(): void {
     const c = this.controller, a = this.hud.aim;
     if (!a) {
+      if (this.hud.selected === 'kicker') this.label('🦵 필드를 누른 채 방향을 정하고, 게이지를 보고 놓으세요', c.data.field.width / 2, mid(c.data) + PASS_HINT_DY, 13, '#fde047');
       if (this.hud.passMode) this.label('🏈 패스 모드 — 필드를 눌러 방향을 정하고 놓으세요 (Esc 취소)', c.data.field.width / 2, mid(c.data) + PASS_HINT_DY, 13, '#fde047');
       return;
     }
+    if (a.gaugeSec !== undefined) { this.drawKickAim(a.x, a.y, (performance.now() - a.startMs) / 1000, a.gaugeSec); return; }
     if (canThrow(c.state, c.data, 0) !== null) { this.hud.aim = null; return; } // 창이 닫히면 취소
-    const { data } = c, g = this.g, q = qbPos(data, 0), M = mid(data), H = data.field.height, W = data.field.width;
+    const { data } = c, g = this.g, q = qbPos(data, 0);
     const held = (performance.now() - a.startMs) / 1000;
     const { landing, gauge } = aimPreview(data, a.x, a.y, held);
     const ang = Math.atan2(a.y - q.y, a.x - q.x);
@@ -278,15 +289,32 @@ export class FieldScene extends Phaser.Scene {
     // 도착 원
     g.fillStyle(0xfde047, 0.33).fillCircle(landing.x, landing.y, data.pass.fallPx);
     g.lineStyle(2, 0xffffff, 0.8).strokeCircle(landing.x, landing.y, data.pass.fallPx);
-    // 방향 화살표
-    const ex = q.x + Math.cos(ang) * ARROW_PX, ey = q.y + Math.sin(ang) * ARROW_PX;
-    g.lineStyle(3, 0xfde047, 1).lineBetween(q.x, q.y, ex, ey);
-    g.fillStyle(0xfde047, 1).fillCircle(ex, ey, 5);
+    this.arrow(q, ang);
     }
-    // 파워 게이지
+    this.gaugeBar(gauge, gauge > 0.85 ? 0xef4444 : gauge > 0.5 ? 0xfacc15 : 0x4ade80); // 수치 아님: 색이 바뀌는 자리
+  }
+
+  /** 킥 조준: 방향 화살표와 게이지만 보여 준다. 떨어질 자리는 알려 주지 않는다. */
+  private drawKickAim(x: number, y: number, held: number, gaugeSec: number): void {
+    const { data, state } = this.controller, p = kickSpot(data, 0);
+    if (this.hud.selected !== 'kicker' || canKick(state, data, 0, 'kicker') !== null) { this.hud.aim = null; return; } // 카드를 풀었거나 찰 수 없게 됐다
+    if (onKicker(data, x, y)) this.label('여기서 놓으면 취소', p.x, p.y - data.field.qbTapPx - 14, 12, '#fde047');
+    else this.arrow(p, kickAngle(data, x, y));
+    this.gaugeBar(kickGauge(data, held, gaugeSec), state.bigKick[0] ? 0xff7a1a : 0xe5e7eb); // 한 가지 색: 색이 바뀌는 자리로 세기를 외우지 못하게
+  }
+
+  private arrow(p: { x: number; y: number }, ang: number): void {
+    const ex = p.x + Math.cos(ang) * ARROW_PX, ey = p.y + Math.sin(ang) * ARROW_PX;
+    this.g.lineStyle(3, 0xfde047, 1).lineBetween(p.x, p.y, ex, ey);
+    this.g.fillStyle(0xfde047, 1).fillCircle(ex, ey, 5);
+  }
+
+  /** 오른쪽의 파워 게이지 */
+  private gaugeBar(gauge: number, color: number): void {
+    const { data } = this.controller, g = this.g, M = mid(data), H = data.field.height, W = data.field.width;
     const gx = W - GAUGE_W - 10, gy = M + 40, gh = H - M - 90;
     g.fillStyle(0x000000, 0.65).fillRect(gx, gy, GAUGE_W, gh);
-    g.fillStyle(gauge > 0.85 ? 0xef4444 : gauge > 0.5 ? 0xfacc15 : 0x4ade80, 1).fillRect(gx, gy + gh * (1 - gauge), GAUGE_W, gh * gauge);
+    g.fillStyle(color, 1).fillRect(gx, gy + gh * (1 - gauge), GAUGE_W, gh * gauge);
     g.lineStyle(1, 0xffffff, 1).strokeRect(gx, gy, GAUGE_W, gh);
     this.label('파워', gx + GAUGE_W / 2, gy - 10, 11);
   }
@@ -447,6 +475,21 @@ export class FieldScene extends Phaser.Scene {
     }
   }
 
+  /** 키커: 강한 킥이 준비되면 발밑이 타오른다. 찬 공은 그림자만 바닥에 보이고 떨어질 자리는 그리지 않는다. */
+  private drawKicks(): void {
+    const { data, state: s, alpha } = this.controller, ug = this.under;
+    if (s.bigKick[0] && s.decks[0].includes('kicker')) {
+      const p = kickSpot(data, 0);
+      HEAT.colors.forEach((color, i) => ug.fillStyle(color, 0.75).fillCircle(p.x, p.y - 4, (16 - i * 5) * (1 + 0.1 * Math.sin(this.time.now / 70 + i * 2)))); // 수치 아님: 불길 크기와 일렁임
+    }
+    for (const k of s.kicks) {
+      const { x, y, h } = ballPose(data, { ...k, bounce: 0, kickArc: data.cards[k.card].arcPx }, alpha);
+      ug.fillStyle(0x000000, 0.33).fillEllipse(x, y, 15, 7);
+      if (k.big) this.g.fillStyle(HEAT.colors[0], 0.45).fillCircle(x, y - h, 13); // 수치 아님: 강한 킥은 공이 불붙는다
+      if (!this.sprites.hasBall(k.id)) this.shapes.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14, 8);
+    }
+  }
+
   /** 발밑 역할 표식(그림 아래 층). 공격 전환한 수비수는 노란 테두리가 깜빡인다. */
   private roleMark(kind: RoleKind, side: Side, p: { x: number; y: number }, r: number, ang: number, rushing: boolean): void {
     const pts = markerPoints(kind, r * MARK_SCALE, ang).map(q => ({ x: p.x + q.x, y: p.y + q.y }));
@@ -594,6 +637,7 @@ export class FieldScene extends Phaser.Scene {
       if (!this.sprites.hasBall(b.id)) sg.fillStyle(0x92400e, 1).fillEllipse(x, y - h, 14 + h / 10, 8 + h / 20);
     }
 
+    this.drawKicks();
     this.drawStatus();
     this.drawTurretGrid();
     this.drawPlacing();

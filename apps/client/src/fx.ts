@@ -2,7 +2,7 @@
 // 사건 글자(CATCH/DIVING/INT/TACKLE), 타워 폭발(패스와 쓰러지며 던진 공은 불덩이가 날아가 터지고, 터치다운은 세 곳이 차례로), 득점자 교체 아웃, 터치다운(색종이 비·불꽃놀이·득점자 확대·느린 화면. 큰 글자는 touchdown.ts), 화면 흔들림.
 // 효과 오브젝트는 Tween이 끝나면 파괴한다. clear()는 남은 효과를 모두 파괴한다(다시 하기).
 import type Phaser from 'phaser';
-import type { SimEvent } from '@dr/sim';
+import { kickSpot, type SimEvent } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { LOOK, SIDE_TINT } from './assets.ts';
 import { fallOut } from './anim.ts';
@@ -125,6 +125,19 @@ export class Fx {
       this.dust(ev, 7, 24); // 수치 아님: 그물이 솟으며 이는 먼지
       this.text(ev, 'TRAPPED!', ev.side);
     }
+    else if (ev.type === 'kicked') {
+      const p = kickSpot(c.data, ev.side);
+      this.sprites.kickAnim(ev.side, this.scene.time.now);
+      this.dust(p, ev.big ? 8 : 5, ev.big ? 26 : 14); // 수치 아님: 차는 순간의 먼지
+      if (ev.big) this.fireball({ x: p.x, y: p.y - 6 }, 20, POP_MS); // 수치 아님: 강한 킥의 불꽃
+    } else if (ev.type === 'kickReady') {
+      if (ev.side === 0 && c.state.decks[0].includes('kicker')) { const p = kickSpot(c.data, 0); this.ring({ x: p.x, y: p.y - CHEST_PX }, FIRE[1], 40, 4, RING_MS * 1.6); this.text({ x: p.x, y: p.y - 28 }, '강한 킥!', 0); } // 수치 아님: 키커 머리 위
+    } else if (ev.type === 'kickLanded') {
+      if (ev.hit) { if (ev.side === 0 && ev.big) this.banner({ x: c.data.field.width / 2, y: c.data.field.height / 2 }, 'FIELD GOAL!', 0); return; } // 터지는 그림은 onBlast
+      const f = c.data.field, at = { x: Math.min(f.width - 24, Math.max(24, ev.x)), y: Math.min(f.height - 24, Math.max(30, ev.y)) }; // 수치 아님: 필드를 넘어가도 글자는 보이게
+      if (ev.x === at.x && ev.y === at.y) this.dust(at, 7, 18); // 수치 아님: 빗나간 자리의 흙먼지
+      this.text(at, 'MISS', ev.side);
+    }
     else if (ev.type === 'thrown') this.sprites.throwAnim(ev.side, this.scene.time.now);
     else if (ev.type === 'caught') {
       const p = this.unitPos(c, ev.unitId);
@@ -226,6 +239,7 @@ export class Fx {
       if (n === 0) boom(); else this.later(n * BLAST.tdGapMs, boom);
       return;
     }
+    if (ev.source === 'kick') { boom(); if (!over) this.shake(SHAKE.blast); return; } // 공이 직접 날아왔다
     const from = { x: ev.x, y: ev.y - CHEST_PX };
     if (ev.source === 'run') { // 쓰러지며 마지막 힘으로 던진다: 선수가 터지지 않고 공만 불덩이로 날아간다
       this.ring(from, FIRE[1], BLAST.catchR * 0.7, 4, RING_MS); // 수치 아님: 던지는 순간의 작은 고리

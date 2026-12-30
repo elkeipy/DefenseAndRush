@@ -15,11 +15,12 @@ const PITCH = 1.4; // 수치 아님: 앞쪽 끝이 오르내리는 정도 강조
 const WOBBLE = 0.06; // 수치 아님: 나선 흔들림 크기(rad)
 const WOBBLE_REV = 2.2; // 수치 아님: 흔들림 초당 횟수
 const TUMBLE_REV = 0.75; // 수치 아님: 한 번 튈 때 앞뒤로 구르는 바퀴 수
+const KICK_REV = 1.6; // 수치 아님: 찬 공이 앞뒤로 구르는 초당 횟수
 const TUMBLE_SKEW = 0.25; // 수치 아님: 튈 때 옆으로 비틀린 정도
 const ELEV = (50 * Math.PI) / 180; // 수치 아님: 공을 보는 각. 캐릭터(36°)보다 높여 앞뒤로 도는 모습이 잘 보이게 한다
 const TAU = 2 * Math.PI;
 
-export interface FlyingBall { x0: number; y0: number; x1: number; y1: number; t: number; T: number; bounce: number }
+export interface FlyingBall { x0: number; y0: number; x1: number; y1: number; t: number; T: number; bounce: number; /** 찬 공이 솟는 높이. 있으면 앞뒤로 구르며 난다 */ kickArc?: number }
 export interface BallPose { /** 바닥 위치 */ x: number; y: number; /** 바닥에서 높이 */ h: number; rotation: number; frame: number; scale: number }
 
 /** 비행 진행도 f(0~1)에서 공의 높이. 던진 공은 손 높이에서 나간다. */
@@ -35,7 +36,11 @@ export function ballPose(data: GameData, b: FlyingBall, alpha: number): BallPose
   const ux = len > 0 ? dx / len : 0, uy = len > 0 ? dy / len : -1;
   // 공의 긴 축: (오른쪽, 필드 위쪽, 높이)
   let ax: [number, number, number], roll: number;
-  if (b.bounce === 0) {
+  if (b.kickArc !== undefined) {
+    const turn = sec * TAU * KICK_REV;
+    ax = [Math.cos(turn) * ux, -Math.cos(turn) * uy, Math.sin(turn)];
+    roll = 0;
+  } else if (b.bounce === 0) {
     const rise = (-RELEASE_PX + Math.PI * Math.cos(Math.PI * f) * data.pass.arcPx) * PITCH, n = Math.hypot(len, rise) || 1;
     const w = TAU * WOBBLE_REV * sec, side = WOBBLE * Math.sin(w);
     ax = [(ux * len) / n - uy * side, (-uy * len) / n - ux * side, rise / n + WOBBLE * Math.cos(w)];
@@ -51,7 +56,7 @@ export function ballPose(data: GameData, b: FlyingBall, alpha: number): BallPose
   const { tilts, rolls, framePx } = BALL_SHEET;
   const ti = Math.min(tilts - 1, Math.max(0, Math.round((tilt / Math.PI + 0.5) * (tilts - 1))));
   const ri = Math.floor((roll - Math.floor(roll)) * rolls) % rolls;
-  const h = flightHeight(data, b.bounce, f);
+  const h = b.kickArc !== undefined ? Math.sin(Math.PI * f) * b.kickArc : flightHeight(data, b.bounce, f);
   return {
     x: b.x0 + dx * f, y: b.y0 + dy * f, h, rotation: Math.atan2(sx, sy), frame: ti * rolls + ri,
     scale: ((2 * HALF_LEN * BALL_PAD) / framePx) * (1 + (GROW * h) / data.pass.arcPx),

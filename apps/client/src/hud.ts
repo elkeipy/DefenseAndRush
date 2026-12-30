@@ -14,7 +14,8 @@ import { ClockCue, ClockShow } from './clock.ts';
 import { StartGate } from './start.ts';
 import { TouchdownShow } from './touchdown.ts';
 
-export interface AimState { x: number; y: number; startMs: number }
+/** 조준 중인 포인터와 누른 때. gaugeSec이 있으면 패스가 아니라 킥이고, 이번 게이지의 빠르기다 */
+export interface AimState { x: number; y: number; startMs: number; gaugeSec?: number }
 
 export const DENY_TEXT: Record<DenyReason, string> = {
   over: '경기가 끝났습니다',
@@ -348,8 +349,9 @@ export class Hud {
       b.classList.toggle('full', full);
       const swap = (towerToSwap(s, data, 0, k) ?? trapToSwap(s, data, 0, k)) !== null; // 놓으면 가장 오래된 탑이나 함정이 사라진다
       b.classList.toggle('swap', swap);
-      const cnt = swap ? '교체' : data.cards[k].kind === 'spell' ? '' : `${deployCount(s, data, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
+      const cnt = swap ? '교체' : data.cards[k].kind === 'spell' ? '' : data.cards[k].kind === 'kick' ? (s.bigKick[0] ? '강한 킥!' : '약한 킥') : `${deployCount(s, data, 0, k)}/${deployLimit(data, k)}`, box = b.querySelector('.cnt')!;
       if (box.textContent !== cnt) box.textContent = cnt;
+      b.classList.toggle('big', data.cards[k].kind === 'kick' && s.bigKick[0]);
       b.classList.toggle('sel', this.selected === k);
     }
     const wait = s.scrums[0].cdTicks / (data.scrum.coolSec * hz);
@@ -426,7 +428,7 @@ function endHtml(sum: MatchSummary, s: MatchState, data: GameData, level: AiLeve
   const title = sum.winner === 0 ? '🏆 승리!' : sum.winner === 1 ? '패배' : '무승부';
   const why = sum.reason === 'king' ? '본진 파괴' : '시간 종료';
   const ps = sum.pass[0];
-  const row = (name: string, k: 'pass' | 'td' | 'tower'): string => `<tr><td>${name}</td>${sum.bySource.map(b => `<td>${Math.round(b[k])}</td>`).join('')}</tr>`;
+  const row = (name: string, k: 'pass' | 'td' | 'kick' | 'tower'): string => `<tr><td>${name}</td>${sum.bySource.map(b => `<td>${Math.round(b[k])}</td>`).join('')}</tr>`;
   const hp = (side: Side): number => towerCells(s, data, side).reduce((a, t) => a + t.hp, 0);
   return `<div class="card">
   <h2>${title}</h2>
@@ -434,7 +436,7 @@ function endHtml(sum: MatchSummary, s: MatchState, data: GameData, level: AiLeve
   <table class="vs"><tr><th></th><th>나</th><th>상대</th></tr>
   <tr><td>부순 옆 타워</td><td>${towersBroken(s, data, 0)}</td><td>${towersBroken(s, data, 1)}</td></tr>
   <tr><td>남은 타워 HP</td><td>${hp(0)}</td><td>${hp(1)}</td></tr>
-  ${row('패스로 준 피해', 'pass')}${row('터치다운 피해', 'td')}${row('선수·탑이 준 피해', 'tower')}</table>
+  ${row('패스로 준 피해', 'pass')}${row('터치다운 피해', 'td')}${sum.bySource.some(b => b.kick > 0) ? row('킥으로 준 피해', 'kick') : ''}${row('선수·탑이 준 피해', 'tower')}</table>
   <p class="pass">내 패스: 시도 ${ps.thrown} · 캐치 ${ps.caught} · 뺏김 ${ps.intercepted} · 실패 ${ps.failed}</p>
   <p class="ver">${BUILD} · 밸런스 ${s.balanceVersion}</p>
   <button data-action="restart">다시 하기</button>

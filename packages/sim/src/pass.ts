@@ -92,6 +92,10 @@ export function resolveLanding(s: MatchState, data: GameData, ball: Ball, events
     u.runPts = 0; u.runYd = 0; u.runRaw = 0;
     const intercepted = u.side !== ball.side;
     let yards = 0, pts = 0;
+    if (!intercepted && u.runStartYd > 0 && !s.bigKick[u.side]) { // 적진에서 받으면 다음 킥이 강해진다
+      s.bigKick[u.side] = true;
+      events.push({ type: 'kickReady', side: u.side });
+    }
     if (!intercepted) { // 인터셉트는 야드·점수 없음(0으로 보고)
       yards = Math.max(0, (ball.qbY - u.y) * forward(ball.side) * -1) / data.field.pxPerYard;
       const hp = data.scoring.hp, long = yards >= data.scoring.longPassYards ? data.scoring.longPassMult : 1;

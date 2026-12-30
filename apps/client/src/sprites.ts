@@ -1,9 +1,9 @@
 // 시뮬 상태 ↔ id별 그림 오브젝트 동기화. 그림이 없는 대상은 만들지 않고, 씬이 도형으로 대신 그린다.
 import type Phaser from 'phaser';
 import type { CardKey, Family, UnitCard, UnitKey } from '@dr/data';
-import { qbPos, worldY, type Building, type Side } from '@dr/sim';
+import { kickSpot, qbPos, worldY, type Building, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
-import { ballPose } from './ball.ts';
+import { ballPose, type FlyingBall } from './ball.ts';
 import { BALL_KEY, LOOK, SIDE_TINT, UNIT_SCALE, UNIT_SPRITE_BASE, assetDef, charKey, playerKey } from './assets.ts';
 import { BLD, aimFrame, bldKind, bodyKey, muzzleOffset, topOffset, weaponKey, weaponOffset, type BldKind } from './bldgs.ts';
 import { CHAR, charFor, dirFrame, frameIndex, oneShotMs, pickAnim, type OneShot } from './chars.ts';
@@ -103,6 +103,8 @@ export class SpriteLayer {
   private balls = new Map<number, BallSpr>();
   private last = new Map<number, Pt & { kind?: Building['kind'] }>();
   private qb: (QbSpr | null)[] = [];
+  /** 쿼터백 옆의 키커. 상대 키커는 처음 찰 때 나타난다(덱을 미리 알려 주지 않게) */
+  private kicker: (QbSpr | undefined)[] = [];
   private scrum: (Phaser.GameObjects.Image[] | undefined)[] = [];
   private readonly missingCache = new Map<string, boolean>();
 
@@ -276,15 +278,16 @@ export class SpriteLayer {
       }
     }
 
-    // 공
-    const bl = diffIds(this.balls.keys(), s.balls.map(b => b.id));
+    // 공: 던진 공과 키커가 찬 공
+    const flying: (FlyingBall & { id: number })[] = [...s.balls, ...s.kicks.map(k => ({ ...k, bounce: 0, kickArc: data.cards[k.card].arcPx }))];
+    const bl = diffIds(this.balls.keys(), flying.map(b => b.id));
     for (const id of bl.removed) {
       const e = this.balls.get(id)!;
       e.img?.destroy();
       this.balls.delete(id);
       out.landings.push({ x: e.x1, y: e.y1 });
     }
-    for (const b of s.balls) {
+    for (const b of flying) {
       let e = this.balls.get(b.id);
       if (!e) {
         e = { img: this.image(BALL_KEY, DEPTH.ball) ?? this.image(LOOK.ball, DEPTH.ball), bounce: b.bounce, x1: b.x1, y1: b.y1 };
@@ -322,7 +325,32 @@ export class SpriteLayer {
         e.img.setFlipX(df.flip).setFrame(frameIndex(a.anim, df.dir, a.startMs, nowMs)).setDepth(DEPTH.unit + (q.y / data.field.height) * DEPTH_SPREAD);
       }
     }
+    this.syncKickers(c, nowMs);
     return out;
+  }
+
+  private syncKickers(c: MatchController, nowMs: number): void {
+    const { state: s, data } = c;
+    if (!this.kicker[0] && s.decks[0].includes('kicker')) this.addKicker(0);
+    for (const side of [0, 1] as Side[]) {
+      const e = this.kicker[side];
+      if (!e) continue;
+      const p = kickSpot(data, side), a = pickAnim(false, e.shot, nowMs), df = dirFrame(side === 0 ? 0 : Math.PI);
+      if (a !== e.shot) e.shot = null;
+      e.img.setPosition(p.x, p.y).setFlipX(df.flip).setFrame(frameIndex(a.anim, df.dir, a.startMs, nowMs)).setDepth(DEPTH.unit + (p.y / data.field.height) * DEPTH_SPREAD);
+    }
+  }
+
+  private addKicker(side: Side): QbSpr | undefined {
+    const ck = charKey(charFor('kicker', side), side);
+    if (this.missing(ck)) return undefined;
+    return this.kicker[side] = { img: this.image(ck, DEPTH.unit)!.setOrigin(CHAR.foot.x / CHAR.framePx, CHAR.foot.y / CHAR.framePx).setScale(QB_CHAR_SCALE), char: true, shot: null };
+  }
+
+  /** 키커의 차기 동작(시트의 throw 자리). */
+  kickAnim(side: Side, nowMs: number): void {
+    const e = this.kicker[side] ?? this.addKicker(side);
+    if (e) e.shot = { anim: 'throw', startMs: nowMs };
   }
 
   /** 스크럼 선수들: 서로 팔을 걸고 줄지어 선다. 시트에는 상대 쪽을 보는 방향만 있고, idle은 버티기, run은 옆걸음이다. 벽 막대는 씬이 그린다. */
@@ -449,6 +477,8 @@ export class SpriteLayer {
     for (const e of this.balls.values()) e.img?.destroy();
     for (const list of this.scrum) for (const img of list ?? []) img.destroy();
     this.scrum = [];
+    for (const e of this.kicker) e?.img.destroy();
+    this.kicker = [];
     this.units.clear(); this.blds.clear(); this.balls.clear(); this.last.clear();
   }
 }

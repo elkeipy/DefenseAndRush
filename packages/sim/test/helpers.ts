@@ -13,7 +13,7 @@ export const gameData = applyOverride(real, { ...POINTS_RULE, scrum: { widthPx: 
 /** 모든 카드를 늘 손에 들게 한다: 순서와 상관없이 배치 규칙만 볼 때. 손패는 deck.test.ts가 본다.
  * AI가 맡는 사이드 1에서는 때를 보아 내는 돕는 카드를 뺀다(support-cards.test.ts가 본다). */
 export function openHand(s: MatchState, data: GameData = real): MatchState {
-  s.hands = [{ slots: allCards(data), next: [] }, { slots: allCards(data).filter(k => !['rally', 'net', 'blocker'].includes(k)), next: [] }];
+  s.hands = [{ slots: allCards(data), next: [] }, { slots: allCards(data).filter(k => !['rally', 'net', 'blocker', 'kicker'].includes(k)), next: [] }];
   return s;
 }
 

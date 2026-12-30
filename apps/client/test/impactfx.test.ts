@@ -36,7 +36,7 @@ function setup(units: unknown[], buildings: unknown[] = [], finish = true, res =
   };
   const c = {
     data, alpha: 0, prev: new Map(), pos: (_i: number, x: number, y: number) => ({ x, y }), slowMo: (ms: number, k: number) => { slow.push([ms, k]); },
-    state: { units, buildings, balls: [], over: null },
+    state: { units, buildings, balls: [], kicks: [], decks: [[], []], over: null },
   } as unknown as MatchController;
   const sprites = new SpriteLayer(scene as never), fx = new Fx(scene as never, sprites, () => {}, () => res);
   sprites.sync(c, 0); sprites.sync(c, 1000);

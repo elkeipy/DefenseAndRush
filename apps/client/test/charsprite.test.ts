@@ -31,7 +31,7 @@ function fakeScene(sheets = true) {
 type U = { id: number; side: 0 | 1; card: string; x: number; y: number; hp: number; maxHp: number; carrier: boolean; mode: string; route: unknown[] };
 const mk = (id: number, card = 'guard', x = 100, y = 500, side: 0 | 1 = 0): U => ({ id, side, card, x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
 function ctl(units: U[], prev = new Map<number, { x: number; y: number }>()): MatchController {
-  return { data, alpha: 0, prev, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings: [], balls: [], over: null } } as unknown as MatchController;
+  return { data, alpha: 0, prev, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings: [], balls: [], kicks: [], decks: [[], []], over: null } } as unknown as MatchController;
 }
 /** 새 카드가 있는 시험용 데이터 */
 const more = { ...data, cards: { ...data.cards, rhino: data.cards.guard, hawk: data.cards.receiver } } as typeof data;

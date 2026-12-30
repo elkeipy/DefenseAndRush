@@ -1,6 +1,7 @@
 import type { AiData, AiLevel, CardKey, GameData, Range, UnitCard } from '@dr/data';
 import { predictPos, unitSpeed } from './combat.ts';
 import { rallied } from './support.ts';
+import { kickSpot } from './kick.ts';
 import { canThrow } from './pass.ts';
 import { clamp, dist, forward, mid, pastMidYd, qbPos, ticksOf, worldY } from './geom.ts';
 import { handFor } from './deck.ts';
@@ -103,14 +104,24 @@ function interceptInput(ai: AiState, s: MatchState, data: GameData, elixir: numb
   return { type: 'deploy', side: ai.side, card, ...at };
 }
 
-/** 돕는 카드(작전 지시·그물·블로커)는 맞는 때가 따로 있어 helpInput이 낸다. 평소 배치에서는 뺀다. */
+/** 돕는 카드(작전 지시·그물·블로커)와 킥는 맞는 때가 따로 있어 helpInput이 낸다. 평소 배치에서는 뺀다. */
 const plain = (data: GameData, k: CardKey): boolean => { const c = data.cards[k]; return c.kind === 'unit' ? c.escortPx <= 0 : c.kind === 'building'; };
 
 /** 손에 든 카드 중 이 자리에 맞는, 평소 배치에 쓰는 것 */
 const plainFor = (s: MatchState, data: GameData, side: Side, slot: CardKey): CardKey[] => handFor(s, data, side, slot).filter(k => plain(data, k));
 
+/** 가장 많이 깎인 상대 옆 타워로(없으면 킹 타워) 찬다. */
+function kickInput(ai: AiState, s: MatchState, data: GameData): Extract<Input, { type: 'kick' }> | null {
+  const cfg = cfgOf(ai, data), side = ai.side, c = data.cards.kicker, from = kickSpot(data, side);
+  const foes = s.buildings.filter(b => b.side !== side && b.kind !== 'card' && b.hp > 0);
+  const to = foes.filter(b => b.kind === 'tower').sort((a, b) => a.hp - b.hp)[0] ?? foes[0];
+  if (!to) return null;
+  const angle = Math.atan2(to.y - from.y, to.x - from.x) + signed(ai) * cfg.kickAngleErrRad, d = dist(from, to) * (1 + signed(ai) * cfg.kickDistErrFrac);
+  return { type: 'kick', side, card: 'kicker', angle, power: clamp((d - c.minPx) / (c.maxPx - c.minPx), 0, 1) };
+}
+
 /** 돕는 카드를 쓸 만한 때면 쓴다. 엘릭서가 가득 차 가면 덜 맞는 때라도 써서 손패를 돌린다. 상대가 숨긴 그물은 보지 않는다. */
-function helpInput(ai: AiState, s: MatchState, data: GameData, elixir: number): Extract<Input, { type: 'deploy' }> | null {
+function helpInput(ai: AiState, s: MatchState, data: GameData, elixir: number): Extract<Input, { type: 'deploy' | 'kick' }> | null {
   const cfg = cfgOf(ai, data), side = ai.side, dump = elixir >= cfg.helpDumpElixir, f = data.field;
   const mine = s.units.filter(u => u.side === side && u.hp > 0 && u.mode === 'atk');
   const ahead = (a: Unit, b: Unit): number => Number(b.carrier) - Number(a.carrier) || (b.y - a.y) * forward(side); // 공 든 선수, 더 나아간 선수부터
@@ -118,6 +129,11 @@ function helpInput(ai: AiState, s: MatchState, data: GameData, elixir: number): 
   for (const card of s.hands[side].slots) {
     const c = data.cards[card];
     if (plain(data, card) || elixir < c.cost || deployFull(s, data, side, card)) continue;
+    if (card === 'kicker') {
+      const kick = (s.bigKick[side] || dump) && random(ai) < cfg.helpChance ? kickInput(ai, s, data) : null; // 강한 킥이 될 때까지 아낀다
+      if (kick) return kick;
+      continue;
+    }
     let at: Pt | null = null;
     if (c.kind === 'spell') {
       const u = [...mine].sort(ahead).find(v => !v.haste && !v.held && (v.carrier || dump || rallied(s, c, side, v).filter(w => w.mode === 'atk').length >= cfg.rallyMin));

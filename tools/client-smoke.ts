@@ -110,7 +110,7 @@ const waitElixir = (n: number) => waitFor(async () => (await st()).elixir >= n, 
 
 /** 메뉴에서 뺄 카드와 그 자리에 넣을 카드 */
 const OUT: CardKey = 'receiver', IN: CardKey = 'rhino', wantDeck = [...baseDeck(gameData).filter(k => k !== OUT), IN].sort().join();
-const isPlayer = (k: string) => gameData.cards[k as CardKey].kind === 'unit';
+const isPlayer = (k: string) => gameData.cards[k as CardKey].kind === 'unit' || k === 'kicker'; // 시트가 있는 카드
 /** 내 손패를 이 넷으로 바꾼다(남은 덱 카드는 뒤에). 손패 순서와 상관없는 장면에서 쓴다. */
 const setHand = async (slots: CardKey[], p = page): Promise<void> => {
   await p.evaluate(want => { const s = (globalThis as unknown as DeckWin).__dr.state, h = s.hands[0]; const rest = [...h.slots, ...h.next].filter(k => !want.includes(k)); s.hands[0] = { slots: want, next: rest }; }, slots as string[]);
@@ -121,8 +121,8 @@ const sheetsOf = (decks: string[][]) => decks.flatMap((d, side) => [...d.filter(
 const PINNED = deckWith(gameData, ['guard', 'receiver', 'lineman', 'turret']);
 const plain = new URL(url).origin + new URL(url).pathname;
 
-// 13~22는 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
-const side = [supportCards, defenseCards, slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide, towerBlasts];
+// 13~24는 다른 페이지를 쓰므로 함께 돌린다. 한꺼번에 다 열면 서로 느려지므로 3개씩
+const side = [kicker, supportCards, defenseCards, slowLine, phoneDeck, hawkRun, acroRoll, changeWhileLoading, brokenSheet, tackle, scrumSlide, towerBlasts];
 const others = Promise.all([0, 1, 2].map(async () => { for (let f = side.shift(); f; f = side.shift()) await f(); })).then(() => null, (e: Error) => e);
 
 await page.goto(url, { timeout: HANG_MS });
@@ -562,6 +562,62 @@ async function matchPage(deck: string) {
   await p.waitForFunction(() => (globalThis as unknown as { __dr?: Dr }).__dr!.state.tick > 0, null, { timeout: LOAD_MS });
   await p.evaluate(() => { const s = (globalThis as unknown as { __dr: Dr }).__dr.state; s.elixir[0] = 10; s.elixir[1] = 0; });
   return p;
+}
+
+// 24. 키커: 누른 채 조준하면 방향과 게이지만 보이고(떨어질 자리는 없음), 키커 위에서 놓으면 취소된다. 맞으면 타워가 깎이고, 적진에서 패스를 받은 뒤의 킥은 강하다
+async function kicker(): Promise<void> {
+  const p = await matchPage('kicker,guard,receiver,turret');
+  type K = { x1: number; y1: number; big: boolean };
+  type W = { __dr: { state: { kicks: K[]; bigKick: boolean[]; elixir: number[]; buildings: { side: number; kind: string; x: number; hp: number; maxHp: number }[]; over: unknown } } };
+  const { minPx, maxPx, dmg, bigDmg, spotPx } = gameData.cards.kicker, field = gameData.field, from = { x: field.qb.x + spotPx, y: field.qb.y }, to = { x: 90, y: 120 };
+  const box = (await p.locator('#game canvas').boundingBox())!, k = box.width / FIELD_W;
+  const at = (x: number, y: number): [number, number] => [box.x + x * k, box.y + y * k];
+  const kicks = () => p.evaluate(() => (globalThis as unknown as W).__dr.state.kicks.map(v => ({ ...v })));
+  const lost = () => p.evaluate(() => { const b = (globalThis as unknown as W).__dr.state.buildings.find(v => v.side === 1 && v.kind === 'tower' && v.x < 220)!; return b.maxHp - b.hp; });
+  const want = (Math.hypot(to.x - from.x, to.y - from.y) - minPx) / (maxPx - minPx);
+  /** 카드를 고르고 타워 쪽을 누른 채, 게이지가 맞는 순간 놓는다 */
+  const shoot = async (): Promise<void> => {
+    await setHand(['kicker', 'guard', 'receiver', 'turret'], p);
+    await p.evaluate(() => { const s = (globalThis as unknown as W).__dr.state; s.elixir = [10, 0]; });
+    await p.keyboard.press('1');
+    await p.mouse.move(...at(to.x, to.y));
+    await p.mouse.down();
+    await play(100, p);
+    await p.evaluate(([power]) => { // 브라우저 안에서 때를 맞춘다: 밖에서 재면 오가는 시간만큼 어긋난다
+      const g = globalThis as unknown as { __game: { scene: { scenes: { hud: { aim: { startMs: number; gaugeSec: number } } }[] } } };
+      const a = g.__game.scene.scenes[0].hud.aim;
+      a.gaugeSec = 1e6; a.startMs = performance.now() - power! * 1e9; // 게이지를 원하는 세기에 멈춰 둔다
+    }, [want]);
+  };
+  await shoot();
+  await play(80, p);
+  await p.screenshot({ path: join(out, '24a-kick-aim.png') });
+  await p.mouse.move(...at(from.x, from.y));
+  await p.mouse.up();
+  await play(150, p);
+  check('letting go on the kicker cancels the kick', (await kicks()).length === 0 && await lost() === 0);
+  await p.keyboard.press('Escape');
+  await shoot();
+  await p.mouse.up();
+  const first = await waitFor(async () => (await kicks())[0] ?? null, 2000, 20, p);
+  await play(700, p);
+  await p.screenshot({ path: join(out, '24b-kick-flight.png') });
+  await waitFor(async () => (await lost()) > 0, 4000, 20, p);
+  const weak = await lost();
+  await p.evaluate(() => { (globalThis as unknown as W).__dr.state.bigKick[0] = true; });
+  await play(300, p);
+  await setHand(['kicker', 'guard', 'receiver', 'turret'], p);
+  await play(100, p);
+  const badge = await p.textContent('#cards button[data-card=kicker] .cnt');
+  await p.screenshot({ path: join(out, '24c-kick-ready.png') });
+  await shoot();
+  await p.mouse.up();
+  await waitFor(async () => (await lost()) > weak, 4000, 20, p);
+  await play(120, p);
+  await p.screenshot({ path: join(out, '24d-kick-hit.png') });
+  const strong = (await lost()) - weak, spent = await p.evaluate(() => !(globalThis as unknown as W).__dr.state.bigKick[0]);
+  check('a kick that lands on a tower hurts it, and the next one after a catch in enemy ground hurts more', !!first && !first.big && Math.abs(weak - dmg) < 1e-6 && Math.abs(strong - bigDmg) < 1e-6 && badge === '강한 킥!' && spent, JSON.stringify({ first, weak, strong, badge, spent }));
+  await p.close();
 }
 
 // 22. 작전 지시는 뗀 자리의 우리 선수를 빠르게 하고(필드 밖에서 떼면 취소), 그물은 상대를 묶고, 블로커는 리시버를 앞선다. 상대가 숨긴 그물은 그리지 않는다

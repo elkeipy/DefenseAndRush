@@ -1,11 +1,13 @@
-export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'bulwark' | 'blocker' | BuildingKey | SpellKey | TrapKey;
+export type CardKey = 'guard' | 'receiver' | 'lineman' | 'rhino' | 'cheetah' | 'bulldozer' | 'hawk' | 'acro' | 'bulwark' | 'blocker' | BuildingKey | SpellKey | TrapKey | KickKey;
 /** 내 진영 칸에 세우는 카드 */
 export type BuildingKey = 'turret' | 'mortar' | 'frost';
 /** 쓰는 순간 효과가 나고 사라지는 카드 */
 export type SpellKey = 'rally';
 /** 내 진영 바닥에 숨겨 두는 카드 */
 export type TrapKey = 'net';
-export type UnitKey = Exclude<CardKey, BuildingKey | SpellKey | TrapKey>;
+/** 쿼터백 옆의 키커가 상대 본진으로 차는 카드 */
+export type KickKey = 'kicker';
+export type UnitKey = Exclude<CardKey, BuildingKey | SpellKey | TrapKey | KickKey>;
 /** 선수 계열 */
 export type Family = 'guard' | 'receiver' | 'lineman';
 /** 경기에 가져가는 카드(match.json의 deck.size장, 서로 다름) */
@@ -81,7 +83,23 @@ export interface BuildingCard {
 export interface SpellCard { name: string; icon: string; kind: 'spell'; cost: number; radiusPx: number; hasteFrac: number; durSec: number }
 /** 내 진영에 숨겨 두는 카드: 놓고 armSec 뒤부터 lifeSec 동안, radiusPx 안을 처음 밟은 상대를 holdSec 동안 묶고 사라진다 */
 export interface TrapCard { name: string; icon: string; kind: 'trap'; cost: number; radiusPx: number; holdSec: number; armSec: number; lifeSec: number }
-export type Card = UnitCard | BuildingCard | SpellCard | TrapCard;
+/** 방향과 게이지로 차는 카드: 공이 떨어진 자리에서 radiusPx 안에 상대 본진 건물이 닿으면 피해를 준다. 카드로 세운 탑과 선수는 맞지 않는다 */
+export interface KickCard {
+  name: string; icon: string; kind: 'kick'; cost: number;
+  /** 평소 피해와, 적진에서 패스를 받은 뒤 한 번 쓰는 강한 킥의 피해 */
+  dmg: number; bigDmg: number;
+  /** 킹 타워가 맞으면 곱하는 배율 */
+  kingMult: number;
+  radiusPx: number;
+  /** 키커가 쿼터백 옆으로 떨어져 선 거리(x) */
+  spotPx: number;
+  /** 게이지가 비었을 때와 가득 찼을 때 날아가는 거리 */
+  minPx: number; maxPx: number;
+  /** 게이지가 한 번 차는 시간의 범위. 찰 때마다 이 안에서 새로 정해진다 */
+  gaugeSec: Range;
+  flightBaseSec: number; flightPxPerSec: number; arcPx: number;
+}
+export type Card = UnitCard | BuildingCard | SpellCard | TrapCard | KickCard;
 
 export interface PassData {
   chargeSec: number; windowSec: number; rechargeSec: number; cost: number; gaugeSec: number; pingPong: boolean;
@@ -194,11 +212,13 @@ export interface AiData {
   helpDumpElixir: number;
   /** 공을 든 선수가 없을 때, 우리 공격 선수가 이만큼 모이면 작전 지시를 쓴다 */
   rallyMin: number;
+  /** 킥 조준 오차: 각도(라디안)와 거리의 비율. 이 안에서 고르게 빗나간다 */
+  kickAngleErrRad: number; kickDistErrFrac: number;
 }
 export type AiLevel = 'normal' | 'hard' | 'expert';
 
 export interface GameData {
   meta: Meta; field: Field;
-  cards: Record<UnitKey, UnitCard> & Record<BuildingKey, BuildingCard> & Record<SpellKey, SpellCard> & Record<TrapKey, TrapCard>;
+  cards: Record<UnitKey, UnitCard> & Record<BuildingKey, BuildingCard> & Record<SpellKey, SpellCard> & Record<TrapKey, TrapCard> & Record<KickKey, KickCard>;
   pass: PassData; scoring: Scoring; match: MatchData; scrum: ScrumData; ai: Record<AiLevel, AiData>;
 }

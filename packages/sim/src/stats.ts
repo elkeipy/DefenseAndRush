@@ -14,8 +14,8 @@ export interface MatchSummary {
   upset: boolean | null;
 }
 
-const sources: ScoreSource[] = ['pass', 'run', 'td', 'tower', 'tackle'];
-const zeroSources = (): Record<ScoreSource, number> => ({ pass: 0, run: 0, td: 0, tower: 0, tackle: 0 });
+const sources: ScoreSource[] = ['pass', 'run', 'td', 'tower', 'tackle', 'kick'];
+const zeroSources = (): Record<ScoreSource, number> => ({ pass: 0, run: 0, td: 0, tower: 0, tackle: 0, kick: 0 });
 const zeroPass = (): PassStats => ({ thrown: 0, caught: 0, intercepted: 0, failed: 0 });
 
 export function analyzeMatch(s: MatchState, events: SimEvent[], data: GameData): MatchSummary {
@@ -67,7 +67,7 @@ function classify(s: MatchState, data: GameData): ComebackClass {
     if (e.tick < checkTick) continue;
     const i = e.side === winner ? 0 : 1;
     swing[i] += e.pts;
-    if (e.source !== 'tower' && e.source !== 'tackle') passSwing[i] += e.pts;
+    if (e.source !== 'tower' && e.source !== 'tackle' && e.source !== 'kick') passSwing[i] += e.pts;
   }
   const leader = leaderAt(s, checkTick);
   if (leader === null) return 'tied-at-check';

@@ -45,9 +45,9 @@ describe('chars manifest', () => {
   });
 
   const FAMILY = { guard: ['guard', 'rhino', 'cheetah', 'bulwark', 'blocker'], receiver: ['receiver', 'hawk', 'acro'], lineman: ['lineman', 'bulldozer'] };
-  const CARDS = [...Object.values(FAMILY).flat(), 'qb'], ROLES = [...CARDS, 'scrum'];
-  const dirsOf = (role: string): number[] => (role === 'scrum' ? [0, 4] : m.dirs.map((_, d) => d)); // 스크럼은 늘 상대 쪽만 본다
-  const plays = (role: string): string[] => (role === 'scrum' ? ['idle', 'run'] : role === 'qb' ? QB : [...UNIT, ...(FAMILY.receiver.includes(role) ? ['dive'] : []), ...(role === 'acro' ? ['roll'] : [])]);
+  const CARDS = [...Object.values(FAMILY).flat(), 'kicker', 'qb'], ROLES = [...CARDS, 'scrum'];
+  const dirsOf = (role: string): number[] => (role === 'scrum' || role === 'kicker' ? [0, 4] : m.dirs.map((_, d) => d)); // 스크럼과 키커는 늘 상대 쪽만 본다
+  const plays = (role: string): string[] => (role === 'scrum' ? ['idle', 'run'] : role === 'kicker' ? ['idle', 'throw'] : role === 'qb' ? QB : [...UNIT, ...(FAMILY.receiver.includes(role) ? ['dive'] : []), ...(role === 'acro' ? ['roll'] : [])]);
   const UNIT = ['idle', 'run', 'attack', 'die', 'catch', 'carry', 'cheer'], QB = ['idle', 'throw', 'cheer'];
   it('every role has two team sheets and an atlas with every frame it plays', () => {
     expect(Object.keys(m.roles).sort()).toEqual([...ROLES].sort());

@@ -39,7 +39,7 @@ function fakeController(): MatchController {
     alpha: 0,
     prev: new Map(),
     pos: (_id: number, x: number, y: number) => ({ x, y }),
-    state: { units: [unit], buildings: [bld], balls: [], over: null },
+    state: { units: [unit], buildings: [bld], balls: [], kicks: [], decks: [[], []], over: null },
   } as unknown as MatchController;
 }
 

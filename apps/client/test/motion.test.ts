@@ -31,7 +31,7 @@ function fakeScene(exists = true) {
 type U = { id: number; side: 0 | 1; card: string; x: number; y: number; hp: number; maxHp: number; carrier: boolean; mode: string; route: unknown[] };
 const mk = (id: number, card = 'guard', x = 100, y = 500): U => ({ id, side: 0, card, x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
 function ctl(units: U[], prev = new Map<number, { x: number; y: number }>(), over: unknown = null): MatchController {
-  return { data, alpha: 0, prev, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings: [], balls: [], over } } as unknown as MatchController;
+  return { data, alpha: 0, prev, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings: [], balls: [], kicks: [], decks: [[], []], over } } as unknown as MatchController;
 }
 const last = (img: { calls: Call[] }, name: string): unknown[] => [...img.calls].reverse().find(c => c[0] === name)!.slice(1);
 const REST = UNIT_SCALE.guard * UNIT_SPRITE_BASE;

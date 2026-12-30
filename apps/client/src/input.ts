@@ -1,6 +1,6 @@
 // 탭·조준 입력 규칙. 순수 함수만 둔다 (Phaser·DOM 없음).
-import type { CardKey, GameData } from '@dr/data';
-import { canThrow, gaugeValue, qbPos, throwLanding, type Input, type MatchState } from '@dr/sim';
+import type { CardKey, GameData, KickCard } from '@dr/data';
+import { canThrow, gaugeValue, kickSpot, qbPos, throwLanding, type Input, type MatchState } from '@dr/sim';
 
 export type TapResult =
   | { kind: 'deploy' }
@@ -64,6 +64,23 @@ export function aimPreview(data: GameData, px: number, py: number, heldSec: numb
 }
 
 type Pt = { x: number; y: number };
+
+/** 이번 킥에서 게이지가 한 번 차는 시간. 찰 때마다 달라 박자를 외울 수 없다. rand = 0~1 */
+export const kickGaugeSec = (card: KickCard, rand: number): number => card.gaugeSec[0] + (card.gaugeSec[1] - card.gaugeSec[0]) * rand;
+
+/** 킥 게이지 값(0~1). 패스처럼 오르내린다. */
+export const kickGauge = (data: GameData, heldSec: number, gaugeSec: number): number => gaugeValue(heldSec, { ...data.pass, gaugeSec });
+
+/** 키커에서 포인터 쪽 각도 */
+export const kickAngle = (data: GameData, px: number, py: number): number => { const k = kickSpot(data, 0); return Math.atan2(py - k.y, px - k.x); };
+
+/** 키커 위(반경 qbTapPx)인지. 여기서 놓으면 취소한다. */
+export const onKicker = (data: GameData, px: number, py: number): boolean => { const k = kickSpot(data, 0); return Math.hypot(px - k.x, py - k.y) <= data.field.qbTapPx; };
+
+/** 손을 뗄 때의 킥 입력. 키커 위에서 떼면 취소(null). */
+export function releaseKick(data: GameData, px: number, py: number, heldSec: number, gaugeSec: number): Input | null {
+  return onKicker(data, px, py) ? null : { type: 'kick', side: 0, card: 'kicker', angle: kickAngle(data, px, py), power: kickGauge(data, heldSec, gaugeSec) };
+}
 
 /**
  * 드래그로 모은 경로점을 정리한다.

@@ -20,7 +20,7 @@ function fakeScene() {
 }
 
 function ctl(units: unknown[], prev = new Map()): MatchController {
-  return { data, alpha: 0, prev, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings: [], balls: [], over: null } } as unknown as MatchController;
+  return { data, alpha: 0, prev, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings: [], balls: [], kicks: [], decks: [[], []], over: null } } as unknown as MatchController;
 }
 const unit = (id: number, card: string, x = 100, y = 500) => ({ id, side: 0, card, x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
 

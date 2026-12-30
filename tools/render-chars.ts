@@ -107,7 +107,7 @@ else {
     const all = DIRS.map((_, d) => d);
     const seq = (anim: string, d: number): number[] => Array.from({ length: anims[anim].frames }, (_, f) => at(anim, d, f));
     if (ROLES.includes('scrum')) for (const t of SIDES) for (const a of ['idle', 'run']) await row('scrum', t, a, [...seq(a, 0), ...seq(a, 4)]);
-    for (const role of ROLES.filter(r => r !== 'scrum')) for (const t of SIDES) await row(role, t, role === 'qb' ? '대기' : '대기·run·carry', role === 'qb' ? all.map(d => at('idle', d, 0)) : [...[0, 2, 4].map(d => at('idle', d, 0)), ...all.map(d => at('run', d, 4)), ...all.map(d => at('carry', d, 4))]);
+    for (const role of ROLES.filter(r => r !== 'scrum')) for (const t of SIDES) await row(role, t, role === 'qb' ? '대기' : role === 'kicker' ? '대기·차기' : '대기·run·carry', role === 'kicker' ? [0, 4].flatMap(d => [at('idle', d, 0), ...seq('throw', d)]) : role === 'qb' ? all.map(d => at('idle', d, 0)) : [...[0, 2, 4].map(d => at('idle', d, 0)), ...all.map(d => at('run', d, 4)), ...all.map(d => at('carry', d, 4))]);
     if (!only) {
     for (const d of [0, 4]) await row('qb', d ? 0 : 1, 'throw', seq('throw', d));
     for (const d of [0, 4]) await row('receiver', 0, 'cheer', seq('cheer', d));

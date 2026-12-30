@@ -5,6 +5,7 @@ import { removeDead, stepBuildings, stepShells, stepSlows, stepUnits } from './c
 import { cellBlocked, turretCell } from './grid.ts';
 import { baseDeck, cycle, dealHand } from './deck.ts';
 import { deployFull, towerToSwap, trapToSwap } from './limit.ts';
+import { canKick, kickBall, stepKicks } from './kick.ts';
 import { checkEnd, elixirMult } from './scoring.ts';
 import { moveScrum, newScrum, scrumBlock, stepScrums } from './scrum.ts';
 import { castRally, layTrap, rallied, stepSupport } from './support.ts';
@@ -23,9 +24,10 @@ export function createMatch(data: GameData, opts: { seed: number; decks?: [Deck,
     durationTicks,
     elixir: [data.match.elixir.start, data.match.elixir.start],
     score: [0, 0],
-    units: [], buildings: [], balls: [], shells: [], traps: [],
+    units: [], buildings: [], balls: [], shells: [], traps: [], kicks: [],
     pass: [0, 1].map(() => ({ chargeTicks: 0, needTicks: ticksOf(data, data.pass.chargeSec), windowTicks: null })) as MatchState['pass'],
     scrums: [newScrum(data), newScrum(data)],
+    bigKick: [false, false],
     scoreLog: [],
     over: null,
     nextId: 1,
@@ -94,6 +96,7 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     const sideY = worldY(data, input.side, input.y); // 사이드 0 기준으로 환산
     const inZone = (x: number, sy: number): boolean => x >= 0 && x <= f.width && sy >= f.height / 2 + f.deploy.midMarginPx && sy <= f.height;
     const card = data.cards[input.card];
+    if (card.kind === 'kick') return deny('zone'); // 자리에 놓는 카드가 아니다: 'kick' 입력으로 찬다
     if (card.kind === 'spell') { // 필드 어디에나 쓴다. 받을 선수가 없으면 헛되이 쓰지 않게 거절한다
       if (!inField(data, input.x, input.y)) return deny('zone');
       if (rallied(s, card, input.side, input).length === 0) return deny('no-target');
@@ -137,6 +140,10 @@ function handleInput(s: MatchState, data: GameData, input: Input, ev: SimEvent[]
     if (u.mode !== 'def') return deny('not-defender');
     u.mode = 'atk';
     ev.push({ type: 'switched', side: input.side, unitId: u.id });
+  } else if (input.type === 'kick') {
+    const why = canKick(s, data, input.side, input.card);
+    if (why) return deny(why);
+    kickBall(s, data, input.side, input.card, input.angle, input.power, ev);
   } else if (input.type === 'scrum') {
     const why = scrumBlock(s, data, input.side, input.dir);
     if (why) return deny(why);
@@ -170,6 +177,7 @@ export function stepMatch(s: MatchState, data: GameData, inputs: Input[]): SimEv
   stepCarriers(s, data, ev); // 5. 볼 캐리어 이동·득점
   stepUnits(s, data, ev); // 6. 일반 유닛
   stepShells(s, data, ev); // 떨어지는 박격포탄
+  stepKicks(s, data, ev); // 키커가 찬 공
   stepBuildings(s, data, ev); // 7. 건물(감쇠 포함)
   removeDead(s, data, ev); // 8. 죽은 것 제거
   // 9. 종료 판정

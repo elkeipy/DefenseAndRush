@@ -1,5 +1,5 @@
 // 내 덱 저장·복원, 카드 설명, 경기에 필요한 캐릭터 시트 목록. DOM·Phaser 없음.
-import type { CardKey, Deck, GameData, UnitKey } from '@dr/data';
+import type { CardKey, Deck, GameData, KickKey, UnitKey } from '@dr/data';
 import { baseDeck, isDeck, type Side } from '@dr/sim';
 import { charKey } from './assets.ts';
 import { CHAR } from './chars.ts';
@@ -23,6 +23,7 @@ export const CARD_DESC: Record<CardKey, string> = {
   mortar: '멀리 포탄을 쏘아 떨어진 곳의 상대를 모두 때립니다',
   frost: '둘레에 들어온 상대를 느리게 만듭니다',
   rally: '고른 자리의 우리 선수들이 잠깐 빨라집니다',
+  kicker: '방향과 게이지로 상대 타워에 찹니다. 적진에서 패스를 받으면 다음 킥이 강해집니다',
   net: '숨겨 두면 처음 밟은 상대를 잠깐 묶습니다',
 };
 
@@ -47,5 +48,5 @@ export function saveDeck(store: Store, deck: Deck): void {
 /** 이 덱끼리의 경기에 나오는 캐릭터 시트: 내 덱은 팀 0, 상대 덱은 팀 1, 쿼터백과 스크럼은 둘 다. */
 export function sheetsFor(decks: readonly [Deck, Deck]): { key: string; ch: string; side: Side }[] {
   return ([0, 1] as Side[]).flatMap(side =>
-    [...decks[side].filter((k): k is UnitKey => Object.hasOwn(CHAR.roles, k)), 'qb' as const, 'scrum' as const].flatMap(role => CHAR.roles[role]).map(ch => ({ key: charKey(ch, side), ch, side })));
+    [...decks[side].filter((k): k is UnitKey | KickKey => Object.hasOwn(CHAR.roles, k)), 'qb' as const, 'scrum' as const].flatMap(role => CHAR.roles[role]).map(ch => ({ key: charKey(ch, side), ch, side })));
 }

@@ -74,6 +74,8 @@ body {
 #cards .key { position: absolute; top: 3px; left: 5px; font-size: 10px; font-weight: 700; color: #7a6a4a; }
 #cards .cnt { position: absolute; top: 3px; right: 5px; font-size: 10px; font-weight: 700; color: #7a6a4a; }
 #cards button.full .cnt, #cards button.swap .cnt { color: var(--red); }
+#cards button.big { border-color: #ff7a1a; background: #ffe9b0; }
+#cards button.big .cnt { color: var(--red); }
 #cards .ic { font-size: 24px; }
 #cards .ic { height: 30px; display: flex; align-items: center; justify-content: center; }
 #cards .ic img { height: 26px; width: auto; pointer-events: none; }

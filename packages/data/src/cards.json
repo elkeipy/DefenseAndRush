@@ -66,5 +66,9 @@
   },
   "net": {
     "name": "그물 함정", "icon": "🕸", "kind": "trap", "cost": 1, "radiusPx": 34, "holdSec": 3, "armSec": 1, "lifeSec": 40
+  },
+  "kicker": {
+    "name": "키커", "icon": "🦵", "kind": "kick", "cost": 3, "dmg": 60, "bigDmg": 300, "kingMult": 0.25, "radiusPx": 25, "spotPx": 46,
+    "minPx": 100, "maxPx": 760, "gaugeSec": [0.7, 1.2], "flightBaseSec": 0.5, "flightPxPerSec": 480, "arcPx": 150
   }
 }

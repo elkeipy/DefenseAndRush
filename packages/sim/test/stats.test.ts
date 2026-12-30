@@ -67,8 +67,8 @@ describe('analyzeMatch', () => {
   it('bySource sums scoreLog', () => {
     const s = fake([early(), late(1, 12, 'pass'), late(1, 20, 'td'), late(1, 3, 'pass')], 1);
     const r = analyzeMatch(s, [], gameData);
-    expect(r.bySource[0]).toEqual({ pass: 0, run: 0, td: 0, tower: 10, tackle: 0 });
-    expect(r.bySource[1]).toEqual({ pass: 15, run: 0, td: 20, tower: 0, tackle: 0 });
+    expect(r.bySource[0]).toEqual({ pass: 0, run: 0, td: 0, tower: 10, tackle: 0, kick: 0 });
+    expect(r.bySource[1]).toEqual({ pass: 15, run: 0, td: 20, tower: 0, tackle: 0, kick: 0 });
     expect(r.score).toEqual([10, 35]);
   });
 });

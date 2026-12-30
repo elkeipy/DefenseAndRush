@@ -24,6 +24,8 @@ export const SOUNDS = { // 수치 아님: 크기·간격·음높이는 표시(�
   bldDown: snd(['explosionCrunch_001'], 0.7, 100),
   kingDown: snd(['explosionCrunch_004'], 0.9, 100),
   throwBall: snd(['cloth1'], 0.8, 100, 1.5),
+  kick: snd(['impactPunch_heavy_002'], 0.8, 100, 0.75),
+  bigReady: snd(['confirmation_001'], 0.45, 300, 1.6),
   bounce: snd(['drop_002'], 0.4, 60),
   ready: snd(['confirmation_001'], 0.35, 300),
   catchHit: snd(['impactPunch_heavy_002'], 0.8, 100),
@@ -57,6 +59,9 @@ export function eventSounds(ev: SimEvent): SoundName[] {
     case 'denied': return ev.input.side === 0 ? ['denied'] : [];
     case 'passWindowOpen': return ev.side === 0 ? ['ready'] : [];
     case 'thrown': return ['throwBall'];
+    case 'kicked': return ['kick'];
+    case 'kickLanded': return ev.hit ? [] : ['bounce']; // 맞은 소리는 타워 폭발(Fx)이 낸다
+    case 'kickReady': return ev.side === 0 ? ['bigReady'] : [];
     case 'bounced': return ['bounce'];
     case 'caught': return ev.catcherSide === 0 ? ['catchHit', 'catchWin'] : ['catchFoe'];
     case 'tackled': return ['tackle'];

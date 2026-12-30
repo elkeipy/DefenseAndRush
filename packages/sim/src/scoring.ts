@@ -36,7 +36,7 @@ export function noteDamage(s: MatchState, data: GameData, side: Side, b: Buildin
 }
 
 /** HP 규칙: at에서 터져 건물 b가 피해를 입는다. 마지막 30초 배율이 붙는다. 실제로 깎은 HP를 돌려준다. */
-export function blast(s: MatchState, data: GameData, side: Side, at: { x: number; y: number }, b: Building, base: number, source: 'pass' | 'run' | 'td', events: SimEvent[]): number {
+export function blast(s: MatchState, data: GameData, side: Side, at: { x: number; y: number }, b: Building, base: number, source: 'pass' | 'run' | 'td' | 'kick', events: SimEvent[]): number {
   const dmg = base * finalMult(s, data);
   if (dmg <= 0 || b.hp <= 0) return 0;
   const pts = noteDamage(s, data, side, b, dmg, source);

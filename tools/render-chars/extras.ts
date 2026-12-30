@@ -46,6 +46,11 @@ const HEADGEAR: Record<NonNullable<Look['extra']>, (g: THREE.Group, r: number) =
   horns(g, r) {
     for (const s of [-1, 1]) { const h = at(cone(0.06, 0.2, BONE), [s * r * 0.98, r * 0.62, 0.02]); h.rotation.z = -s * 0.95; g.add(h); }
   },
+  boot(g, r) { // 이마의 흰 땀띠
+    const band = at(new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, 0.024, 10, 40), mat('#f8fafc')), [0, r * 0.34, 0]);
+    band.rotation.x = Math.PI / 2;
+    g.add(band);
+  },
   arrow(g, r) { // 정수리에서 이마로 뻗은 흰 화살표 둘. 위에서 내려다보면 가는 방향이 보인다
     for (const turn of [0.75, 0.05]) for (const s of [-1, 1]) {
       const v = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.05, 0.05, 3, 0.015), mat('#f8fafc'));
@@ -106,6 +111,15 @@ function plates(color: string): THREE.Group {
   return g;
 }
 
+/** 오른발의 큰 금색 킥 슈즈와 긴 양말. 앞뒤 어느 쪽에서도 차는 발이 보인다. */
+function boot(): THREE.Group {
+  const g = new THREE.Group(), x = -0.075;
+  g.add(at(new THREE.Mesh(new RoundedBoxGeometry(0.125, 0.085, 0.215, 4, 0.036), mat(GOLD, { shiny: true })), [x, 0.05, 0.022]));
+  g.add(at(new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.026, 0.225, 3, 0.012), mat('#f8fafc')), [x, 0.013, 0.022]));
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.06, 0.07, 20), mat('#f8fafc')), [x, 0.115, -0.025]));
+  return g;
+}
+
 /** 이 캐릭터의 장식을 뼈에 붙인다. head = 헬멧 중심과 크기. */
 export function extras(look: Look, head: { at: readonly [number, number, number]; size: number }, wear: (o: THREE.Object3D, bone: string) => void): void {
   if (!look.extra) return;
@@ -115,5 +129,6 @@ export function extras(look: Look, head: { at: readonly [number, number, number]
   wear(g, 'head');
   if (look.extra === 'shields') for (const s of [1, -1]) wear(shield(look.pads.color, s), 'torso'); // 팔에 붙이면 달릴 때 뒤집혀 몸에 붙인다
   if (look.extra === 'wall') wear(plates(look.pads.color), 'torso');
+  if (look.extra === 'boot') wear(boot(), 'leg-right');
   if (look.extra === 'rhino') wear(spikes(look.pads), 'torso');
 }

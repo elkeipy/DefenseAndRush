@@ -31,7 +31,7 @@ function fakeScene(missing: string[] = []) {
 type B = { id: number; side: 0 | 1; kind: 'king' | 'tower' | 'card'; x: number; y: number; r: number; hp: number; maxHp: number };
 const mk = (id: number, kind: B['kind'] = 'tower', side: 0 | 1 = 0, x = 100, y = 600): B => ({ id, side, kind, x, y, r: 18, hp: 100, maxHp: 100 });
 function ctl(buildings: B[], units: unknown[] = []): MatchController {
-  return { data, alpha: 0, prev: new Map(), pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings, balls: [], over: null } } as unknown as MatchController;
+  return { data, alpha: 0, prev: new Map(), pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings, balls: [], kicks: [], decks: [[], []], over: null } } as unknown as MatchController;
 }
 const last = (img: { calls: Call[] }, name: string): unknown[] | undefined => [...img.calls].reverse().find(c => c[0] === name)?.slice(1);
 const byKey = (scene: ReturnType<typeof fakeScene>, prefix: string) => scene.images.filter(i => i.texture.key.startsWith(prefix));

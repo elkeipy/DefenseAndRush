@@ -125,6 +125,12 @@ export class MatchController {
     n.to = f.to;
   }
 
+  /** 받아 둔 묶음을 모두 진행한다. 상대가 나가거나 연결이 끊겼을 때, 이미 승부가 났는지 보려고 부른다. */
+  drain(): void {
+    const n = this.net;
+    while (n && !n.base.over && n.base.tick < n.to) this.netTick(n, true);
+  }
+
   /** 온라인 경기를 그만둔다. 남은 경기를 AI가 이어받지 않도록 멈춰 둔다. */
   stopNet(): void {
     if (!this.net) return;

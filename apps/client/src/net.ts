@@ -4,6 +4,8 @@ import { PROTO, type ClientMsg, type ServerMsg } from '@dr/net';
 const RETRY_MS = 3_000, GIVE_UP_MS = 100_000, SECOND_MS = 1_000;
 /** Render는 들어오는 메시지가 15분 없으면 서버를 재운다 */
 const KEEP_MS = 60_000;
+/** 경기 중에는 묶음이 0.1초마다 온다. 이만큼(초) 조용하면 끊긴 것으로 본다: 통신이 소리 없이 끊기면 onclose가 한참 뒤에 온다 */
+const SILENT_SEC = 10;
 
 export type NetStatus = 'waking' | 'online' | 'lost' | 'failed';
 
@@ -27,6 +29,8 @@ export class NetClient {
   private retry: ReturnType<typeof setTimeout> | undefined;
   private second: ReturnType<typeof setInterval> | undefined;
   private keep: ReturnType<typeof setInterval> | undefined;
+  private watch: ReturnType<typeof setInterval> | undefined;
+  private quietSec = 0;
 
   constructor(o: { url: string; ver: string; open?: (url: string) => WebSocket; now?: () => number }) {
     this.url = o.url;
@@ -60,7 +64,7 @@ export class NetClient {
       this.hello();
       this.onStatus('online');
     };
-    ws.onmessage = e => { this.onMsg(JSON.parse(String(e.data)) as ServerMsg); };
+    ws.onmessage = e => { this.quietSec = 0; this.onMsg(JSON.parse(String(e.data)) as ServerMsg); };
     ws.onclose = () => {
       const was = this.online;
       if (!was) { this.retry = setTimeout(() => this.dial(), RETRY_MS); return; } // 아직 자고 있다
@@ -85,11 +89,19 @@ export class NetClient {
     else this.keep ??= setInterval(() => this.send({ t: 'ping' }), KEEP_MS);
   }
 
+  /** 경기 중(on)에 묶음이 끊기면 lost로 알린다. 지난 시각이 아니라 이 타이머가 돈 횟수로 센다: 다른 앱을 보는 동안은 멈춘다. */
+  expectFrames(on: boolean): void {
+    clearInterval(this.watch);
+    this.quietSec = 0;
+    if (on) this.watch = setInterval(() => { if (++this.quietSec >= SILENT_SEC) { this.close(); this.onStatus('lost'); } }, SECOND_MS);
+  }
+
   /** 조용히 끊는다. 상태를 알리지 않는다. */
   close(): void {
     clearTimeout(this.retry);
     clearInterval(this.second);
     this.keepAlive(false);
+    this.expectFrames(false);
     const ws = this.ws;
     this.ws = null;
     this.online = false;

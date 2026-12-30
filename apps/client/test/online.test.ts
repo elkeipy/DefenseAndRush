@@ -16,6 +16,8 @@ class FakeNet implements NetPort {
   send(m: ClientMsg): void { this.sent.push(m); }
   close(): void { this.open = false; }
   keepAlive(on: boolean): void { this.alive = on; }
+  expectFrames(on: boolean): void { this.watching = on; }
+  watching = false;
   types(): string[] { return this.sent.map(m => m.t); }
 }
 class FakeLobby implements LobbyPort {
@@ -140,6 +142,37 @@ describe('match', () => {
     expect(lobby.last).toBe('room:1');
     hud.done();
     expect(net.types()).not.toContain('loaded');
+  });
+
+  it.each([['while pictures load', false], ['just as the match starts', true]])('leaving %s goes back to the list', (_, started) => {
+    inRoom();
+    say(PREPARE);
+    if (started) { hud.done(); say({ t: 'go' }); }
+    o.leave();
+    say({ t: 'room', room: null }, { t: 'rooms', rooms: [] });
+    expect(lobby.last).toBe('rooms:0');
+    expect(c.online).toBe(false);
+    const n = net.types().filter(t => t === 'loaded').length;
+    hud.done();
+    say({ t: 'go' });
+    expect(net.types().filter(t => t === 'loaded')).toHaveLength(n);
+    expect(c.online).toBe(false);
+  });
+
+  it.each(['left', 'timeout', 'lost'] as const)('a player still catching up sees the real result, not "%s"', why => {
+    playing();
+    say({ t: 'f', to: 3790, in: [] }); // 마지막 묶음까지 받았지만 아직 화면에 다 보여 주지 못했다
+    if (why === 'lost') net.onStatus('lost'); else say({ t: 'ended', why });
+    expect(c.state.over).not.toBeNull();
+    expect(hud.log.filter(x => x === 'end')).toHaveLength(1);
+    expect(hud.end).toEqual(endText('over', c.state.over!.winner));
+  });
+
+  it('expects frames only while the match runs', () => {
+    playing();
+    expect(net.watching).toBe(true);
+    finish();
+    expect(net.watching).toBe(false);
   });
 
   it('the opponent leaving mid-match wins it', () => {

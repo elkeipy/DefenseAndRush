@@ -85,6 +85,26 @@ it('pings every minute only while asked to', () => {
   expect(last().sent.filter(m => m.t === 'ping')).toHaveLength(2);
 });
 
+it('ten silent seconds during a match count as lost, but only while the page runs', () => {
+    c.connect('민수');
+    last().open();
+    c.expectFrames(true);
+    for (let i = 0; i < 20; i++) { vi.advanceTimersByTime(1000); last().onmessage!({ data: '{"t":"f","to":2,"in":[]}' }); }
+    vi.setSystemTime(Date.now() + 60_000); // 다른 앱을 보고 돌아왔다: 멈춰 있던 시간은 세지 않는다
+    vi.advanceTimersByTime(9000);
+    expect(status.at(-1)).toBe('online');
+    vi.advanceTimersByTime(1500);
+    expect(status.at(-1)).toBe('lost');
+});
+
+it('silence outside a match is fine', () => {
+  c.connect('민수');
+  last().open();
+  c.expectFrames(true); c.expectFrames(false);
+  vi.advanceTimersByTime(60_000);
+  expect(status.at(-1)).toBe('online');
+});
+
 it('no server address means no online', () => {
   expect(netUrl({ DEV: false })).toBeNull(); // GitHub Pages 빌드
   expect(netUrl({ DEV: false, VITE_NET_URL: '' })).toBeNull();

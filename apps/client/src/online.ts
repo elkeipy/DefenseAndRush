@@ -8,7 +8,7 @@ import type { NetClient } from './net.ts';
 
 const NICK_KEY = 'dr-nick';
 
-export type NetPort = Pick<NetClient, 'onMsg' | 'onStatus' | 'waitedSec' | 'connect' | 'rename' | 'send' | 'close' | 'keepAlive'>;
+export type NetPort = Pick<NetClient, 'onMsg' | 'onStatus' | 'waitedSec' | 'connect' | 'rename' | 'send' | 'close' | 'keepAlive' | 'expectFrames'>;
 export type LobbyPort = Pick<LobbyView, 'showStatus' | 'showRooms' | 'showRoom' | 'note'>;
 export interface EndText { title: string; why: string }
 export interface HudPort {
@@ -128,6 +128,14 @@ export class Online {
       case 'room':
         this.room = m.room;
         this.net.keepAlive(m.room !== null);
+        if (m.room === null && (this.phase === 'load' || this.phase === 'play')) { // 그림을 받는 중(또는 막 시작한 때)에 내가 나갔다
+          this.next = null;
+          this.live = false;
+          this.hud.cancelNet();
+          this.c.stopNet();
+          this.net.expectFrames(false);
+          this.phase = 'room';
+        }
         if (this.phase === 'rooms' || this.phase === 'room') this.showPlace();
         break;
       case 'prepare': this.prepare(m.seed, m.side, m.decks); break;
@@ -170,11 +178,13 @@ export class Online {
       onHash: (tick, hash, over) => this.net.send({ t: 'hash', tick, hash, over }),
     });
     this.next = null;
+    this.net.expectFrames(true);
     this.hud.beginNet();
   }
 
   private ended(why: EndWhy): void {
     this.live = false;
+    if (this.phase === 'play' && why !== 'desync') this.c.drain(); // 내 화면이 조금 늦었을 뿐 승부가 이미 났으면 그 결과가 맞다(over 사건이 finish를 부른다)
     if (this.phase === 'load') {
       this.next = null;
       this.hud.cancelNet();
@@ -188,6 +198,7 @@ export class Online {
 
   private finish(t: EndText): void {
     this.phase = 'result';
+    this.net.expectFrames(false);
     this.hud.showNetEnd(t, this.foe, this.lost ? null : () => this.showPlace(), () => this.toMenu());
   }
 
@@ -198,6 +209,7 @@ export class Online {
     this.room = null;
     if (this.phase === 'load') this.hud.cancelNet();
     this.next = null;
+    if (this.phase === 'play') this.c.drain();
     if (this.phase === 'play') { this.c.stopNet(); this.finish(endText('lost', null)); }
     else if (this.phase !== 'result') this.showPlace();
   }

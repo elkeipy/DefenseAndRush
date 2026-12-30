@@ -6,7 +6,7 @@
 
 **Architecture:** 서버는 경기를 계산하지 않는다. 방을 관리하고, 입력에 순서를 매겨 두 클라이언트에 똑같이 전달한다. 두 클라이언트는 같은 시드·덱·입력으로 같은 시뮬(`packages/sim`)을 각자 돌리고, 상태 해시로 어긋남을 확인한다. 참가자 화면은 `MatchController`가 상태를 뒤집어 보여 주므로 화면 코드는 계속 "나 = side 0"으로 동작한다.
 
-**Tech Stack:** TypeScript, Node 24(TS 직접 실행), `ws`(서버), 브라우저 기본 `WebSocket`(클라이언트), Phaser 3, vitest, Render 무료 웹 서비스, GitHub Pages.
+**Tech Stack:** TypeScript, Node 24(TS 직접 실행), `ws`(서버), 브라우저 기본 `WebSocket`(클라이언트), Phaser 3, vitest, Render 무료 웹 서비스(게임 서버)와 정적 사이트(온라인용 화면), GitHub Pages(혼자 하는 테스트용).
 
 **Spec:** 별도 문서 없음. 아래 "설계"가 스펙을 겸한다.
 
@@ -18,6 +18,15 @@
 
 - 방 만들기 → 참가 → 서로 준비 → 시작. 방은 **방 목록**에서 고른다.
 - 서버는 Render 무료 버전, 기한은 2026-12-31.
+- **주소를 나눈다** (2026-12-30). GitHub Pages는 지금처럼 AI 대전만 되는 테스트용으로 남긴다. 온라인 대전은 Render 정적 사이트에서 한다.
+
+| 주소 | 용도 | 빌드 |
+|---|---|---|
+| `https://elkeipy.github.io/DefenseAndRush/` | 혼자 테스트. 온라인 버튼 없음 | `pages.yml` 그대로(`VITE_NET_URL` 없음) |
+| `https://defense-and-rush.onrender.com` | 온라인 대전 + AI 대전 | `render.yaml`의 정적 사이트(`VITE_NET_URL` 있음) |
+| `wss://defense-and-rush-server.onrender.com` | 게임 서버 | `render.yaml`의 웹 서비스 |
+
+둘 다 `develop`에 push하면 갱신된다. Render 주소는 예상값이며, 이름이 이미 쓰이고 있으면 달라진다.
 
 ### 화면 흐름
 
@@ -68,6 +77,7 @@
 - TypeScript는 `erasableSyntaxOnly`: enum과 생성자 매개변수 속성을 쓰지 않는다. import에 `.ts`를 붙인다.
 - 새 실행 의존성은 `ws` 하나(개발용 `@types/ws`)만 추가한다.
 - 닉네임은 앞뒤 공백을 뺀 2~12자. 다른 사람이 쓴 문자열은 반드시 `textContent`로만 넣는다.
+- GitHub Pages 빌드에는 `VITE_NET_URL`을 넣지 않는다. `pages.yml`은 고치지 않는다.
 - AI 대전은 서버 없이 지금과 똑같이 동작해야 한다. 서버 연결은 "온라인 대전"을 누른 뒤에만 한다.
 - 각 Task를 마칠 때 `npm test`와 `npm run typecheck`가 통과해야 한다.
 
@@ -78,6 +88,7 @@
 3. 두 사람이 같은 방을 동시에 누름 → 한 명만 들어가고 다른 한 명은 "방이 찼습니다"를 본다. (Task 4)
 4. 한쪽이 새로고침하지 않은 옛 버전임 → 참가할 때 막고 새로고침을 안내한다. (Task 4)
 5. 닉네임에 `<img onerror=…>` 같은 글자를 넣음 → 글자 그대로 보인다. (Task 5)
+6. 서버 주소 없이 배포 빌드함(GitHub Pages) → 온라인 버튼이 없고 AI 대전만 된다. (Task 5, 7)
 
 ## 파일 구성
 
@@ -92,7 +103,8 @@
 | `apps/client/src/net.ts` (새로) | 서버 연결과 메시지 송수신. DOM 없음 |
 | `apps/client/src/lobby.ts` (새로) | 방 목록과 방 화면 |
 | `apps/client/src/hud.ts`, `main.ts`, `style.css` | 메뉴 버튼, 시작과 결과 화면 연결 |
-| `render.yaml` (새로), `.github/workflows/pages.yml` | 배포 |
+| `apps/client/vite.config.ts` | 버전 확인에 쓸 커밋 해시(`VITE_COMMIT`) |
+| `render.yaml` (새로) | 게임 서버와 온라인용 정적 사이트 배포 |
 
 ---
 
@@ -102,7 +114,7 @@
 
 **Files:**
 - Create: `packages/sim/src/det.ts`, `packages/sim/test/det.test.ts`
-- Modify: `packages/sim/src/geom.ts`(`dist`), `pass.ts`, `steer.ts`, `support.ts`, `ai.ts`, `index.ts`, `packages/sim/test/literals.test.ts`(`EXEMPT`)
+- Modify: `packages/sim/src/geom.ts`(`dist`), `pass.ts`, `steer.ts`, `support.ts`, `kick.ts`, `ai.ts`, `index.ts`, `packages/sim/test/literals.test.ts`(`EXEMPT`)
 
 **Interfaces:**
 - Produces: `sin(a: number): number`, `cos(a: number): number`, `atan2(y: number, x: number): number`, `hypot(x: number, y: number): number`
@@ -135,10 +147,10 @@
 
 | 대상 | 편 바꾸기 | `height − y` | 부호 바꾸기 |
 |---|---|---|---|
-| Match | `elixir` `score` `pass` `scrums` `decks` `hands`는 순서 교환, `scoreLog[].side` `falls[].side` `over.winner` | | |
+| Match | `elixir` `score` `pass` `scrums` `bigKick` `decks` `hands`는 순서 교환, `scoreLog[].side` `falls[].side` `over.winner` | | |
 | Unit | `side` `killedBy` | `y` `postY` `route[].y` | `dive.dy` `run.base` `run.dir` |
 | Building | `side` `killedBy` | `y` | |
-| Ball / Shell / Trap | `side` | `y0` `y1` `qbY` / `y0` `y1` / `y` | |
+| Ball / Shell / Kick / Trap | `side` | `y0` `y1` `qbY` / `y0` `y1` / `y0` `y1` / `y` | |
 | Event | `side` `by` `catcherSide` `winner`, `denied.input`은 `mirrorInput` | `y` `y1` | |
 | Input | `side` | `y` `path[].y` | `angle` |
 
@@ -147,9 +159,11 @@
 - [ ] **Step 1: 실패하는 테스트 작성**
   - `mirroring twice gives the match back`: AI끼리 1000틱 진행하며 100틱마다 두 번 뒤집은 상태가 원본과 같다(숫자는 1e-9 이내).
   - `into keeps the same object`: `mirrorState(s, h, v) === v`이고, `v`를 고쳐도 `s`의 해시가 그대로다.
-  - `every field is known`: 난수 덱으로 AI끼리 20판을 돌려 나온 Unit, Building, Ball, Shell, Trap, SimEvent의 키가 모두 테스트의 허용 목록에 있다. 새 필드가 생기면 실패해 뒤집기를 검토하게 한다.
+  - `every field is known`: 난수 덱으로 AI끼리 20판을 돌려 나온 MatchState(맨 위), Unit, Building, Ball, Shell, Kick, Trap, SimEvent의 키가 모두 테스트의 허용 목록에 있다. 새 필드가 생기면 실패해 뒤집기를 검토하게 한다.
   - `a guest input lands where the guest pressed`: 뒤집은 화면에서 (100, 필드 높이 − 100)에 놓은 `guard`를 `mirrorInput`으로 바꿔 기준 상태에 넣고 다시 뒤집으면 side 0 선수가 같은 자리에 있다. `turret`은 화면에서 본 `turretCell(data, 0, x, y)` 칸에 놓인다.
   - `a guest throw lands on the preview`: 화면 기준 `throwLanding(data, 0, a, p)`와 기준 상태의 착지점을 뒤집은 값이 1e-9 이내로 같다.
+  - `a guest kick lands on the preview`: `kickLanding`도 같다. 키커는 두 편 모두 쿼터백의 +x 쪽에 서므로 x는 그대로다.
+  - `kicks and the big kick swap sides`: 두 번 뒤집기로는 빠뜨린 필드를 못 잡으므로, 날아가는 킥과 `bigKick`을 한 번 뒤집은 값을 직접 확인한다.
 - [ ] **Step 2: 실패 확인** — `npx vitest run apps/client/test/mirror.test.ts` → FAIL
 - [ ] **Step 3: 위 표대로 구현**
 - [ ] **Step 4: 통과 확인** — 같은 명령 → PASS
@@ -183,7 +197,7 @@
 
 - [ ] **Step 1: 실패하는 테스트 작성** — 두 컨트롤러와 메모리 중계기(입력을 모아 `Frame`으로 양쪽에 전달)를 쓴다.
   - `constants match the game data`: `TICK_MS === 1000 / hz`, `MAX_TICKS >= durationSec * hz + 200`.
-  - `both sides play the same match`: 양쪽에서 정해진 배치·전환·패스·스크럼 입력을 넣으며 끝까지 진행하면 모든 해시가 같고, 한쪽 `summary().winner`가 0이면 다른 쪽은 1이다(무승부는 둘 다 `null`).
+  - `both sides play the same match`: 양쪽에서 정해진 배치·전환·패스·킥·스크럼 입력을 넣으며 끝까지 진행하면 모든 해시가 같고, 한쪽 `summary().winner`가 0이면 다른 쪽은 1이다(무승부는 둘 다 `null`).
   - `late and bursty frames change nothing`: 한쪽 프레임을 0~800ms 무작위로 늦추고 몰아서 줘도(순서는 유지) 최종 해시가 같다.
   - `a phone back from the background catches up`: 30초 분량(600틱)이 밀린 상태에서 `advance(16)`을 20번 부르면 `backlog`가 6 이하이고, 그동안 `hit`과 `caught`는 리스너에 가지 않는다.
   - `the guest sees itself as side 0`: 참가자가 놓은 선수가 참가자 `state.units`에서 `side === 0`이고 `y > height / 2`다.
@@ -249,10 +263,10 @@ export class Lobby {
 - 경기 중 한 명이 나가거나 끊기면 남은 사람에게 `ended: left`를 보낸다.
 - 경기가 끝나면 남은 사람은 방에 그대로 있고 준비는 풀린다.
 - 대기 방은 30분 동안 드나듦이나 준비가 없으면 닫는다.
-- `main.ts`: `PORT`(기본 3001), `CLIENT_ORIGIN`(쉼표로 구분, 기본 `http://localhost:5173`)에 없는 Origin은 거절, `maxPayload` 8KB, 5초마다 ping하고 10초 동안 응답이 없으면 끊는다. `/health`는 `200 ok`.
+- `main.ts`: `PORT`(기본 3001), `CLIENT_ORIGIN`(쉼표로 구분, 기본 `http://localhost:5173`, 배포에서는 정적 사이트 주소)에 없는 Origin은 거절, `maxPayload` 8KB, 5초마다 ping하고 10초 동안 응답이 없으면 끊는다. `/health`는 `200 ok`.
 
 - [ ] **Step 1: 실패하는 테스트 작성** — `rooms.test.ts`는 가짜 시계와 가짜 `Peer`를 쓴다.
-  - `parse.test.ts`: 정상 메시지 통과. 모르는 `t`, 모르는 `input.type`, 문자열 좌표, `1e999`, 65점 경로, 깨진 JSON은 `null`. `cleanNick(' 민수 ') === '민수'`, 1자와 13자는 `null`.
+  - `parse.test.ts`: 입력 종류(배치·전환·패스·킥·스크럼)마다 정상 메시지 통과. 모르는 `t`, 모르는 `input.type`, 문자열 좌표, `1e999`, 65점 경로, 깨진 JSON은 `null`. `cleanNick(' 민수 ') === '민수'`, 1자와 13자는 `null`.
   - `create, join, ready, start`: 방장 `side 0`, 참가자 `side 1`, 같은 시드와 덱.
   - `two joins at once`: 두 번째는 `full`, 방에는 두 명.
   - `another version cannot join`: `version`.
@@ -272,7 +286,7 @@ export class Lobby {
 
 **Files:**
 - Create: `apps/client/src/net.ts`, `apps/client/src/lobby.ts`, `apps/client/test/net.test.ts`, `apps/client/test/lobby.test.ts`
-- Modify: `apps/client/src/hud.ts`(`menuHtml`, `showDeck`, `showMenu`), `main.ts`, `style.css`
+- Modify: `apps/client/src/hud.ts`(`menuHtml`, `showDeck`, `showMenu`), `main.ts`, `style.css`, `apps/client/vite.config.ts`(`VITE_COMMIT`)
 
 **Interfaces:**
 - Consumes: Task 4의 메시지 타입
@@ -282,8 +296,8 @@ export class Lobby {
   - `Hud.onOnline: () => void`
 
 동작:
-- 서버 주소는 `import.meta.env.VITE_NET_URL`, 개발 서버에서는 기본 `ws://localhost:3001`. 배포 빌드에 주소가 없으면 온라인 버튼을 숨긴다.
-- `ver`는 `import.meta.env.VITE_BUILD`와 `balanceVersion`을 합친 문자열.
+- 서버 주소는 `import.meta.env.VITE_NET_URL`, 개발 서버에서는 기본 `ws://localhost:3001`. 배포 빌드에 주소가 없으면(GitHub Pages) 온라인 버튼을 숨긴다. 이 판단은 `net.ts`의 순수 함수 `netUrl(env: { DEV: boolean; VITE_NET_URL?: string }): string | null`이 한다.
+- `ver`는 `import.meta.env.VITE_COMMIT`과 `balanceVersion`을 합친 문자열. `VITE_COMMIT`은 Render의 `RENDER_GIT_COMMIT`, 없으면 `git rev-parse HEAD`다. 화면의 버전 번호(커밋 수)는 저장소 기록을 일부만 받으면 틀리므로 쓰지 않는다.
 - "온라인 대전" 버튼은 덱 8장을 다 골라야 켜진다. 개발용 주소 인자 `speed`, `balance`, `deck`, `foe` 중 하나라도 있으면 끈다.
 - 첫 연결은 3초 간격으로 최대 100초까지 다시 시도한다. 그동안 "서버를 깨우는 중입니다. 1분쯤 걸릴 수 있어요"와 지난 초를 보여 준다. 넘으면 "연결하지 못했습니다"와 [다시 시도].
 - 방에 있는 동안 60초마다 `ping`을 보낸다. Render는 들어오는 메시지가 15분 없으면 서버를 재운다. 목록 화면에서는 보내지 않는다.
@@ -291,7 +305,7 @@ export class Lobby {
 - 오류 문구: `full` "방이 찼습니다", `gone` "없어진 방입니다", `version` "상대와 게임 버전이 다릅니다. 둘 다 새로고침해 주세요", `proto` "새 버전이 나왔습니다. 새로고침해 주세요", `nick` "닉네임은 2~12자로 적어 주세요", `busy` "이미 방에 있습니다", `bad` "요청을 처리하지 못했습니다".
 
 - [ ] **Step 1: 실패하는 테스트 작성**
-  - `net.test.ts`(가짜 소켓과 시계): `retries until the server wakes`는 두 번 실패 뒤 열리면 `waking` → `online`이고 첫 메시지가 `hello`. `gives up after 100 seconds`는 `failed`. `a drop after online is lost`는 `lost`이고 자동으로 다시 연결하지 않는다.
+  - `net.test.ts`(가짜 소켓과 시계): `retries until the server wakes`는 두 번 실패 뒤 열리면 `waking` → `online`이고 첫 메시지가 `hello`. `gives up after 100 seconds`는 `failed`. `a drop after online is lost`는 `lost`이고 자동으로 다시 연결하지 않는다. `no server address means no online`: `netUrl`이 배포 빌드에 주소가 없으면 `null`, 개발에서는 `ws://localhost:3001`.
   - `lobby.test.ts`: `roomRows`가 기다리는 방을 앞에 두고, 경기 중이거나 2명인 방은 `canJoin: false`다. 제목은 닉네임 원문을 담은 `<닉네임>의 방`이다. `lobby.ts` 소스에 `innerHTML`과 `insertAdjacentHTML`이 없다.
 - [ ] **Step 2: 실패 확인** — `npx vitest run apps/client/test/net.test.ts apps/client/test/lobby.test.ts` → FAIL
 - [ ] **Step 3: 구현** — 방 화면은 기존 `#end .card` 모양을 쓴다. 390×760 화면에서 넘치지 않고 목록만 스크롤된다.
@@ -345,14 +359,14 @@ export class Lobby {
 
 **Files:**
 - Create: `render.yaml`
-- Modify: `tools/client-smoke.ts`, `.github/workflows/pages.yml`, `README.md`, `CHANGELOG.md`, `TODO.md`(`## 답변`)
+- Modify: `tools/client-smoke.ts`, `README.md`, `CHANGELOG.md`, `TODO.md`(`## 답변`)
 
 `render.yaml`:
 
 ```yaml
 services:
   - type: web
-    name: defense-and-rush
+    name: defense-and-rush-server
     runtime: node
     plan: free
     region: singapore # 만든 뒤에는 바꿀 수 없다
@@ -364,7 +378,19 @@ services:
       paths: [apps/server/**, packages/net/**, render.yaml]
     envVars:
       - { key: NODE_VERSION, value: "24" }
-      - { key: CLIENT_ORIGIN, value: "https://elkeipy.github.io" }
+      - { key: CLIENT_ORIGIN, value: "https://defense-and-rush.onrender.com" } # 정적 사이트의 실제 주소와 같아야 한다
+
+  - type: web
+    name: defense-and-rush
+    runtime: static # 요금제와 지역은 적지 않는다(정적 사이트는 지원하지 않음)
+    branch: develop
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: apps/client/dist
+    buildFilter: # 문서만 고쳤을 때는 다시 올리지 않는다
+      paths: [apps/client/**, packages/**, package.json, package-lock.json, render.yaml]
+    envVars:
+      - { key: NODE_VERSION, value: "24" }
+      - { key: VITE_NET_URL, value: "wss://defense-and-rush-server.onrender.com" } # 게임 서버의 실제 주소와 같아야 한다
 ```
 
 - [ ] **Step 1: 스모크 항목 추가** — 빈 포트에 서버를 띄우고, 스모크용 빌드에 `VITE_NET_URL`을 넣는다. 페이지 두 개로 확인한다.
@@ -375,7 +401,7 @@ services:
   - `online: a nickname with HTML shows as text`
   - `online: room screens fit a 390×760 phone`
 - [ ] **Step 2: 실행** — `npm run smoke` → 새 항목과 기존 항목 모두 통과
-- [ ] **Step 3: 배포 설정** — `render.yaml`을 만들고, `pages.yml`의 `npm run build` 단계에 `env: VITE_NET_URL: ${{ vars.NET_URL }}`을 넣는다.
+- [ ] **Step 3: 배포 설정** — `render.yaml`을 만든다. `pages.yml`은 고치지 않는다. 서비스끼리 주소를 자동으로 가져오는 `fromService`가 정적 사이트에서 되는지는 Render 문서에 없어서 주소를 직접 적는다. `VITE_NET_URL` 없이 `npm run build`한 결과에 온라인 버튼이 없는지 확인한다.
 - [ ] **Step 4: 배포용 설치 확인** — 저장소를 임시 폴더에 복제해 `npm ci --omit=dev` 후 `node apps/server/src/main.ts` 실행, `/health`가 `ok`인지 본다.
 - [ ] **Step 5: 문서** — README에 온라인 대전 방법, `npm run server`, 무료 서버의 한계를 적고 CHANGELOG를 갱신한다.
 - [ ] **Step 6: 전체 확인** — `npm test`, `npm run typecheck`, `npm run build` 통과
@@ -386,8 +412,8 @@ services:
 ## 사용자가 직접 할 일
 
 - [ ] **1. 올리기:** "깃에 올려"라고 하면 `develop`에 push한다.
-- [ ] **2. Render 서비스 만들기:** Render 대시보드에서 New → Blueprint → `DefenseAndRush` 저장소, `develop` 브랜치 선택. 만들기 전에 **요금제가 Free, 지역이 Singapore**인지 확인한다. 문서에 두 조합이 된다고 직접 적혀 있지는 않다. 안 되면 가능한 지역으로 바꾼다.
-- [ ] **3. 주소 연결:** 나온 주소를 GitHub 저장소 Settings → Secrets and variables → Actions → Variables에 `NET_URL`로 넣는다. 형식은 `wss://<서비스 이름>.onrender.com`. 그 뒤 `pages` 워크플로를 다시 실행한다.
+- [ ] **2. Render 서비스 만들기:** Render 대시보드에서 New → Blueprint → `DefenseAndRush` 저장소, `develop` 브랜치 선택. 서비스가 둘(게임 서버 `defense-and-rush-server`, 화면 `defense-and-rush`) 나온다. 만들기 전에 게임 서버의 **요금제가 Free, 지역이 Singapore**인지 확인한다. 문서에 두 조합이 된다고 직접 적혀 있지는 않다. 안 되면 가능한 지역으로 바꾼다.
+- [ ] **3. 주소 확인:** 만들어진 두 주소가 `render.yaml`에 적은 `defense-and-rush.onrender.com`, `defense-and-rush-server.onrender.com`과 같은지 본다. 다르면 알려 준다. `CLIENT_ORIGIN`과 `VITE_NET_URL`을 고쳐 다시 올려야 한다. GitHub Pages에는 온라인 버튼이 없어야 한다.
 - [ ] **4. 실제 기기 테스트:** 아래를 확인한다.
 
 | 확인 | 통과 기준 |
@@ -413,4 +439,4 @@ services:
 - 무료 시간 월 750시간은 같은 Render 작업 공간의 다빈치코드 서버와 나눠 쓴다.
 - 조작된 클라이언트는 상대 손패와 숨긴 그물을 볼 수 있다. 랭킹이나 보상을 넣기 전에 서버 계산 방식으로 바꿔야 한다.
 
-근거: [Render 무료 요금제](https://render.com/docs/free), [Render 지역](https://render.com/docs/regions), [Blueprint 설정](https://render.com/docs/blueprint-spec)
+근거: [Render 무료 요금제](https://render.com/docs/free), [Render 지역](https://render.com/docs/regions), [Blueprint 설정](https://render.com/docs/blueprint-spec), [정적 사이트](https://render.com/docs/static-sites), [기본 환경 변수](https://render.com/docs/environment-variables)

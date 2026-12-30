@@ -61,3 +61,12 @@ describe('start gate', () => {
     expect(started).toEqual(['hard']);
   });
 });
+
+it('drop forgets the pick, so nothing starts when loading ends', () => {
+  const { g, started } = gate();
+  g.pick('hard');
+  g.drop();
+  g.finish();
+  expect(started).toEqual([]);
+  expect(g.ready).toBe(true);
+});

@@ -43,7 +43,7 @@ export class Lobby {
     }
     const r = u.room, seat = r?.seats.find(s => s.peer === p);
     switch (m.t) {
-      case 'hello': this.fail(p, 'bad'); break;
+      case 'hello': if (r) this.fail(p, 'busy'); else this.hello(p, m); break; // 닉네임 바꾸기
       case 'create': {
         if (r) { this.fail(p, 'busy'); break; }
         const room: Room = { id: String(this.nextId++), ver: u.ver, seats: [], phase: 'wait', since: this.now(), to: 0, inputs: [] };

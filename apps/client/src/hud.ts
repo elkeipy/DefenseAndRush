@@ -14,6 +14,7 @@ import type { Sfx } from './sound.ts';
 import { ClockCue, ClockShow } from './clock.ts';
 import { StartGate } from './start.ts';
 import { TouchdownShow } from './touchdown.ts';
+import type { EndText, HudPort } from './online.ts';
 
 /** 조준 중인 포인터와 누른 때. gaugeSec이 있으면 패스가 아니라 킥이고, 이번 게이지의 빠르기다 */
 export interface AimState { x: number; y: number; startMs: number; gaugeSec?: number }
@@ -74,9 +75,12 @@ const mmss = (sec: number): string => `${Math.floor(Math.ceil(sec) / 60)}:${Stri
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 /** 덱 설정. remember가 false면 고른 덱을 저장하지 않고, foe가 있으면 상대 덱을 고정한다(개발용 주소 인자). */
-export interface HudOpts { store: Pick<Storage, 'getItem' | 'setItem'>; remember: boolean; foe: Deck | null }
+export interface HudOpts { store: Pick<Storage, 'getItem' | 'setItem'>; remember: boolean; foe: Deck | null; /** 온라인 대전 버튼. hidden = 서버 주소가 없는 빌드(GitHub Pages), off = 개발용 주소 인자를 쓰는 중 */ online: 'on' | 'off' | 'hidden' }
 
-export class Hud {
+/** 온라인 경기를 시작하려고 그림을 기다리는 중 */
+const NET = 'net';
+
+export class Hud implements HudPort {
   selected: CardKey | null = null;
   aim: AimState | null = null;
   /** 패스 모드 (5키·패스 버튼). 켜져 있을 때만 필드를 눌러 조준한다. */
@@ -91,6 +95,9 @@ export class Hud {
   private nextCard: CardKey | null = null;
   /** 덱을 바꿨을 때(내가 고르거나 AI 덱을 새로 뽑음). 씬이 필요한 그림을 받는다. */
   onDecks: () => void = () => {};
+  /** 메뉴에서 온라인 대전을 눌렀을 때 */
+  onOnline: () => void = () => {};
+  private netReady: () => void = () => {};
   private readonly opts: HudOpts;
   private toastTimer = 0;
   private readonly broken = [0, 0];
@@ -101,7 +108,7 @@ export class Hud {
   private readonly clock = new ClockShow(el('count'));
   private readonly cue: ClockCue;
   private readonly tip = new CardTip(el('end'), k => tipHtml(this.c.data, k as CardKey));
-  private readonly gate = new StartGate<AiLevel>(level => this.restart(level));
+  private readonly gate = new StartGate<AiLevel | typeof NET>(v => { if (v === NET) this.netReady(); else this.restart(v); });
 
   constructor(controller: MatchController, sfx: Sfx, opts: HudOpts) {
     this.c = controller;
@@ -113,7 +120,7 @@ export class Hud {
     const toggleMute = (): void => { sfx.toggle(); showMute(); };
     showMute();
     mute.addEventListener('click', () => { toggleMute(); mute.blur(); });
-    window.addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMute(); }); // 한글 입력 상태에서도 되도록 자판 위치로 본다
+    window.addEventListener('keydown', e => { if (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMute(); }); // 한글 입력 상태에서도 되도록 자판 위치로 본다
     const data = controller.data;
     this.passBtn = document.createElement('button');
     this.passBtn.dataset.action = 'pass';
@@ -152,7 +159,7 @@ export class Hud {
       }
       else if (ev.type === 'blast' && ev.source === 'td') this.tdDmg += ev.dmg; // 세 곳의 폭발 바로 뒤에 touchdown 사건이 온다
       else if (ev.type === 'touchdown') { this.td.play(ev.side, this.tdDmg); this.tdDmg = 0; }
-      else if (ev.type === 'over') this.showEnd();
+      else if (ev.type === 'over' && !this.c.online) this.showEnd(); // 온라인은 online.ts가 showNetEnd로 보여 준다
     });
     el('end').addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -160,6 +167,7 @@ export class Hud {
       else if (b?.dataset.pick) { if (!this.tip.wasHeld()) this.pickCard(b.dataset.pick as CardKey); b.blur(); }
       else if (b?.dataset.action === 'restart') this.restart();
       else if (b?.dataset.action === 'menu') this.showMenu();
+      else if (b?.dataset.action === 'online') { this.tip.hide(); this.gate.drop(); this.onOnline(); }
     });
   }
 
@@ -219,6 +227,8 @@ export class Hud {
     const n = document.querySelector('#end .count');
     if (n) { n.textContent = lack > 0 ? `${deck.length}/${size} · ${lack}장 더 고르세요` : full ? `${size}/${size} · 먼저 한 장을 빼세요` : `${size}/${size}`; n.classList.toggle('lack', lack > 0 || full); }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#end button[data-level]')) b.disabled = lack > 0;
+    const net = document.querySelector<HTMLButtonElement>('#end button[data-action=online]');
+    if (net) net.disabled = lack > 0 || this.opts.online === 'off';
   }
 
   /** 카드 선택 (버튼 클릭·단축키 공용). 급하게 여러 번 눌러도 풀리지 않는다: 필드에 놓거나 다른 카드·패스를 고르거나 Esc를 눌러야 바뀐다. */
@@ -272,7 +282,7 @@ export class Hud {
     this.td.clear();
     this.clock.clear();
     const end = el('end');
-    end.innerHTML = menuHtml(data);
+    end.innerHTML = menuHtml(data, this.opts.online !== 'hidden');
     for (const b of end.querySelectorAll<HTMLElement>('button[data-pick]')) {
       const k = b.dataset.pick as CardKey;
       b.querySelector('.nm')!.before(iconSpan(cardIcon(k), data.cards[k].icon, data.cards[k].kind));
@@ -305,6 +315,11 @@ export class Hud {
   restart(level?: AiLevel): void {
     this.c.restart((Date.now() & 0x7fffffff) || 1, level);
     this.c.paused = false;
+    this.begin();
+  }
+
+  /** 새 경기의 화면으로 바꾼다. */
+  private begin(): void {
     this.dealHand();
     this.td.clear();
     this.tdDmg = 0;
@@ -321,7 +336,42 @@ export class Hud {
     if (!sum) return;
     this.clock.clear();
     const end = el('end');
-    end.innerHTML = endHtml(sum, this.c.state, this.c.data, this.c.ai.level);
+    end.innerHTML = endHtml(sum, this.c.state, this.c.data, `난이도 ${LEVEL_NAME[this.c.ai.level]}`, END_BUTTONS);
+    end.hidden = false;
+  }
+
+  /** 온라인: [나, 상대] 덱의 그림을 받는다. 다 받으면 done(이미 있으면 바로). */
+  prepareNet(decks: [Deck, Deck], done: () => void): void {
+    this.netReady = done;
+    this.c.decks = decks;
+    this.onDecks();
+    this.gate.pick(NET);
+    this.showLoad();
+  }
+
+  /** 그림을 기다리던 경기가 없어졌다. */
+  cancelNet(): void { this.gate.drop(); this.showLoad(); }
+
+  /** 온라인 경기의 화면을 연다. 경기는 컨트롤러의 startNet이 이미 시작했다. */
+  beginNet(): void { this.c.paused = false; this.begin(); }
+
+  /** 온라인 결과. 끝까지 한 경기면 표도 보여 준다. 상대 닉네임은 textContent로만 넣는다. */
+  showNetEnd(t: EndText, foe: string, toRoom: (() => void) | null, toMenu: () => void): void {
+    const sum = this.c.online ? this.c.summary() : null, end = el('end');
+    this.clock.clear();
+    this.td.clear();
+    end.innerHTML = sum ? endHtml(sum, this.c.state, this.c.data, '상대 <span class="foe"></span>', '') : '<div class="card"><h2></h2><p class="why"></p></div>';
+    if (sum) end.querySelector('.foe')!.textContent = foe;
+    else end.querySelector('.why')!.textContent = t.why;
+    end.querySelector('h2')!.textContent = t.title;
+    const add = (text: string, act: () => void, cls: string, name: string): void => {
+      const b = document.createElement('button');
+      b.textContent = text; b.className = cls; b.dataset.net = name;
+      b.addEventListener('click', act);
+      end.firstElementChild!.append(b, ' ');
+    };
+    if (toRoom) add('방으로', toRoom, '', 'room');
+    add('메뉴로', toMenu, 'sub', 'menu');
     end.hidden = false;
   }
 
@@ -420,7 +470,7 @@ function tipHtml(data: GameData, k: CardKey): string {
 
 const MENU_COLS = 6; // 수치 아님: 덱 고르기 한 줄의 칸 수
 
-function menuHtml(data: GameData): string {
+function menuHtml(data: GameData, online: boolean): string {
   // 클래스끼리 묶는다. 공격과 수비는 한 줄씩, 건물과 스펠은 반 줄씩. 수비 줄의 남는 칸에는 누른 카드의 설명이 나온다
   const head = (c: Cls, span: number): string => `<div class="hd cls-${c}" style="grid-column: span ${span}">${clsSvg(c, '')}${CLS_NAME[c]}</div>`;
   const pick = (c: Cls): string => cardsIn(data, c).map(k => `<button data-pick="${k}" class="cls-${c}">${clsSvg(c, 'em', true)}<i>${data.cards[k].cost}</i><span class="nm">${data.cards[k].name}</span></button>`).join('');
@@ -436,6 +486,7 @@ function menuHtml(data: GameData): string {
   <button data-level="hard" class="hard">${LEVEL_NAME.hard}</button>
   <button data-level="expert" class="expert">${LEVEL_NAME.expert}</button>
   </div>
+  ${online ? '<button data-action="online" class="online">🌐 온라인 대전</button>' : ''}
   <p class="tip">적진에서 받고 달린 만큼 타워가, 터치다운하면 셋 다 깎입니다</p>
   <p class="tip">매우 어려움: 수비를 피해 달리고 내 패스를 가로챕니다</p>
   <p class="tip">◀ ▶ 로 스크럼을 밀어 상대가 지나올 틈을 바꾸세요</p>
@@ -444,7 +495,11 @@ function menuHtml(data: GameData): string {
 </div>`;
 }
 
-function endHtml(sum: MatchSummary, s: MatchState, data: GameData, level: AiLevel): string {
+const END_BUTTONS = `<button data-action="restart">다시 하기</button>
+  <button data-action="menu" class="sub">덱·난이도 바꾸기</button>`;
+
+/** vs = 누구와 했는지(난이도나 상대). HTML로 들어가므로 다른 사람이 쓴 글자를 넣으면 안 된다 */
+function endHtml(sum: MatchSummary, s: MatchState, data: GameData, vs: string, buttons: string): string {
   const title = sum.winner === 0 ? '🏆 승리!' : sum.winner === 1 ? '패배' : '무승부';
   const why = sum.reason === 'king' ? '본진 파괴' : '시간 종료';
   const ps = sum.pass[0];
@@ -452,14 +507,13 @@ function endHtml(sum: MatchSummary, s: MatchState, data: GameData, level: AiLeve
   const hp = (side: Side): number => towerCells(s, data, side).reduce((a, t) => a + t.hp, 0);
   return `<div class="card">
   <h2>${title}</h2>
-  <p class="why">${why} · 난이도 ${LEVEL_NAME[level]}</p>
+  <p class="why">${why} · ${vs}</p>
   <table class="vs"><tr><th></th><th>나</th><th>상대</th></tr>
   <tr><td>부순 옆 타워</td><td>${towersBroken(s, data, 0)}</td><td>${towersBroken(s, data, 1)}</td></tr>
   <tr><td>남은 타워 HP</td><td>${hp(0)}</td><td>${hp(1)}</td></tr>
   ${row('패스로 준 피해', 'pass')}${row('터치다운 피해', 'td')}${sum.bySource.some(b => b.kick > 0) ? row('킥으로 준 피해', 'kick') : ''}${row('선수·탑이 준 피해', 'tower')}</table>
   <p class="pass">내 패스: 시도 ${ps.thrown} · 캐치 ${ps.caught} · 뺏김 ${ps.intercepted} · 실패 ${ps.failed}</p>
   <p class="ver">${BUILD} · 밸런스 ${s.balanceVersion}</p>
-  <button data-action="restart">다시 하기</button>
-  <button data-action="menu" class="sub">덱·난이도 바꾸기</button>
+  ${buttons}
 </div>`;
 }

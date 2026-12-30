@@ -92,6 +92,14 @@ describe('rooms', () => {
     expect(c.last('rooms')!.rooms).toEqual([]);
   });
 
+  it('saying hello again changes the nickname, but not inside a room', () => {
+    const a = user('영희'), b = user('철수'), rename = (nick: string): ClientMsg => ({ t: 'hello', proto: PROTO, ver: 'v1', nick });
+    a.say(rename('민수')).say({ t: 'create' });
+    expect(b.last('rooms')!.rooms[0].host).toBe('민수');
+    expect(a.say(rename('지수')).last('error')!.code).toBe('busy');
+    expect(a.last('room')!.room!.players[0].nick).toBe('민수');
+  });
+
   it('an idle room closes after 30 minutes', () => {
     const a = user('영희').say({ t: 'create' });
     now += 29 * 60_000; lobby.tick();

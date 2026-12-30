@@ -11,8 +11,14 @@ function buildLabel(dev: boolean): string {
   } catch { return '버전 알 수 없음'; } // git 없이 받은 소스
 }
 
+/** 온라인에서 두 사람의 버전이 같은지 보는 커밋 해시. 커밋 수는 기록을 일부만 받은 저장소에서 틀린다 */
+function commitHash(): string {
+  try { return process.env.RENDER_GIT_COMMIT || git('rev-parse HEAD'); } catch { return 'unknown'; }
+}
+
 export default defineConfig(({ command }) => {
   process.env.VITE_BUILD = buildLabel(command === 'serve'); // index.html의 %VITE_BUILD%와 코드의 import.meta.env.VITE_BUILD
+  process.env.VITE_COMMIT = commitHash();
   return {
     base: './',
     build: { target: 'es2022', chunkSizeWarningLimit: 2000 },

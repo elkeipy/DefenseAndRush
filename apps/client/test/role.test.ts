@@ -1,7 +1,6 @@
-// 역할 구분: 카드 버튼 SVG 표식, 역할별 고정 그림, 바라보는 각.
+// 역할 구분: 역할별 고정 그림, 바라보는 각.
 import { describe, expect, it } from 'vitest';
 import { gameData as data } from '@dr/data';
-import { markerSvg } from '../src/look.ts';
 import { SpriteLayer } from '../src/sprites.ts';
 import type { MatchController } from '../src/controller.ts';
 
@@ -23,16 +22,6 @@ function ctl(units: unknown[], prev = new Map()): MatchController {
   return { data, alpha: 0, prev, pos: (_id: number, x: number, y: number) => ({ x, y }), state: { units, buildings: [], balls: [], kicks: [], decks: [[], []], over: null } } as unknown as MatchController;
 }
 const unit = (id: number, card: string, x = 100, y = 500) => ({ id, side: 0, card, x, y, hp: 50, maxHp: 50, carrier: false, mode: 'atk', route: [] });
-
-describe('markerSvg', () => {
-  it('draws the role shape inside the box', () => {
-    const s = markerSvg('receiver', 14, '#fff');
-    expect(s).toContain('<polygon');
-    const pts = /points="([^"]+)"/.exec(s)![1].trim().split(/\s+/);
-    expect(pts).toHaveLength(3);
-    for (const p of pts) for (const v of p.split(',').map(Number)) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(14); }
-  });
-});
 
 describe('role look', () => {
   it('receivers use sleeveless pictures, guards jersey pictures', () => {

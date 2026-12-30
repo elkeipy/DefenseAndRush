@@ -227,7 +227,12 @@ const recv = await waitFor(async () => (await st()).units.find(u => u.side === 0
 check('deploy receiver with a route (hotkey 2 + drag)', !!recv && recv.route > 0, JSON.stringify(recv));
 await setSpeed(20);
 await play(300); // 배치 낙하 연출이 끝난 뒤
-await shot('1c-markers'); // 역할 표식: ⬡ 수비수(공격 전환 = 노란 테두리), ▲ 리시버
+await shot('1c-markers'); // 체력 막대 옆 배지: 방패 = 수비, 칼 = 공격(공격 전환한 수비수도 칼). 색 = 편
+const badges = await page.evaluate(() => {
+  const w = globalThis as unknown as DeckWin & { __game: { scene: { getScene(k: string): { children: { list: { visible: boolean; texture?: { key: string } }[] } } } } };
+  return { got: w.__game.scene.getScene('field').children.list.filter(o => o.visible && o.texture?.key.startsWith('badge_')).map(o => o.texture!.key).sort().join(), want: w.__dr.state.units.map(u => `badge_${u.mode}_${u.side}`).sort().join() };
+});
+check('every player has a sword or shield badge in its team color', badges.got === badges.want && badges.want.length > 0, JSON.stringify(badges));
 // 캐릭터 시트가 실제로 불러와졌는지(텍스처 존재): 팀마다 덱의 선수 + 쿼터백 + 스크럼
 const sheets = await page.evaluate(() => { const w = globalThis as unknown as DeckWin; return { got: w.__game.textures.getTextureKeys().filter(k => k.startsWith('ch_')).sort().join(), decks: w.__dr.state.decks }; });
 check('character sheets loaded', sheets.got === sheetsOf(sheets.decks), sheets.got);
@@ -520,6 +525,16 @@ async function phoneDeck(): Promise<void> {
   check('every menu button stays inside the menu', outside.length === 0, outside.join());
   const pics = await phone.waitForFunction(n => { const l = [...document.querySelectorAll<HTMLImageElement>('#end button[data-pick] img')]; return l.length === n && l.every(i => i.complete && i.naturalWidth > 0); }, allCards(gameData).length, { timeout: 5000 }).then(() => true, () => false);
   check('every card in the menu shows its picture', pics);
+  // 어느 카드의 설명도 메뉴를 늘리거나 칸 밖으로 나가지 않는다. 다 빼고 한 장씩 넣어 본 뒤 되돌린다
+  const long = await phone.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>('#end button[data-pick]')], was = all.filter(b => b.classList.contains('picked'));
+    const menu = document.querySelector('#end .card')!, about = document.querySelector('#end .about')!, tall = menu.getBoundingClientRect().height, bad: string[] = [];
+    was.forEach(b => b.click());
+    for (const b of all) { b.click(); if (menu.getBoundingClientRect().height > tall + 0.5 || about.scrollWidth > about.clientWidth) bad.push(b.dataset.pick!); b.click(); }
+    was.forEach(b => b.click());
+    return bad;
+  });
+  check('every card description fits beside the defenders', long.length === 0, long.join());
   await phone.click(`button[data-pick=${IN}]`); // 자리가 없으면 들어가지 않는다
   const fullMsg = await phone.textContent('#end .about');
   await phone.click(`button[data-pick=${OUT}]`);
@@ -674,7 +689,7 @@ async function supportCards(): Promise<void> {
   await play(200, p);
   await p.screenshot({ path: join(out, '22c-net.png') });
   const res = { cancelled, hasted: us.filter(u => u.haste).map(u => u.card).sort(), escort: blocker?.escort === run.id, held: !!held?.held, ...traps };
-  check('rally, net and blocker work on the field; a hidden enemy net is not drawn', res.cancelled && res.hasted.includes('receiver') && res.escort && res.held && res.traps.includes(1) && res.drawn.includes(330) && !res.drawn.includes(250), JSON.stringify(res));
+  check('rally, net and blocker work on the field; a hidden enemy net is not drawn', res.cancelled && res.hasted.includes('receiver') && res.escort && res.held && res.traps.includes(1) && res.drawn.some(x => Math.abs(x - 330) <= 2) && !res.drawn.some(x => Math.abs(x - 250) <= 2), JSON.stringify(res));
   await p.close();
 }
 

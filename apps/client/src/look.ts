@@ -57,37 +57,12 @@ export function resolveTexture(key: string, exists: (k: string) => boolean): str
 /** 선수를 그리는 크기. 충돌·캐치·사거리는 시뮬 수치라 바뀌지 않는다. */
 export const UNIT_SIZE = 0.65; // 수치 아님: 화면에 보이는 크기만
 
-/** 생김새·표식은 카드가 아니라 계열을 따른다 */
+/** 생김새는 카드가 아니라 계열을 따른다 */
 export type RoleKind = Family;
 
 const JERSEY_N = 5; // 수치 아님: 유니폼 그림 수(변형 0~4), 리시버는 소매 없는 그림(5~9)
-const SQUARE_HALF = 0.8; // 수치 아님: 사각 표식 반폭 = r × 이 값(꼭짓점이 원보다 덜 튀어나오게)
 
 /** 역할별 고정 생김새: 리시버는 소매 없는 그림, 나머지는 유니폼 그림. 안에서는 id로 고른다. */
 export function roleVariant(kind: RoleKind, id: number): number {
   return (kind === 'receiver' ? JERSEY_N : 0) + variantFor(id, JERSEY_N);
-}
-
-/** 발밑 역할 표식의 꼭짓점(원점 중심). guard 육각형, receiver 바라보는 쪽 삼각형, lineman 정사각형. */
-export function markerPoints(kind: RoleKind, r: number, ang: number): { x: number; y: number }[] {
-  if (kind === 'lineman') {
-    const h = r * SQUARE_HALF;
-    return [{ x: -h, y: -h }, { x: h, y: -h }, { x: h, y: h }, { x: -h, y: h }];
-  }
-  const n = kind === 'guard' ? 6 : 3; // 수치 아님: 꼭짓점 수
-  const out: { x: number; y: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (kind === 'guard' ? 0 : ang) + (2 * Math.PI * i) / n; // 위쪽 0, 시계 방향 +
-    out.push({ x: Math.sin(a) * r, y: -Math.cos(a) * r });
-  }
-  return out;
-}
-
-const SVG_INSET = 0.9; // 수치 아님: 카드 표식이 상자 가장자리에 닿지 않게 줄이는 비율
-
-/** 카드 버튼용 역할 표식 SVG(위쪽을 본다). */
-export function markerSvg(kind: RoleKind, sizePx: number, color: string): string {
-  const c = sizePx / 2;
-  const pts = markerPoints(kind, c * SVG_INSET, 0).map(p => `${(c + p.x).toFixed(1)},${(c + p.y).toFixed(1)}`).join(' ');
-  return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 ${sizePx} ${sizePx}" aria-hidden="true"><polygon points="${pts}" fill="${color}" stroke="#fff" stroke-width="1"/></svg>`;
 }

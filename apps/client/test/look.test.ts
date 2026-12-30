@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ballHeight, diffIds, facing, markerPoints, resolveTexture, roleVariant, variantFor, walkBob } from '../src/look.ts';
+import { ballHeight, diffIds, facing, resolveTexture, roleVariant, variantFor, walkBob } from '../src/look.ts';
 
 describe('variantFor', () => {
   it('is in range and stable per id', () => {
@@ -74,26 +74,5 @@ describe('roleVariant', () => {
       expect(l).toBeGreaterThanOrEqual(0); expect(l).toBeLessThanOrEqual(4);
       expect(roleVariant('receiver', id)).toBe(r);
     }
-  });
-});
-
-describe('markerPoints', () => {
-  it('guard is a hexagon of radius r', () => {
-    const p = markerPoints('guard', 10, 0);
-    expect(p).toHaveLength(6);
-    for (const q of p) expect(Math.hypot(q.x, q.y)).toBeCloseTo(10);
-  });
-  it('receiver is a triangle pointing where it faces', () => {
-    const up = markerPoints('receiver', 10, 0);
-    expect(up).toHaveLength(3);
-    const top = up.reduce((a, b) => (b.y < a.y ? b : a));
-    expect(top.x).toBeCloseTo(0); expect(top.y).toBeCloseTo(-10);
-    const right = markerPoints('receiver', 10, Math.PI / 2).reduce((a, b) => (b.x > a.x ? b : a));
-    expect(right.x).toBeCloseTo(10); expect(right.y).toBeCloseTo(0);
-  });
-  it('lineman is an axis-aligned square of half-width 0.8r', () => {
-    const p = markerPoints('lineman', 10, 1);
-    expect(p).toHaveLength(4);
-    for (const q of p) { expect(Math.abs(q.x)).toBeCloseTo(8); expect(Math.abs(q.y)).toBeCloseTo(8); }
   });
 });

@@ -12,7 +12,8 @@ import { BLD, bldKind, bodyKey, weaponKey, type BldKind } from './bldgs.ts';
 import { CHAR } from './chars.ts';
 import { sheetsFor } from './deck.ts';
 import { BALL_SHEET, ballPose, ballTrail, flightHeight } from './ball.ts';
-import { UNIT_SIZE, markerPoints, type RoleKind } from './look.ts';
+import { UNIT_SIZE } from './look.ts';
+import { BADGE_PX, BADGE_RES, badgeCanvas, badgeKey, badgeX } from './cls.ts';
 import { FIELD_KEY, FIELD_RES, fieldCanvas } from './field.ts';
 import { DEPTH, SpriteLayer } from './sprites.ts';
 import { Fx } from './fx.ts';
@@ -31,7 +32,7 @@ const DASH_PX = 6; // 수치 아님: 점선 칸 길이
 const QB_RING_PX = 12; // 수치 아님: 상대 QB 패스 기회 고리 반지름(발밑)
 const MY_RING = { r: 17, dy: -10 } as const; // 수치 아님: 내 QB 고리 반지름과 높이(몸 전체를 두른다)
 const QB_PULSE_MS = 150; // 수치 아님: QB 고리 깜빡임 속도
-const MARK_SCALE = 1.8 * UNIT_SIZE; // 수치 아님: 발밑 역할 표식 반지름 = 유닛 반경 × 이 값
+const MARK_SCALE = 1.5 * UNIT_SIZE; // 수치 아님: 발밑 편 색 원 반지름 = 유닛 반경 × 이 값
 const BAR_W = 16; // 수치 아님: 선수 체력 바 폭
 const MARK_ALPHA = 0.7; // 수치 아님: 표식 채움 투명도
 const HEAT = { full: 600, minR: 14, maxR: 34, colors: [0xff7a1a, 0xffd23f] } as const; // 수치 아님: 불길이 가장 커지는 피해, 반지름, 색(바깥·안)
@@ -70,6 +71,8 @@ export class FieldScene extends Phaser.Scene {
   private pool: Phaser.GameObjects.Text[] = [];
   private readonly labelCache = new Map<Phaser.GameObjects.Text, { text: string; px: number; color: string; line: number }>();
   private used = 0;
+  /** 체력 막대 옆 배지(칼·방패). 매 프레임 앞에서부터 다시 쓴다 */
+  private readonly badges: Phaser.GameObjects.Image[] = [];
   /** 그림을 다 받아 그릴 수 있으면 true. 그 전에는 경기장 바탕만 보인다. */
   private ready = false;
   /** 다 받은 뒤 경기를 시작하기까지 미리 그려 볼 프레임 수 */
@@ -152,6 +155,7 @@ export class FieldScene extends Phaser.Scene {
     this.under = this.add.graphics().setDepth(DEPTH.under);
     this.shapes = this.add.graphics().setDepth(DEPTH.shapes);
     this.g = this.add.graphics().setDepth(DEPTH.over);
+    for (const side of [0, 1] as Side[]) for (const cls of ['atk', 'def'] as const) this.textures.addCanvas(badgeKey(cls, side), badgeCanvas(cls, side))?.setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p.worldX, p.worldY));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p.worldX, p.worldY));
     const up = (p: Phaser.Input.Pointer): void => {
@@ -490,14 +494,19 @@ export class FieldScene extends Phaser.Scene {
     }
   }
 
-  /** 발밑 역할 표식(그림 아래 층). 공격 전환한 수비수는 노란 테두리가 깜빡인다. */
-  private roleMark(kind: RoleKind, side: Side, p: { x: number; y: number }, r: number, ang: number, rushing: boolean): void {
-    const pts = markerPoints(kind, r * MARK_SCALE, ang).map(q => ({ x: p.x + q.x, y: p.y + q.y }));
+  /** 발밑의 편 색 원(그림 아래 층). 공격 전환한 수비수는 노란 테두리가 깜빡인다. 공격·수비는 체력 막대 옆 배지가 알려 준다. */
+  private teamMark(side: Side, p: { x: number; y: number }, r: number, rushing: boolean): void {
     const ug = this.under;
-    ug.fillStyle(side === 0 ? COLORS.me : COLORS.foe, MARK_ALPHA).fillPoints(pts, true);
+    ug.fillStyle(side === 0 ? COLORS.me : COLORS.foe, MARK_ALPHA).fillCircle(p.x, p.y, r * MARK_SCALE);
     if (rushing) ug.lineStyle(3, COLORS.carrier, 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.time.now / QB_PULSE_MS))); // 수치 아님: 굵기 3, 알파 0.55~1
     else ug.lineStyle(2, 0xffffff, 0.9); // 수치 아님: 흰 테두리
-    ug.strokePoints(pts, true);
+    ug.strokeCircle(p.x, p.y, r * MARK_SCALE);
+  }
+
+  private badge(i: number, key: string, x: number, y: number): void {
+    const img = this.badges[i] ??= this.add.image(0, 0, key).setDepth(DEPTH.over).setScale(BADGE_PX / BADGE_RES);
+    if (img.texture.key !== key) img.setTexture(key);
+    img.setPosition(x, y).setVisible(true);
   }
 
   /** 스크럼 벽: 선수 발밑의 편 색 막대. 미끄러지는 동안에는 멈출 자리를 테두리로 미리 보여 준다. */
@@ -608,6 +617,7 @@ export class FieldScene extends Phaser.Scene {
     }
 
     // 유닛: 그림 또는 원 대체. 고리·체력 바·배지는 위
+    let n = 0;
     for (const u of s.units) {
       const card = data.cards[u.card] as UnitCard;
       const p = this.sprites.drawn(u.id) ?? c.pos(u.id, u.x, u.y);
@@ -617,15 +627,18 @@ export class FieldScene extends Phaser.Scene {
         sg.lineStyle(1, 0x111111, 1).strokeCircle(p.x, p.y, card.r);
         this.label(u.carrier ? '🏈' : card.icon, p.x, p.y + 1, card.r + 2);
       } else {
-        this.roleMark(card.family, u.side, p, card.r, this.sprites.angle(u.id) ?? (u.side === 0 ? 0 : Math.PI), card.startMode === 'def' && u.mode === 'atk');
+        this.teamMark(u.side, p, card.r, card.startMode === 'def' && u.mode === 'atk');
       }
       if (u.mode === 'def') g.lineStyle(2, 0xffffff, 0.95).strokeCircle(p.x, p.y, drawn ? (card.r + 2) * UNIT_SIZE : card.r + 2);
       if (u.carrier) g.lineStyle(3, COLORS.carrier, 1).strokeCircle(p.x, p.y, drawn ? (card.r + 6) * UNIT_SIZE : card.r + 6);
       const top = (this.sprites.topY(u.id) ?? p.y - card.r) - 5; // 캐릭터면 머리 위
       this.bar(p.x, top, BAR_W, u.hp / u.maxHp);
+      this.badge(n++, badgeKey(u.mode, u.side), badgeX(p.x, BAR_W), top + 1);
       const heat = runCharge(data, u);
       if (heat > 0) this.drawHeat(p, top, heat);
     }
+
+    for (; n < this.badges.length; n++) this.badges[n].setVisible(false); // 남은 배지 숨김
 
     // 공: 낙하 원(위), 그림자(아래), 흰 꼬리, 공 그림 또는 타원 대체
     for (const b of s.balls) {

@@ -1,11 +1,11 @@
 // DOM HUD: 점수·패스 버튼(충전 표시)·상대 패스 띠·엘릭서·카드 버튼·토스트·끝 화면. 선택된 카드와 조준 상태도 여기서 든다.
-import type { AiLevel, CardKey, Deck, GameData } from '@dr/data';
-import { allCards, deployCount, deployFull, deployLimit, elixirMult, hpLeader, isDeck, randomDeck, scrumBlock, towerToSwap, trapToSwap, type DenyReason, type MatchState, type MatchSummary, type Side } from '@dr/sim';
+import type { AiLevel, Card, CardKey, Deck, GameData } from '@dr/data';
+import { deployCount, deployFull, deployLimit, elixirMult, hpLeader, isDeck, randomDeck, scrumBlock, towerToSwap, trapToSwap, type DenyReason, type MatchState, type MatchSummary, type Side } from '@dr/sim';
 import type { MatchController } from './controller.ts';
 import { passBlock, type PassBlock } from './input.ts';
 import { passMeter, towerCells, towersBroken } from './meter.ts';
 import { ASSET_BASE, LOOK, assetDef } from './assets.ts';
-import { markerSvg } from './look.ts';
+import { CLASSES, CLS_NAME, cardsIn, classOf, clsSvg, type Cls } from './cls.ts';
 import { CHAR } from './chars.ts';
 import { CARD_DESC, saveDeck, toggleCard } from './deck.ts';
 import { BLD } from './bldgs.ts';
@@ -47,16 +47,15 @@ const PASS_KEY = '5';
 const SCRUM_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 const TOAST_MS = 2200;
 const LOW_HP = 0.35; // 수치 아님: 타워 HP 칸이 주황으로 바뀌는 비율
-const MARK_PX = 14; // 수치 아님: 카드 버튼 역할 표식 크기
 /** 선수도 탑도 아닌 카드의 그림(직접 그린 SVG) */
 const DRAWN = { rally: 'cards/rally.svg', net: 'cards/net.svg' };
 /** 카드 버튼 그림: 유닛은 캐릭터 초상화(파랑, 정면). */
 const cardIcon = (k: CardKey): { src: string } => ({ src: 'assets/' + ({ ...CHAR.portraits, ...BLD.portraits, ...DRAWN })[k] }); // 탑: 쿼터뷰 몸체+무기 초상화
 
 /** 아이콘 칸: 그림을 넣고, 불러오지 못하면 이모지로 되돌린다. */
-function iconSpan(icon: { src: string } | string, emoji: string): HTMLSpanElement {
+function iconSpan(icon: { src: string } | string, emoji: string, kind = ''): HTMLSpanElement {
   const span = document.createElement('span');
-  span.className = 'ic';
+  span.className = `ic ${kind}`;
   const def = typeof icon === 'string' ? assetDef(icon) : undefined;
   if (typeof icon === 'string' && !def) { span.textContent = emoji; return span; }
   const img = document.createElement('img');
@@ -68,6 +67,8 @@ function iconSpan(icon: { src: string } | string, emoji: string): HTMLSpanElemen
   span.appendChild(img);
   return span;
 }
+/** 카드 뒤의 큰 무늬와 왼쪽 위 배지. 덩치 큰 캐릭터가 뒤 무늬를 가려도 배지는 남는다. */
+const clsArt = (card: Card): string => clsSvg(classOf(card), 'em', true) + `<span class="bdg">${clsSvg(classOf(card), '')}</span>`;
 const mmss = (sec: number): string => `${Math.floor(Math.ceil(sec) / 60)}:${String(Math.ceil(sec) % 60).padStart(2, '0')}`;
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -167,10 +168,10 @@ export class Hud {
       if (this.hand[i] === k) return;
       const card = data.cards[k], b = document.createElement('button');
       b.dataset.card = k;
-      b.title = `${card.name} (단축키 ${i + 1})`;
-      b.innerHTML = `<span class="key">${i + 1}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span><span class="cnt"></span>`;
-      const ic = b.insertBefore(iconSpan(cardIcon(k), card.icon), b.querySelector('.nm'));
-      if (card.kind === 'unit') ic.insertAdjacentHTML('beforeend', `<span class="mk">${markerSvg(card.family, MARK_PX, '#60a5fa')}</span>`); // 필드 발밑 표식과 같은 모양
+      b.className = `cls-${classOf(card)}`;
+      b.title = `${CLS_NAME[classOf(card)]} · ${card.name} (단축키 ${i + 1})`;
+      b.innerHTML = `${clsArt(card)}<span class="key">${i + 1}</span><span class="nm">${card.name}</span><span class="cost">${card.cost}</span><span class="cnt"></span>`;
+      b.insertBefore(iconSpan(cardIcon(k), card.icon, card.kind), b.querySelector('.nm'));
       b.addEventListener('click', () => { this.select(k); b.blur(); }); // 포커스를 남기지 않아 키 입력이 버튼으로 가지 않게
       const old = this.cardBar.querySelectorAll('button[data-card]')[i];
       if (old) { b.classList.add('in'); old.replaceWith(b); } else this.cardBar.insertBefore(b, this.passBtn);
@@ -179,7 +180,8 @@ export class Hud {
     if (this.nextCard === next[0]) return;
     this.nextCard = next[0];
     const box = el('next'), card = data.cards[next[0]];
-    box.replaceChildren(iconSpan(cardIcon(next[0]), card.icon));
+    box.className = `cls-${classOf(card)}`;
+    box.replaceChildren(iconSpan(cardIcon(next[0]), card.icon, card.kind));
     box.insertAdjacentHTML('afterbegin', '<small>다음</small>');
     box.title = `다음 카드: ${card.name}`;
     box.dataset.next = next[0];
@@ -207,7 +209,11 @@ export class Hud {
       b.setAttribute('aria-pressed', String(on));
     }
     const box = document.querySelector('#end .about');
-    if (box) box.textContent = full ? '먼저 뺄 카드를 누르세요' : about ? `${cards[about].name}: ${CARD_DESC[about]}` : '카드를 누르면 넣거나 뺍니다';
+    if (box) {
+      const name = document.createElement('b');
+      name.textContent = about && !full ? cards[about].name : '';
+      box.replaceChildren(name, full ? '먼저 뺄 카드를 누르세요' : about ? CARD_DESC[about] : '카드를 누르면 넣거나 뺍니다');
+    }
     const n = document.querySelector('#end .count');
     if (n) { n.textContent = lack > 0 ? `${deck.length}/${size} · ${lack}장 더 고르세요` : `${size}/${size}`; n.classList.toggle('lack', lack > 0); }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#end button[data-level]')) b.disabled = lack > 0;
@@ -266,7 +272,7 @@ export class Hud {
     end.innerHTML = menuHtml(data);
     for (const b of end.querySelectorAll<HTMLElement>('button[data-pick]')) {
       const k = b.dataset.pick as CardKey;
-      b.prepend(iconSpan(cardIcon(k), data.cards[k].icon));
+      b.querySelector('.nm')!.before(iconSpan(cardIcon(k), data.cards[k].icon, data.cards[k].kind));
     }
     end.hidden = false;
     this.showDeck();
@@ -402,13 +408,17 @@ export class Hud {
   }
 }
 
+const MENU_COLS = 6; // 수치 아님: 덱 고르기 한 줄의 칸 수
+
 function menuHtml(data: GameData): string {
-  const cards = allCards(data).map(k => `<button data-pick="${k}" class="${data.cards[k].kind}">${data.cards[k].name}<i>${data.cards[k].cost}</i></button>`);
+  // 클래스끼리 묶는다. 공격과 수비는 한 줄씩, 건물과 스펠은 반 줄씩. 수비 줄의 남는 칸에는 누른 카드의 설명이 나온다
+  const head = (c: Cls, span: number): string => `<div class="hd cls-${c}" style="grid-column: span ${span}">${clsSvg(c, '')}${CLS_NAME[c]}</div>`;
+  const pick = (c: Cls): string => cardsIn(data, c).map(k => `<button data-pick="${k}" class="cls-${c}">${clsSvg(c, 'em', true)}<i>${data.cards[k].cost}</i><span class="nm">${data.cards[k].name}</span></button>`).join('');
+  const [atk, def, bld, spl] = CLASSES, half = MENU_COLS / 2;
   return `<div class="card menu">
   <h2>덱 고르기 <span class="count"></span></h2>
   <p class="why">${data.match.deck.size}장이 ${data.match.deck.hand}장씩 돌아가며 나옵니다</p>
-  <div class="deck">${cards.join('')}</div>
-  <p class="about"></p>
+  <div class="deck">${head(atk, MENU_COLS)}${pick(atk)}${head(def, MENU_COLS)}${pick(def)}<p class="about" style="grid-column: span ${MENU_COLS - (cardsIn(data, def).length % MENU_COLS)}"></p>${head(bld, half)}${head(spl, half)}${pick(bld)}${pick(spl)}</div>
   <h2>난이도 선택</h2>
   <p class="why">난이도가 높아도 엘릭서와 규칙은 나와 같습니다</p>
   <div class="levels">

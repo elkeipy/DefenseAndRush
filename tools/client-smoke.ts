@@ -3,7 +3,7 @@
 // URL이 없으면 서버를 띄우지 않는다: 개발용 인자(?deck= 등)가 살아 있는 빌드를 임시 폴더에 만들어, 브라우저가 가짜 주소로 청한 파일을 그대로 건네준다.
 // 던지기 감지: controller.events는 프레임마다 비워지므로, 페이지 안에서 __dr.on 리스너로 thrown 이벤트를 모은다.
 import { chromium, type Page } from 'playwright-core';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +21,10 @@ if (dist) {
   const client = join(import.meta.dirname, '..', 'apps', 'client');
   execFileSync(process.execPath, [join(import.meta.dirname, '..', 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--mode', 'development', '--outDir', dist, '--emptyOutDir', '--logLevel', 'warn'], { cwd: client, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'development' } });
 }
+// 온라인 대전은 서버와 두 페이지가 필요해 따로 만든 스모크를 함께 돌린다(위 빌드가 끝난 뒤에: Vite는 동시에 빌드하지 못한다)
+const online = new Promise<boolean>(done => {
+  execFile(process.execPath, [join(import.meta.dirname, 'online-smoke.ts'), out], (err, stdout, stderr) => { process.stdout.write(stdout + stderr); done(!err); });
+});
 const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', ogg: 'audio/ogg' };
 
 const FIELD_W = 440; // 논리 필드 크기 (Phaser Scale.FIT)
@@ -877,6 +881,7 @@ async function tackle(): Promise<void> {
 }
 
 const broke = await others;
+if (!(await online)) failed = true;
 check('the side pages finished', broke === null, String(broke));
 
 if (errors.length) { failed = true; console.log(`오류 ${errors.length}건:\n${errors.join('\n')}`); }

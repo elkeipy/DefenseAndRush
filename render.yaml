@@ -1,0 +1,30 @@
+# 온라인 1대1용 Render 배포. GitHub Pages(혼자 하는 테스트용)는 .github/workflows/pages.yml이 따로 올린다.
+services:
+  # 게임 서버
+  - type: web
+    name: defense-and-rush-server
+    runtime: node
+    plan: free
+    region: singapore # 만든 뒤에는 바꿀 수 없다
+    branch: develop
+    buildCommand: npm ci --omit=dev
+    startCommand: node apps/server/src/main.ts
+    healthCheckPath: /health
+    buildFilter: # 서버와 통신 코드가 바뀔 때만 다시 배포한다(배포하면 진행 중인 경기가 끊긴다)
+      paths: [apps/server/**, packages/net/**, render.yaml]
+    envVars:
+      - { key: NODE_VERSION, value: "24" }
+      - { key: CLIENT_ORIGIN, value: "https://defense-and-rush.onrender.com" } # 아래 정적 사이트의 실제 주소와 같아야 한다
+
+  # 온라인 대전이 되는 화면
+  - type: web
+    name: defense-and-rush
+    runtime: static # 요금제와 지역은 적지 않는다(정적 사이트는 지원하지 않음)
+    branch: develop
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: apps/client/dist
+    buildFilter: # 문서만 고쳤을 때는 다시 올리지 않는다
+      paths: [apps/client/**, packages/**, package.json, package-lock.json, render.yaml]
+    envVars:
+      - { key: NODE_VERSION, value: "24" }
+      - { key: VITE_NET_URL, value: "wss://defense-and-rush-server.onrender.com" } # 위 게임 서버의 실제 주소와 같아야 한다

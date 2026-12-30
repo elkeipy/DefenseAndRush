@@ -304,13 +304,13 @@ export class Lobby {
 - 닉네임은 `localStorage`의 `dr-nick`에 저장한다. 저장소가 막혀 있으면 기억하지 않는다.
 - 오류 문구: `full` "방이 찼습니다", `gone` "없어진 방입니다", `version` "상대와 게임 버전이 다릅니다. 둘 다 새로고침해 주세요", `proto` "새 버전이 나왔습니다. 새로고침해 주세요", `nick` "닉네임은 2~12자로 적어 주세요", `busy` "이미 방에 있습니다", `bad` "요청을 처리하지 못했습니다".
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `net.test.ts`(가짜 소켓과 시계): `retries until the server wakes`는 두 번 실패 뒤 열리면 `waking` → `online`이고 첫 메시지가 `hello`. `gives up after 100 seconds`는 `failed`. `a drop after online is lost`는 `lost`이고 자동으로 다시 연결하지 않는다. `no server address means no online`: `netUrl`이 배포 빌드에 주소가 없으면 `null`, 개발에서는 `ws://localhost:3001`.
   - `lobby.test.ts`: `roomRows`가 기다리는 방을 앞에 두고, 경기 중이거나 2명인 방은 `canJoin: false`다. 제목은 닉네임 원문을 담은 `<닉네임>의 방`이다. `lobby.ts` 소스에 `innerHTML`과 `insertAdjacentHTML`이 없다.
-- [ ] **Step 2: 실패 확인** — `npx vitest run apps/client/test/net.test.ts apps/client/test/lobby.test.ts` → FAIL
-- [ ] **Step 3: 구현** — 방 화면은 기존 `#end .card` 모양을 쓴다. 390×760 화면에서 넘치지 않고 목록만 스크롤된다.
-- [ ] **Step 4: 통과 확인** — 같은 명령 → PASS. `npm run server`와 `npm run dev`를 띄우고 창 두 개로 방 만들기, 참가, 준비를 확인한다.
-- [ ] **Step 5: 커밋** — `Add online room list and room screens`
+- [x] **Step 2: 실패 확인** — `npx vitest run apps/client/test/net.test.ts apps/client/test/lobby.test.ts` → FAIL
+- [x] **Step 3: 구현** — 방 화면은 기존 `#end .card` 모양을 쓴다. 390×760 화면에서 넘치지 않고 목록만 스크롤된다.
+- [x] **Step 4: 통과 확인** — 같은 명령 → PASS. `npm run server`와 `npm run dev`를 띄우고 창 두 개로 방 만들기, 참가, 준비를 확인한다.
+- [x] **Step 5: 커밋** — `Add online room list and room screens`
 
 ### Task 6: 경기 시작, 결과, 끊김 연결
 
@@ -343,17 +343,17 @@ export class Lobby {
 - 내 화면이 먼저 끝나면 서버의 `ended: over`를 기다리지 않고 바로 결과를 보여 준다. 그 뒤에 온 `left`는 결과를 바꾸지 않는다.
 - 메뉴로 돌아가면 `stopNet`과 `close`를 하고 AI 대전 상태로 되돌린다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** — 가짜 로비, HUD, 소켓을 쓴다.
+- [x] **Step 1: 실패하는 테스트 작성** — 가짜 로비, HUD, 소켓을 쓴다.
   - `prepare loads both decks, then says loaded`, `go starts the match on my side`.
   - `an unknown card in a deck leaves the room`.
   - `the opponent leaving after the final whistle does not change the result`.
   - `losing the connection mid-match shows the lost screen and stops the match`.
   - `back to the menu, an AI match runs as before`.
   - `endText`가 위 표와 같다.
-- [ ] **Step 2: 실패 확인** — `npx vitest run apps/client/test/online.test.ts` → FAIL
-- [ ] **Step 3: 구현**
-- [ ] **Step 4: 통과 확인** — `npm test` → PASS. 창 두 개로 한 판을 끝까지 하고 [방으로] → 다시 준비 → 두 번째 경기가 시작되는지 확인한다.
-- [ ] **Step 5: 커밋** — `Connect online matches to the game screens`
+- [x] **Step 2: 실패 확인** — `npx vitest run apps/client/test/online.test.ts` → FAIL
+- [x] **Step 3: 구현**
+- [x] **Step 4: 통과 확인** — `npm test` → PASS. 창 두 개로 한 판을 끝까지 하고 [방으로] → 다시 준비 → 두 번째 경기가 시작되는지 확인한다.
+- [x] **Step 5: 커밋** — `Connect online matches to the game screens`
 
 ### Task 7: 자동 화면 검사와 배포 준비
 
@@ -393,19 +393,19 @@ services:
       - { key: VITE_NET_URL, value: "wss://defense-and-rush-server.onrender.com" } # 게임 서버의 실제 주소와 같아야 한다
 ```
 
-- [ ] **Step 1: 스모크 항목 추가** — 빈 포트에 서버를 띄우고, 스모크용 빌드에 `VITE_NET_URL`을 넣는다. 페이지 두 개로 확인한다.
+- [x] **Step 1: 스모크 항목 추가** — 빈 포트에 서버를 띄우고, 스모크용 빌드에 `VITE_NET_URL`을 넣는다. 페이지 두 개로 확인한다.
   - `online: a room shows up in the other player's list`
   - `online: both ready starts the same match` — 두 페이지의 틱이 함께 늘고, 방장이 놓은 선수가 참가자 화면에서 side 1로 위쪽에 보인다.
   - `online: the guest plays from the bottom` — 참가자가 아래쪽을 눌러 놓은 선수가 자기 화면 아래쪽에 보인다.
   - `online: closing one page gives the other the win`
   - `online: a nickname with HTML shows as text`
   - `online: room screens fit a 390×760 phone`
-- [ ] **Step 2: 실행** — `npm run smoke` → 새 항목과 기존 항목 모두 통과
-- [ ] **Step 3: 배포 설정** — `render.yaml`을 만든다. `pages.yml`은 고치지 않는다. 서비스끼리 주소를 자동으로 가져오는 `fromService`가 정적 사이트에서 되는지는 Render 문서에 없어서 주소를 직접 적는다. `VITE_NET_URL` 없이 `npm run build`한 결과에 온라인 버튼이 없는지 확인한다.
-- [ ] **Step 4: 배포용 설치 확인** — 저장소를 임시 폴더에 복제해 `npm ci --omit=dev` 후 `node apps/server/src/main.ts` 실행, `/health`가 `ok`인지 본다.
-- [ ] **Step 5: 문서** — README에 온라인 대전 방법, `npm run server`, 무료 서버의 한계를 적고 CHANGELOG를 갱신한다.
-- [ ] **Step 6: 전체 확인** — `npm test`, `npm run typecheck`, `npm run build` 통과
-- [ ] **Step 7: 커밋** — `Add online smoke tests and Render config`
+- [x] **Step 2: 실행** — `npm run smoke` → 새 항목과 기존 항목 모두 통과
+- [x] **Step 3: 배포 설정** — `render.yaml`을 만든다. `pages.yml`은 고치지 않는다. 서비스끼리 주소를 자동으로 가져오는 `fromService`가 정적 사이트에서 되는지는 Render 문서에 없어서 주소를 직접 적는다. `VITE_NET_URL` 없이 `npm run build`한 결과에 온라인 버튼이 없는지 확인한다.
+- [x] **Step 4: 배포용 설치 확인** — 저장소를 임시 폴더에 복제해 `npm ci --omit=dev` 후 `node apps/server/src/main.ts` 실행, `/health`가 `ok`인지 본다.
+- [x] **Step 5: 문서** — README에 온라인 대전 방법, `npm run server`, 무료 서버의 한계를 적고 CHANGELOG를 갱신한다.
+- [x] **Step 6: 전체 확인** — `npm test`, `npm run typecheck`, `npm run build` 통과
+- [x] **Step 7: 커밋** — `Add online smoke tests and Render config`
 
 ---
 

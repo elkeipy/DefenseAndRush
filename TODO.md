@@ -25,6 +25,12 @@
 
 ## 답변
 
+### 온라인 1대1 (방 목록)
+
+- 서버(`apps/server`)는 방과 입력 순서만 맡고, 두 기기가 같은 입력으로 같은 경기를 각자 계산한다. 5초 분량(100틱)마다 상태 해시를 견줘 어긋나면 무효로 끝낸다.
+- 참가자 화면은 `mirror.ts`가 편과 위아래를 뒤집은 상태를 보여 준다. 컨트롤러는 `startNet`, 흐름은 `online.ts`, 화면은 `lobby.ts`.
+- GitHub Pages는 혼자 하는 테스트용으로 그대로다. 온라인용 화면과 서버는 `render.yaml`로 Render에 올린다. 만드는 순서는 `docs/superpowers/plans/2026-12-29-pvp-room-list.md`의 "사용자가 직접 할 일".
+
 ### 기기마다 같은 수학 함수 (온라인 1대1 준비)
 
 - 시뮬의 sin, cos, atan2, hypot을 `packages/sim/src/det.ts`로 바꿨다. 브라우저마다 끝자리가 달라 두 기기의 경기가 어긋나는 것을 막는다.

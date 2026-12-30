@@ -116,6 +116,16 @@
 
 ---
 
+## 온라인 1대1
+
+`온라인 대전` 버튼이 있는 주소에서 친구와 겨룹니다. **위의 플레이 주소(GitHub Pages)는 혼자 하는 테스트용이라 이 버튼이 없습니다.** 온라인용 주소는 Render 배포를 마친 뒤 여기에 적습니다.
+
+1. 덱 8장을 고르고 `온라인 대전`을 누릅니다.
+2. 한 명이 `방 만들기`를 누르고, 다른 한 명이 목록에서 `참가`를 누릅니다.
+3. 둘 다 `준비`를 누르면 시작합니다. 경기 중에 나가거나 연결이 끊기면 집니다.
+
+무료 서버라서 한동안 아무도 없으면 잠들고, 다시 깨어나는 데 1분쯤 걸립니다. 서버가 다시 시작되면 방과 진행 중인 경기가 사라집니다.
+
 ## 문서
 
 - 바뀐 내용: [`CHANGELOG.md`](CHANGELOG.md)
@@ -128,7 +138,7 @@
 
 ## 개발
 
-플레이 주소는 `develop`에 푸시할 때마다 검사를 거쳐 자동으로 새로 올라갑니다(`.github/workflows/pages.yml`). 첫 화면 아래의 `버전 N`(커밋 수)으로 지금 어떤 버전인지 확인합니다.
+플레이 주소(혼자 하는 테스트용)는 `develop`에 푸시할 때마다 검사를 거쳐 자동으로 새로 올라갑니다(`.github/workflows/pages.yml`). 첫 화면 아래의 `버전 N`(커밋 수)으로 지금 어떤 버전인지 확인합니다. 온라인 대전용 화면과 게임 서버는 Render가 `render.yaml`대로 올립니다. 빌드할 때 `VITE_NET_URL`(서버 주소)이 없으면 온라인 버튼이 나오지 않습니다.
 
 Node 24 이상. 빌드 단계 없이 Node가 TypeScript를 바로 실행합니다.
 
@@ -142,10 +152,11 @@ npm test
 | `npm test` | 단위 테스트 (vitest) |
 | `npm run typecheck` | 타입 검사 |
 | `npm run dev` | 클라이언트 개발 서버 (http://localhost:5173) |
+| `npm run server` | 온라인 대전 서버 (포트 3001). 개발 서버의 `온라인 대전`이 여기에 연결된다. `PORT`, `CLIENT_ORIGIN`(허용할 화면 주소)으로 바꾼다 |
 | `npm run build` | 클라이언트 빌드 → `apps/client/dist` |
 | `npm run sim -- --games 200 --seed 1` | 봇 대결 측정 (승률, 패스 통계, 역전 비율). `--balance <파일 \| JSON>`, 난이도 `--ai0`/`--ai1` `normal\|hard\|expert`, 기본 덱에서 뺄 카드 `--out0`/`--out1` `turret`(안 적으면 기본 덱), 무작위 덱과 카드별 승률 `--random-decks` |
 | `npm run balance -- --card rhino` | 카드 한 장의 세기 측정 (그 카드가 든 덱과 그 한 장만 다른 덱의 대결 승률, 일대일, 혼자 타워 공격). `--level hard` |
-| `npm run smoke` | 헤드리스 Edge/Chrome 스모크 테스트. 서버 없이 임시 폴더에 빌드해서 돌린다(개발 서버로 돌리려면 `-- <출력 폴더> <URL>`) |
+| `npm run smoke` | 헤드리스 Edge/Chrome 스모크 테스트. 서버 없이 임시 폴더에 빌드해서 돌린다(개발 서버로 돌리려면 `-- <출력 폴더> <URL>`). 온라인 대전도 두 페이지로 함께 확인한다. 온라인만 한 판 끝까지 보려면 `node tools/online-smoke.ts --full`(3분 남짓) |
 | `npm run render:chars -- --preview` | 캐릭터 시트 다시 만들기(헤드리스 Chrome + three.js), 미리보기는 임시 폴더 |
 | `npm run render:ball` | 나선 회전 공 시트 다시 만들기(직접 계산, 브라우저 없음) |
 | `npm run render:buildings -- --preview` | 건물 몸체·무기 그림 다시 만들기(높이 한도 넘으면 실패), 미리보기는 임시 폴더 |
@@ -164,9 +175,11 @@ npm test
 |---|---|
 | `packages/data` | 게임 수치 JSON (카드·패스·타워 피해·필드·AI·매치·스크럼) |
 | `packages/sim` | 결정론적 시뮬 코어 (엔진/DOM 의존 없음) |
+| `packages/net` | 온라인 메시지 약속 (서버와 클라이언트가 함께 쓴다) |
 | `apps/client` | 게임 클라이언트 (Phaser 3 + Vite) |
+| `apps/server` | 온라인 대전 서버. 경기를 계산하지 않고 방과 입력 순서만 맡는다 |
 | `tools/match-sim.ts` | 봇 대결 측정 도구 |
-| `tools/client-smoke.ts` | 클라이언트 스모크 테스트 |
+| `tools/client-smoke.ts`, `tools/online-smoke.ts` | 클라이언트 스모크 테스트, 온라인 대전 스모크 테스트 |
 | `prototypes/spike-simultaneous.html` | v2 시제품 (수치의 출발점) |
 
 ## 그림·소리 출처

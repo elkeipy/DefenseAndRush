@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@dr/data": "*",
+    "@dr/net": "*",
     "@dr/sim": "*",
     "phaser": "3.90.0"
   },

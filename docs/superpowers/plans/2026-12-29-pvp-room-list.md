@@ -195,7 +195,7 @@
 - 재생: 받은 틱과 현재 틱의 차이를 `backlog`라 한다. 시작할 때와 바닥났을 때는 3 이상 쌓이면 재생한다. 6을 넘으면 1.1배속, 40을 넘으면 한 화면 프레임에 40틱까지 바로 진행한다. 이 빠른 구간에서는 `over`만 리스너에 전달하고, 나머지는 결과 집계용 `allEvents`에만 기록한다.
 - `HASH_EVERY` 틱마다, 그리고 경기가 끝난 틱에 기준 상태의 `hashState`를 `onHash`로 알린다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** — 두 컨트롤러와 메모리 중계기(입력을 모아 `Frame`으로 양쪽에 전달)를 쓴다.
+- [x] **Step 1: 실패하는 테스트 작성** — 두 컨트롤러와 메모리 중계기(입력을 모아 `Frame`으로 양쪽에 전달)를 쓴다.
   - `constants match the game data`: `TICK_MS === 1000 / hz`, `MAX_TICKS >= durationSec * hz + 200`.
   - `both sides play the same match`: 양쪽에서 정해진 배치·전환·패스·킥·스크럼 입력을 넣으며 끝까지 진행하면 모든 해시가 같고, 한쪽 `summary().winner`가 0이면 다른 쪽은 1이다(무승부는 둘 다 `null`).
   - `late and bursty frames change nothing`: 한쪽 프레임을 0~800ms 무작위로 늦추고 몰아서 줘도(순서는 유지) 최종 해시가 같다.
@@ -204,10 +204,10 @@
   - `my input waits for the server`: `queue()` 직후 `advance`해도 프레임이 오기 전에는 상태가 바뀌지 않는다.
   - `the view object stays the same during a match`.
   - `AI mode works after stopNet`.
-- [ ] **Step 2: 실패 확인** — `npx vitest run apps/client/test/netplay.test.ts` → FAIL
-- [ ] **Step 3: 구현** 후 `npm install`로 워크스페이스 연결
-- [ ] **Step 4: 통과 확인** — `npm test` → 기존 `controller.test.ts`까지 PASS
-- [ ] **Step 5: 커밋** — `Run matches from relayed frames in the controller`
+- [x] **Step 2: 실패 확인** — `npx vitest run apps/client/test/netplay.test.ts` → FAIL
+- [x] **Step 3: 구현** 후 `npm install`로 워크스페이스 연결
+- [x] **Step 4: 통과 확인** — `npm test` → 기존 `controller.test.ts`까지 PASS
+- [x] **Step 5: 커밋** — `Run matches from relayed frames in the controller`
 
 ### Task 4: 서버
 

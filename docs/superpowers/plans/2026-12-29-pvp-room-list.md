@@ -156,7 +156,7 @@
 
 `null`과 없는 값은 그대로 둔다.
 
-- [ ] **Step 1: 실패하는 테스트 작성**
+- [x] **Step 1: 실패하는 테스트 작성**
   - `mirroring twice gives the match back`: AI끼리 1000틱 진행하며 100틱마다 두 번 뒤집은 상태가 원본과 같다(숫자는 1e-9 이내).
   - `into keeps the same object`: `mirrorState(s, h, v) === v`이고, `v`를 고쳐도 `s`의 해시가 그대로다.
   - `every field is known`: 난수 덱으로 AI끼리 20판을 돌려 나온 MatchState(맨 위), Unit, Building, Ball, Shell, Kick, Trap, SimEvent의 키가 모두 테스트의 허용 목록에 있다. 새 필드가 생기면 실패해 뒤집기를 검토하게 한다.
@@ -164,10 +164,10 @@
   - `a guest throw lands on the preview`: 화면 기준 `throwLanding(data, 0, a, p)`와 기준 상태의 착지점을 뒤집은 값이 1e-9 이내로 같다.
   - `a guest kick lands on the preview`: `kickLanding`도 같다. 키커는 두 편 모두 쿼터백의 +x 쪽에 서므로 x는 그대로다.
   - `kicks and the big kick swap sides`: 두 번 뒤집기로는 빠뜨린 필드를 못 잡으므로, 날아가는 킥과 `bigKick`을 한 번 뒤집은 값을 직접 확인한다.
-- [ ] **Step 2: 실패 확인** — `npx vitest run apps/client/test/mirror.test.ts` → FAIL
-- [ ] **Step 3: 위 표대로 구현**
-- [ ] **Step 4: 통과 확인** — 같은 명령 → PASS
-- [ ] **Step 5: 커밋** — `Add match mirroring for the guest view`
+- [x] **Step 2: 실패 확인** — `npx vitest run apps/client/test/mirror.test.ts` → FAIL
+- [x] **Step 3: 위 표대로 구현**
+- [x] **Step 4: 통과 확인** — 같은 명령 → PASS
+- [x] **Step 5: 커밋** — `Add match mirroring for the guest view`
 
 ### Task 3: 컨트롤러 온라인 모드
 
